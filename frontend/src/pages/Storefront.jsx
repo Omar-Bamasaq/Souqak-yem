@@ -135,7 +135,9 @@ export default function Storefront() {
     isDedicatedPwa: Boolean(storePwaAppContext),
     hasMeaningfulFilters: hasMeaningfulQueryParameters(searchParams)
   });
-  const storePath = store?.slug ? `/store/${encodeSeoPathSegment(store.slug)}` : "/";
+  const storePath = data?.store?.slug
+    ? `/store/${encodeSeoPathSegment(data.store.slug)}`
+    : "/";
 
   useEffect(() => {
     let cancelled = false;

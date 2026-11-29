@@ -1,0 +1,75 @@
+{
+  "metadata": {
+    "source": "local-synthetic-test-fixture",
+    "sourceDatabase": "local-synthetic-test-fixture",
+    "exportedAt": "2020-01-01T00:00:00.000Z",
+    "schemaVersion": 2,
+    "siteBaseUrl": "https://souqak-yem.com"
+  },
+  "categories": [
+    {
+      "_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      "slug": "fixture-category",
+      "name": "Local Fixture Category",
+      "description": "A local-only public fixture category.",
+      "parentId": null,
+      "status": "active",
+      "image": null,
+      "children": []
+    }
+  ],
+  "ads": [
+    {
+      "_id": "0123456789abcdef01234567",
+      "slug": "local-fixture-listing",
+      "title": "Local Fixture Listing",
+      "description": "Local-only public fixture listing.",
+      "status": "approved",
+      "isDeleted": false,
+      "isVisible": true,
+      "isArchived": false,
+      "sold": false,
+      "expiresAt": "2099-01-01T00:00:00.000Z",
+      "adType": "sell",
+      "price": 100,
+      "currency": "YER_ADEN",
+      "priceOnContact": false,
+      "images": [],
+      "categoryId": {
+        "_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "slug": "fixture-category",
+        "name": "Local Fixture Category"
+      },
+      "governorateId": {
+        "name": "Local fixture governorate"
+      },
+      "cityId": null
+    }
+  ],
+  "categorySsgDataBySlug": {
+    "fixture-category": {
+      "category": {
+        "_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "slug": "fixture-category",
+        "name": "Local Fixture Category",
+        "description": "A local-only public fixture category.",
+        "parentId": null,
+        "status": "active",
+        "image": null,
+        "children": []
+      },
+      "breadcrumbs": [
+        {
+          "name": "Home",
+          "slug": ""
+        },
+        {
+          "name": "Local Fixture Category",
+          "slug": "fixture-category"
+        }
+      ],
+      "subcategories": [],
+      "ads": []
+    }
+  }
+}
