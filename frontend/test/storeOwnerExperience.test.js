@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getStoreProductAvailabilityLabel } from '../src/utils/storeProductDisplay.js';
+import { shouldSendStoreAttributes } from '../src/utils/storeProductAttributes.js';
 
 const root = process.cwd();
 const appPath = path.join(root, 'src', 'App.jsx');
@@ -279,14 +280,49 @@ test('Store Product attributes are category-driven, shared by create and edit, a
     assert.match(source, /<CategoryAttributeFields/);
     assert.match(source, /getCategoryAttributes\(categoryId, \{ includeAncestors: !isStoreProduct \}\)/);
   }
-  assert.match(addSource, /isStoreProduct \|\| attributes\.length > 0/);
+  assert.match(addSource, /if \(attributes\.length > 0\) \{\s*form\.append\("attributes", JSON\.stringify\(attributes\)\);/);
   assert.match(editSource, /adAttrRef\.current = Array\.isArray\(ad\.attributes\)/);
   assert.match(editSource, /adAttrRef\.current = null/);
   assert.match(editSource, /attributesToSave/);
+  assert.match(editSource, /shouldSendStoreAttributes\(\{/);
+  assert.match(editSource, /if \(shouldSendAttributes\) \{\s*form\.append\("attributes", JSON\.stringify\(attributesToSave\)\);/);
   for (const type of ['"text"', '"number"', '"select"', '"boolean"', '"multiselect"']) {
     assert.ok(fieldSource.includes(type), `Expected the shared field renderer to support ${type}`);
   }
   assert.doesNotMatch(templateSource, /attributeNamesByPresentation|fuel_type|wardrobe|storage/);
   assert.match(detailSource, /const detailAttributes = \(p\.attributes \|\| \[\]\)\.filter\(hasAttributeValue\)/);
   assert.match(detailSource, /detailAttributes\.length > 0/);
+});
+
+test('store product edit clears prior attributes after changing to a category with none only when the plan supports attributes', () => {
+  const editSource = fs.readFileSync(editAdPagePath, 'utf8');
+  const existingCategoryChange = {
+    attributesToSave: [],
+    categoryAttributes: [],
+    hasExistingAttributes: true,
+    originalCategoryId: 'previous-category',
+    categoryId: 'new-category',
+    supportsDynamicAttributes: true
+  };
+
+  assert.match(editSource, /hasExistingAttributesRef\.current = adAttrRef\.current\.length > 0/);
+  assert.equal(shouldSendStoreAttributes(existingCategoryChange), true);
+  assert.equal(shouldSendStoreAttributes({
+    ...existingCategoryChange,
+    supportsDynamicAttributes: false
+  }), false);
+  assert.equal(shouldSendStoreAttributes({
+    ...existingCategoryChange,
+    categoryAttributes: [{ id: 'color' }],
+    supportsDynamicAttributes: false
+  }), false);
+  assert.equal(shouldSendStoreAttributes({
+    ...existingCategoryChange,
+    hasExistingAttributes: false
+  }), false);
+  assert.equal(shouldSendStoreAttributes({
+    ...existingCategoryChange,
+    attributesToSave: [{ attributeId: 'color', value: 'blue' }],
+    supportsDynamicAttributes: false
+  }), true);
 });

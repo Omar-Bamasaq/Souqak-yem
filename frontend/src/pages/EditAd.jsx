@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useApi } from "../api/axios.js";
 import { useGovernorates } from "../hooks/useGovernorates.js";
 import { uploadsUrl } from "../lib/uploads.js";
+import { ImagePreparationError, prepareFilesForUpload } from "../lib/imageCompression.js";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "../i18n/index.js";
 import CategorySelect from "../components/CategorySelect.jsx";
@@ -15,6 +16,7 @@ import CurrencyCalculator from "../components/CurrencyCalculator.jsx";
 import SmartProgress from "../components/SmartProgress.jsx";
 import { calculateAdProgress, getAdProgressMessage } from "../utils/adProgress.js";
 import { getAdImageAspectRatioFailure } from "../utils/adCreationError.js";
+import { shouldSendStoreAttributes } from "../utils/storeProductAttributes.js";
 
 export default function EditAd() {
   const { data: governoratesData = [] } = useGovernorates();
@@ -72,6 +74,7 @@ export default function EditAd() {
   const [supportsDelivery, setSupportsDelivery] = useState(false);
   const [supportsDiscounts, setSupportsDiscounts] = useState(false);
   const [supportsInventory, setSupportsInventory] = useState(false);
+  const [supportsDynamicAttributes, setSupportsDynamicAttributes] = useState(false);
   const [inventoryEnabled, setInventoryEnabled] = useState(false);
   const [stockQuantity, setStockQuantity] = useState("0");
   const [discountEnabled, setDiscountEnabled] = useState(false);
@@ -106,6 +109,8 @@ export default function EditAd() {
   const [categoryAttributesReady, setCategoryAttributesReady] = useState(!storeProductMode);
   const [attributeValues, setAttributeValues] = useState({});
   const adAttrRef = useRef(null);
+  const originalCategoryIdRef = useRef("");
+  const hasExistingAttributesRef = useRef(false);
 
   const handleFiles = (e) => {
     const selectedFiles = Array.from(e.target.files || []);
@@ -236,6 +241,9 @@ export default function EditAd() {
       setSupportsInventory(store?.status === "active"
         && store?.subscriptionStatus === "active"
         && store?.subscription?.plan?.features?.inventory === true);
+      setSupportsDynamicAttributes(store?.status === "active"
+        && store?.subscriptionStatus === "active"
+        && store?.subscription?.plan?.features?.dynamicAttributes === true);
     }).catch(() => {});
   }, [api, storeProductMode, storeType]);
   useEffect(() => {
@@ -250,7 +258,9 @@ export default function EditAd() {
         if (storeProductMode) setCategoryAttributesReady(false);
         setGovernorateId(ad.governorateId?._id || ad.governorateId || "");
         setCityId(ad.cityId?._id || ad.cityId || "");
-        setCategoryId(ad.categoryId?._id || ad.categoryId || "");
+        const loadedCategoryId = String(ad.categoryId?._id || ad.categoryId || "");
+        setCategoryId(loadedCategoryId);
+        originalCategoryIdRef.current = loadedCategoryId;
         setCurrentImages(ad.images || []);
         setCondition(ad.condition || "used");
         setSelectedTags(ad.tags || []);
@@ -270,6 +280,7 @@ export default function EditAd() {
 
         // Store attributes to prefill after we load category attributes metadata
         adAttrRef.current = Array.isArray(ad.attributes) ? ad.attributes : [];
+        hasExistingAttributesRef.current = adAttrRef.current.length > 0;
 
         // Load brokerage campaign for this ad
         if (!storeProductMode) {
@@ -413,7 +424,13 @@ export default function EditAd() {
         form.append("whatsapp", normalizedWhatsApp);
       }
       if (!isStoreProduct) selectedTags.forEach((tagId) => form.append("tags", tagId));
-      files.forEach((f) => form.append("images", f));
+      const preparedFiles = await prepareFilesForUpload(files, {
+        requireImage: true,
+        maxSizeMB: 0.9,
+        maxWidthOrHeight: 1600,
+        initialQuality: 0.82
+      });
+      preparedFiles.forEach((file) => form.append("images", file));
       // Add dynamic attributes
       const attrs = isStoreProduct
         ? categoryAttributes.map((attribute) => {
@@ -428,7 +445,17 @@ export default function EditAd() {
       const attributesToSave = isStoreProduct
         ? attrs.filter(({ value }) => value !== undefined && value !== null && value !== "")
         : attrs;
-      if (isStoreProduct || attrs.length > 0) {
+      const shouldSendAttributes = isStoreProduct
+        ? shouldSendStoreAttributes({
+            attributesToSave,
+            categoryAttributes,
+            hasExistingAttributes: hasExistingAttributesRef.current,
+            originalCategoryId: originalCategoryIdRef.current,
+            categoryId,
+            supportsDynamicAttributes
+          })
+        : attrs.length > 0;
+      if (shouldSendAttributes) {
         form.append("attributes", JSON.stringify(attributesToSave));
       }
       const res = await api.patch(`/ads/${id}`, form);
@@ -468,7 +495,10 @@ export default function EditAd() {
       const status = e?.response?.status;
       const data = e?.response?.data;
       const imageAspectRatioFailure = getAdImageAspectRatioFailure(e);
-      if (imageAspectRatioFailure && !isStoreProduct) {
+      if (e instanceof ImagePreparationError) {
+        setErr(e.message);
+        setImageErrorIndex(e.imageIndex);
+      } else if (imageAspectRatioFailure && !isStoreProduct) {
         setErr(imageAspectRatioFailure.message);
         setImageErrorIndex(imageAspectRatioFailure.imageIndex);
       } else if (status === 400 && data) {
@@ -897,7 +927,7 @@ export default function EditAd() {
       
       <div className="order-4 space-y-1">
         <label className="block text-sm font-medium text-gray-700">{isStoreProduct ? "صور المنتج" : t("addProduct.labels.images")}</label>
-        <input id="edit-ad-images-input" className="sr-only" type="file" multiple accept="image/png,image/jpeg,image/jpg" onChange={handleFiles} />
+        <input id="edit-ad-images-input" className="sr-only" type="file" multiple accept="image/png,image/jpeg,image/jpg,image/webp,image/heic,image/heif,.heic,.heif" onChange={handleFiles} />
         <label htmlFor="edit-ad-images-input" className="flex min-h-14 w-full cursor-pointer items-center justify-center rounded-xl border border-dashed border-blue-300 bg-blue-50/60 px-4 py-3 text-sm font-black text-blue-700 transition hover:border-blue-500 hover:bg-blue-50">
           {isStoreProduct ? "إضافة صور المنتج" : "إضافة صور الإعلان"}
         </label>

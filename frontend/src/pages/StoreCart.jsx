@@ -6,7 +6,7 @@ import { getStoreCurrencyLabel } from "../utils/storeArabicLabels.js";
 import CurrencyCalculator from "../components/CurrencyCalculator.jsx";
 import { uploadsUrl } from "../lib/uploads.js";
 import { StoreEmptyState } from "../components/StoreUi.jsx";
-import { convertImageToWebp } from "../lib/imageCompression.js";
+import { prepareReceiptImage } from "../lib/imageCompression.js";
 
 const EMPTY_CART = { items: [], subtotal: 0, total: 0, currency: null, bankAccounts: [] };
 
@@ -93,7 +93,7 @@ export default function StoreCart() {
     setError("");
     setProcessingReceipt(true);
     try {
-      setPaymentReceipt(await convertImageToWebp(file));
+      setPaymentReceipt(await prepareReceiptImage(file));
     } catch (conversionError) {
       console.error("Store payment receipt conversion failed:", conversionError);
       setError(conversionError.message || "تعذر تجهيز صورة سند الدفع.");
@@ -281,8 +281,8 @@ export default function StoreCart() {
                         className="mt-1.5 block w-full rounded-xl border border-dashed border-slate-300 bg-white p-2 text-xs file:ml-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-blue-800"
                       />
                     </label>
-                    {processingReceipt && <p className="text-xs font-bold text-blue-700">جارٍ تحويل الصورة إلى WebP...</p>}
-                    {paymentReceipt && <p className="text-xs font-bold text-emerald-700">تم تجهيز السند بصيغة WebP: {paymentReceipt.name}</p>}
+                    {processingReceipt && <p className="text-xs font-bold text-blue-700">جارٍ تجهيز صورة السند...</p>}
+                    {paymentReceipt && <p className="text-xs font-bold text-emerald-700">تم تجهيز السند بصيغة {paymentReceipt.type === "image/webp" ? "WebP" : "JPG"}: {paymentReceipt.name}</p>}
                   </>
                 )}
               </section>

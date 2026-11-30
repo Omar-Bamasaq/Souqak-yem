@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
-import imageCompression from "browser-image-compression";
-import { normalizeImageUploadFile } from "../lib/imageCompression.js";
+import { ImagePreparationError, prepareFilesForUpload as prepareImageFilesForUpload } from "../lib/imageCompression.js";
 import { getAdImageAspectRatioFailure } from "../utils/adCreationError.js";
 import { useApi } from "../api/axios.js";
 import CategorySelect from "../components/CategorySelect.jsx";
@@ -121,38 +120,16 @@ export default function AdminManagedSellerAd() {
   }, [images]);
 
   const prepareImagesForUpload = async (selectedImages) => {
-    const preparedImages = [];
-    const webpSupported = document.createElement("canvas").toDataURL("image/webp").startsWith("data:image/webp");
-
-    for (let index = 0; index < selectedImages.length; index += 1) {
-      const image = selectedImages[index];
-      const isHeic = /heic|heif/i.test(image.type || image.name || "");
-      const shouldCompress = image.size > 500 * 1024 || isHeic;
-      setPrepareStatus(`جاري تجهيز الصور ${index + 1} من ${selectedImages.length}...`);
-
-      if (!shouldCompress) {
-        preparedImages.push(image);
-        continue;
+    return prepareImageFilesForUpload(selectedImages, {
+      requireImage: true,
+      maxSizeMB: 0.9,
+      maxWidthOrHeight: 1600,
+      initialQuality: 0.82,
+      onProgress: ({ index, total, progress }) => {
+        const progressText = progress > 0 ? ` (${Math.round(progress)}%)` : "";
+        setPrepareStatus(`جاري تجهيز الصور ${index + 1} من ${total}${progressText}...`);
       }
-
-      try {
-        preparedImages.push(await imageCompression(image, {
-          maxSizeMB: 0.9,
-          maxWidthOrHeight: 1600,
-          maxIteration: 10,
-          useWebWorker: true,
-          initialQuality: 0.82,
-          fileType: webpSupported ? "image/webp" : "image/jpeg",
-          alwaysKeepResolution: false,
-          onProgress: (progress) => setPrepareStatus(`جاري تجهيز الصور ${index + 1} من ${selectedImages.length} (${Math.round(progress)}%)...`)
-        }));
-      } catch (compressionError) {
-        console.error("Image compression failed for file:", image.name, compressionError);
-        throw new Error("تعذر تجهيز إحدى الصور. يرجى اختيار صورة أخرى أو تحويلها إلى JPG/PNG ثم المحاولة مرة أخرى.");
-      }
-    }
-
-    return preparedImages.map(normalizeImageUploadFile);
+    });
   };
 
   const submit = async (event) => {
@@ -183,7 +160,10 @@ export default function AdminManagedSellerAd() {
       setCities([]);
     } catch (err) {
       const imageAspectRatioFailure = getAdImageAspectRatioFailure(err);
-      if (imageAspectRatioFailure) {
+      if (err instanceof ImagePreparationError) {
+        setError(err.message);
+        setImageErrorIndex(err.imageIndex);
+      } else if (imageAspectRatioFailure) {
         setError(imageAspectRatioFailure.message);
         setImageErrorIndex(imageAspectRatioFailure.imageIndex);
       } else {
