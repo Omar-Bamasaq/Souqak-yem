@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import imageCompression from "browser-image-compression";
-import { normalizeImageUploadFile, shouldCompressAdImage } from "../lib/imageCompression.js";
+import { ImagePreparationError, prepareFilesForUpload as prepareImageFilesForUpload } from "../lib/imageCompression.js";
 import { useApi } from "../api/axios.js";
 import { useGovernorates } from "../hooks/useGovernorates.js";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -289,51 +288,19 @@ export default function AddProduct() {
     };
   }, [files]);
 
-  const isWebPSupported = () => {
-    const canvas = document.createElement("canvas");
-    return canvas.toDataURL("image/webp").startsWith("data:image/webp");
-  };
-
   const prepareFilesForUpload = async (selectedFiles) => {
     if (!selectedFiles?.length) return [];
 
-    const preparedFiles = [];
-    const webpSupported = isWebPSupported();
-
-    for (let index = 0; index < selectedFiles.length; index += 1) {
-      const file = selectedFiles[index];
-      const isHeic = /heic|heif/i.test(file.type || "");
-      const shouldCompress = await shouldCompressAdImage(file, isHeic);
-
-      setPrepareStatus(`جاري تجهيز الصور ${index + 1} من ${selectedFiles.length}...`);
-
-      if (!shouldCompress) {
-        preparedFiles.push(file);
-        continue;
+    return prepareImageFilesForUpload(selectedFiles, {
+      requireImage: true,
+      maxSizeMB: 0.9,
+      maxWidthOrHeight: 1600,
+      initialQuality: 0.82,
+      onProgress: ({ index, total, progress }) => {
+        const progressText = progress > 0 ? ` (${Math.round(progress)}%)` : "";
+        setPrepareStatus(`جاري تجهيز الصور ${index + 1} من ${total}${progressText}...`);
       }
-
-      try {
-        const compressed = await imageCompression(file, {
-          maxSizeMB: 0.9,
-          maxWidthOrHeight: 1600,
-          maxIteration: 10,
-          useWebWorker: true,
-          initialQuality: 0.82,
-          fileType: webpSupported ? "image/webp" : "image/jpeg",
-          alwaysKeepResolution: false,
-          onProgress: (progress) => {
-            setPrepareStatus(`جاري تجهيز الصور ${index + 1} من ${selectedFiles.length} (${Math.round(progress)}%)...`);
-          }
-        });
-
-        preparedFiles.push(compressed);
-      } catch (error) {
-        console.error("Image compression failed for file:", file.name, error);
-        throw new Error("تعذر تجهيز إحدى الصور. يرجى اختيار صورة أخرى أو تحويلها إلى JPG/PNG ثم المحاولة مرة أخرى.");
-      }
-    }
-
-    return preparedFiles.map(normalizeImageUploadFile);
+    });
   };
 
   useEffect(() => {
@@ -580,7 +547,7 @@ export default function AddProduct() {
       ).filter(({ value }) => value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0))
         .map(({ attributeId, value }) => ({ attributeId, value: Array.isArray(value) ? value.join(",") : String(value) }));
       
-      if (isStoreProduct || attributes.length > 0) {
+      if (attributes.length > 0) {
         form.append("attributes", JSON.stringify(attributes));
       }
       
@@ -616,11 +583,12 @@ export default function AddProduct() {
         ? null
         : getAdCreationError(e);
 
-      if (imageAspectRatioFailure && !isStoreProduct) {
+      if (e instanceof ImagePreparationError) {
+        setErr(e.message);
+        setImageErrorIndex(e.imageIndex);
+      } else if (imageAspectRatioFailure && !isStoreProduct) {
         setErr(imageAspectRatioFailure.message);
         setImageErrorIndex(imageAspectRatioFailure.imageIndex);
-      } else if (e?.message === "تعذر تجهيز إحدى الصور. يرجى اختيار صورة أخرى أو صورة بحجم أصغر.") {
-        setErr(e.message);
       } else if (adCreationError) {
         setErr(adCreationError);
       } else if (status === 401) {
@@ -1301,7 +1269,7 @@ export default function AddProduct() {
           {isStoreProduct ? "صور المنتج" : t("addProduct.labels.images")} {adType !== "order" && !isStoreProduct && <span className="text-red-500 mr-1">*</span>}
         </label>
         <div className={`relative ${validationErrors.files ? "rounded-xl border-2 border-red-500 bg-red-50/30 p-1" : ""}`}>
-          <input id="ad-images-input" className="sr-only" type="file" multiple accept="image/png,image/jpeg,image/jpg" onChange={handleFiles} />
+          <input id="ad-images-input" className="sr-only" type="file" multiple accept="image/png,image/jpeg,image/jpg,image/webp,image/heic,image/heif,.heic,.heif" onChange={handleFiles} />
           <label htmlFor="ad-images-input" className="flex min-h-14 w-full cursor-pointer items-center justify-center rounded-xl border border-dashed border-blue-300 bg-blue-50/60 px-4 py-3 text-sm font-black text-blue-700 transition hover:border-blue-500 hover:bg-blue-50">
             {isStoreProduct ? "إضافة صور المنتج" : "إضافة صور الإعلان"}
           </label>

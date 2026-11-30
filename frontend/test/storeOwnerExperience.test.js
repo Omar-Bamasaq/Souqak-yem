@@ -279,10 +279,11 @@ test('Store Product attributes are category-driven, shared by create and edit, a
     assert.match(source, /<CategoryAttributeFields/);
     assert.match(source, /getCategoryAttributes\(categoryId, \{ includeAncestors: !isStoreProduct \}\)/);
   }
-  assert.match(addSource, /isStoreProduct \|\| attributes\.length > 0/);
+  assert.match(addSource, /if \(attributes\.length > 0\) \{\s*form\.append\("attributes", JSON\.stringify\(attributes\)\);/);
   assert.match(editSource, /adAttrRef\.current = Array\.isArray\(ad\.attributes\)/);
   assert.match(editSource, /adAttrRef\.current = null/);
   assert.match(editSource, /attributesToSave/);
+  assert.match(editSource, /if \(\(isStoreProduct && categoryAttributes\.length > 0\) \|\| attrs\.length > 0\)/);
   for (const type of ['"text"', '"number"', '"select"', '"boolean"', '"multiselect"']) {
     assert.ok(fieldSource.includes(type), `Expected the shared field renderer to support ${type}`);
   }

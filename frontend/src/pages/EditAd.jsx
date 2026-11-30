@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useApi } from "../api/axios.js";
 import { useGovernorates } from "../hooks/useGovernorates.js";
 import { uploadsUrl } from "../lib/uploads.js";
+import { ImagePreparationError, prepareFilesForUpload } from "../lib/imageCompression.js";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "../i18n/index.js";
 import CategorySelect from "../components/CategorySelect.jsx";
@@ -413,7 +414,13 @@ export default function EditAd() {
         form.append("whatsapp", normalizedWhatsApp);
       }
       if (!isStoreProduct) selectedTags.forEach((tagId) => form.append("tags", tagId));
-      files.forEach((f) => form.append("images", f));
+      const preparedFiles = await prepareFilesForUpload(files, {
+        requireImage: true,
+        maxSizeMB: 0.9,
+        maxWidthOrHeight: 1600,
+        initialQuality: 0.82
+      });
+      preparedFiles.forEach((file) => form.append("images", file));
       // Add dynamic attributes
       const attrs = isStoreProduct
         ? categoryAttributes.map((attribute) => {
@@ -428,7 +435,7 @@ export default function EditAd() {
       const attributesToSave = isStoreProduct
         ? attrs.filter(({ value }) => value !== undefined && value !== null && value !== "")
         : attrs;
-      if (isStoreProduct || attrs.length > 0) {
+      if ((isStoreProduct && categoryAttributes.length > 0) || attrs.length > 0) {
         form.append("attributes", JSON.stringify(attributesToSave));
       }
       const res = await api.patch(`/ads/${id}`, form);
@@ -468,7 +475,10 @@ export default function EditAd() {
       const status = e?.response?.status;
       const data = e?.response?.data;
       const imageAspectRatioFailure = getAdImageAspectRatioFailure(e);
-      if (imageAspectRatioFailure && !isStoreProduct) {
+      if (e instanceof ImagePreparationError) {
+        setErr(e.message);
+        setImageErrorIndex(e.imageIndex);
+      } else if (imageAspectRatioFailure && !isStoreProduct) {
         setErr(imageAspectRatioFailure.message);
         setImageErrorIndex(imageAspectRatioFailure.imageIndex);
       } else if (status === 400 && data) {
@@ -897,7 +907,7 @@ export default function EditAd() {
       
       <div className="order-4 space-y-1">
         <label className="block text-sm font-medium text-gray-700">{isStoreProduct ? "صور المنتج" : t("addProduct.labels.images")}</label>
-        <input id="edit-ad-images-input" className="sr-only" type="file" multiple accept="image/png,image/jpeg,image/jpg" onChange={handleFiles} />
+        <input id="edit-ad-images-input" className="sr-only" type="file" multiple accept="image/png,image/jpeg,image/jpg,image/webp,image/heic,image/heif,.heic,.heif" onChange={handleFiles} />
         <label htmlFor="edit-ad-images-input" className="flex min-h-14 w-full cursor-pointer items-center justify-center rounded-xl border border-dashed border-blue-300 bg-blue-50/60 px-4 py-3 text-sm font-black text-blue-700 transition hover:border-blue-500 hover:bg-blue-50">
           {isStoreProduct ? "إضافة صور المنتج" : "إضافة صور الإعلان"}
         </label>
