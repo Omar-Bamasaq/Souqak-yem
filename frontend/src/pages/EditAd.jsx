@@ -16,6 +16,7 @@ import CurrencyCalculator from "../components/CurrencyCalculator.jsx";
 import SmartProgress from "../components/SmartProgress.jsx";
 import { calculateAdProgress, getAdProgressMessage } from "../utils/adProgress.js";
 import { getAdImageAspectRatioFailure } from "../utils/adCreationError.js";
+import { shouldSendStoreAttributes } from "../utils/storeProductAttributes.js";
 
 export default function EditAd() {
   const { data: governoratesData = [] } = useGovernorates();
@@ -73,6 +74,7 @@ export default function EditAd() {
   const [supportsDelivery, setSupportsDelivery] = useState(false);
   const [supportsDiscounts, setSupportsDiscounts] = useState(false);
   const [supportsInventory, setSupportsInventory] = useState(false);
+  const [supportsDynamicAttributes, setSupportsDynamicAttributes] = useState(false);
   const [inventoryEnabled, setInventoryEnabled] = useState(false);
   const [stockQuantity, setStockQuantity] = useState("0");
   const [discountEnabled, setDiscountEnabled] = useState(false);
@@ -107,6 +109,8 @@ export default function EditAd() {
   const [categoryAttributesReady, setCategoryAttributesReady] = useState(!storeProductMode);
   const [attributeValues, setAttributeValues] = useState({});
   const adAttrRef = useRef(null);
+  const originalCategoryIdRef = useRef("");
+  const hasExistingAttributesRef = useRef(false);
 
   const handleFiles = (e) => {
     const selectedFiles = Array.from(e.target.files || []);
@@ -237,6 +241,9 @@ export default function EditAd() {
       setSupportsInventory(store?.status === "active"
         && store?.subscriptionStatus === "active"
         && store?.subscription?.plan?.features?.inventory === true);
+      setSupportsDynamicAttributes(store?.status === "active"
+        && store?.subscriptionStatus === "active"
+        && store?.subscription?.plan?.features?.dynamicAttributes === true);
     }).catch(() => {});
   }, [api, storeProductMode, storeType]);
   useEffect(() => {
@@ -251,7 +258,9 @@ export default function EditAd() {
         if (storeProductMode) setCategoryAttributesReady(false);
         setGovernorateId(ad.governorateId?._id || ad.governorateId || "");
         setCityId(ad.cityId?._id || ad.cityId || "");
-        setCategoryId(ad.categoryId?._id || ad.categoryId || "");
+        const loadedCategoryId = String(ad.categoryId?._id || ad.categoryId || "");
+        setCategoryId(loadedCategoryId);
+        originalCategoryIdRef.current = loadedCategoryId;
         setCurrentImages(ad.images || []);
         setCondition(ad.condition || "used");
         setSelectedTags(ad.tags || []);
@@ -271,6 +280,7 @@ export default function EditAd() {
 
         // Store attributes to prefill after we load category attributes metadata
         adAttrRef.current = Array.isArray(ad.attributes) ? ad.attributes : [];
+        hasExistingAttributesRef.current = adAttrRef.current.length > 0;
 
         // Load brokerage campaign for this ad
         if (!storeProductMode) {
@@ -435,7 +445,17 @@ export default function EditAd() {
       const attributesToSave = isStoreProduct
         ? attrs.filter(({ value }) => value !== undefined && value !== null && value !== "")
         : attrs;
-      if ((isStoreProduct && categoryAttributes.length > 0) || attrs.length > 0) {
+      const shouldSendAttributes = isStoreProduct
+        ? shouldSendStoreAttributes({
+            attributesToSave,
+            categoryAttributes,
+            hasExistingAttributes: hasExistingAttributesRef.current,
+            originalCategoryId: originalCategoryIdRef.current,
+            categoryId,
+            supportsDynamicAttributes
+          })
+        : attrs.length > 0;
+      if (shouldSendAttributes) {
         form.append("attributes", JSON.stringify(attributesToSave));
       }
       const res = await api.patch(`/ads/${id}`, form);
