@@ -16,6 +16,14 @@ const storeId = "64d3d93a1a2b3c4d5e6f7701";
 const familyStoreId = "64d3d93a1a2b3c4d5e6f7702";
 const userId = "64d3d93a1a2b3c4d5e6f7703";
 const localToken = "storefront-local-test-token";
+const longStoreDescription = [
+  "وصف تجريبي طويل يحافظ على الأسطر العربية والإنجليزية عند العرض في واجهة المتجر.",
+  "تُختبر هنا الفقرات والروابط الطويلة على عروض شاشة مختلفة.",
+  `https://example.test/${"very-long-store-description-path-".repeat(8)}`,
+  ...Array.from({ length: 7 }, (_, index) =>
+    `سطر إضافي ${index + 1} لاختبار الالتفاف الفعلي على شاشة الهاتف والكمبيوتر.`
+  )
+].join("\n");
 const apiRequests = [];
 const externalRequests = [];
 let apiServer;
@@ -41,6 +49,11 @@ function getStore(slug) {
     slug,
     storeName,
     businessActivity: isFamily ? "Home food production" : "Retail",
+    description: slug === "short-description"
+      ? "وصف قصير"
+      : (slug.includes("description") || slug.includes("pwa"))
+        ? longStoreDescription
+        : "",
     storeType: isFamily ? "family-production" : "store",
     status: "active",
     pwaEnabled: false,
@@ -128,6 +141,27 @@ async function handleApiRequest(request, response) {
     return;
   }
   if (url.pathname === "/api/categories/main" || url.pathname === "/api/governorates") {
+    sendJson(response, 200, []);
+    return;
+  }
+  if (url.pathname === "/api/plans") {
+    sendJson(response, 200, [{
+      _id: "64d3d93a1a2b3c4d5e6f7788",
+      name: "Local basic plan",
+      designStyle: "normal",
+      price: 0,
+      currency: "YER_ADEN",
+      durationInDays: 30,
+      limits: { maxCategories: 5, maxProducts: 20 },
+      features: []
+    }]);
+    return;
+  }
+  if (url.pathname === "/api/categories") {
+    sendJson(response, 200, []);
+    return;
+  }
+  if (url.pathname === "/api/stores/activities") {
     sendJson(response, 200, []);
     return;
   }
@@ -288,6 +322,23 @@ function assertNoStorefrontRuntimeFailure(runtimeErrors) {
   assert.deepEqual(failures, []);
 }
 
+async function captureDescriptionPreview(page, filename) {
+  if (!process.env.SOUQAK_E2E_SCREENSHOT_DIR) return;
+  fs.mkdirSync(process.env.SOUQAK_E2E_SCREENSHOT_DIR, { recursive: true });
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    for (const element of document.body.querySelectorAll("*")) {
+      if (getComputedStyle(element).position === "fixed") {
+        element.style.setProperty("visibility", "hidden", "important");
+      }
+    }
+  });
+  await page.screenshot({
+    path: path.join(process.env.SOUQAK_E2E_SCREENSHOT_DIR, filename),
+    fullPage: true
+  });
+}
+
 before(async () => {
   if (!process.env.SOUQAK_E2E_DIST) {
     throw new Error("Set SOUQAK_E2E_DIST to the isolated production build output.");
@@ -388,6 +439,90 @@ test("production Storefront works in main and standalone store/family PWA routes
     assertNoStorefrontRuntimeFailure(runtimeErrors);
   });
 
+  await t.test("description expands at five mobile lines and eight desktop lines without horizontal overflow", async () => {
+    const { page, runtimeErrors } = await visit("/store/long-description");
+    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    const description = page.locator("p.whitespace-pre-wrap");
+    await description.waitFor();
+    assert.equal(await description.count(), 1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() =>
+      getComputedStyle(document.querySelector("p.whitespace-pre-wrap")).webkitLineClamp === "5"
+    );
+    await page.getByRole("button", { name: "عرض المزيد" }).waitFor();
+    assert.equal(
+      await description.evaluate((node) => node.scrollWidth <= node.clientWidth),
+      true
+    );
+    await captureDescriptionPreview(page, "store-description-mobile.png");
+    await page.getByRole("button", { name: "عرض المزيد" }).click();
+    await page.getByRole("button", { name: "عرض أقل" }).waitFor();
+    assert.equal(await description.evaluate((node) => node.className.includes("store-description-clamped")), false);
+    await captureDescriptionPreview(page, "store-description-mobile-expanded.png");
+    await page.getByRole("button", { name: "عرض أقل" }).click();
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForFunction(() =>
+      getComputedStyle(document.querySelector("p.whitespace-pre-wrap")).webkitLineClamp === "8"
+    );
+    await page.getByRole("button", { name: "عرض المزيد" }).waitFor();
+    await captureDescriptionPreview(page, "store-description-desktop.png");
+    await page.getByRole("button", { name: "عرض المزيد" }).click();
+    await page.getByRole("button", { name: "عرض أقل" }).waitFor();
+    await captureDescriptionPreview(page, "store-description-desktop-expanded.png");
+    assertNoStorefrontRuntimeFailure(runtimeErrors);
+  });
+
+  await t.test("short descriptions do not show expand controls and PWA uses the same description renderer", async () => {
+    const shortPage = await visit("/store/short-description");
+    await shortPage.page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await shortPage.page.getByText("وصف قصير").waitFor();
+    assert.equal(await shortPage.page.getByRole("button", { name: "عرض المزيد" }).count(), 0);
+
+    const pwaPage = await visit("/__pwa/store/");
+    await pwaPage.page.locator("p.whitespace-pre-wrap").waitFor();
+    assert.equal(await pwaPage.page.locator("p.whitespace-pre-wrap").count(), 1);
+    await pwaPage.page.getByRole("button", { name: "عرض المزيد" }).waitFor();
+    assertNoStorefrontRuntimeFailure(shortPage.runtimeErrors);
+    assertNoStorefrontRuntimeFailure(pwaPage.runtimeErrors);
+  });
+
+  await t.test("store and family description fields enforce typing and reject oversized pasted text", async () => {
+    for (const pathname of ["/seller/store/create", "/family-production/register"]) {
+      const { page, runtimeErrors } = await visit(pathname, { authenticated: true });
+      await page.getByRole("button", { name: /Local basic plan/ }).waitFor();
+      await page.getByRole("button", { name: /Local basic plan/ }).click();
+      await page.getByRole("button", { name: "التالي", exact: true }).first().click();
+      const description = page.getByLabel("وصف المتجر");
+      await description.waitFor();
+      await description.fill("ا".repeat(999));
+      await description.pressSequentially("🌿");
+      assert.equal((await description.inputValue()).length, 999);
+      await description.pressSequentially("س");
+      assert.equal((await description.inputValue()).length, 1000);
+      await page.getByText("وصلت إلى الحد الأقصى للوصف (1000 حرف)").waitFor();
+      await description.pressSequentially("س");
+      assert.equal((await description.inputValue()).length, 1000);
+
+      await description.fill("x".repeat(999));
+      await description.evaluate((element) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", "xy");
+        const pasteEvent = new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData
+        });
+        element.dispatchEvent(pasteEvent);
+        window.__storeDescriptionPastePrevented = pasteEvent.defaultPrevented;
+      });
+      assert.equal(await description.inputValue(), "x".repeat(999));
+      assert.equal(await page.evaluate(() => window.__storeDescriptionPastePrevented), true);
+      await page.getByText(/لا يمكن لصق النص؛ سيتجاوز الحد الأقصى/).waitFor();
+      assertNoStorefrontRuntimeFailure(runtimeErrors);
+    }
+  });
+
   await t.test("standalone family PWA entry renders", async () => {
     const { page, runtimeErrors } = await visit("/__pwa/family/");
     await page.locator("h1").getByText("Family Kitchen").waitFor();
@@ -423,12 +558,14 @@ test("production Storefront works in main and standalone store/family PWA routes
   });
 
   await t.test("guest session renders the public store", async () => {
+    const authRequestCount = apiRequests.filter(({ path: requestPath }) =>
+      requestPath === "/api/auth/me"
+    ).length;
     const { page, runtimeErrors } = await visit("/store/fkhr-alaasma");
     await page.getByRole("heading", { name: "Test Store" }).waitFor();
-    assert.equal(
-      apiRequests.some(({ path: requestPath }) => requestPath === "/api/auth/me"),
-      false
-    );
+    assert.equal(apiRequests.filter(({ path: requestPath }) =>
+      requestPath === "/api/auth/me"
+    ).length, authRequestCount);
     assertNoStorefrontRuntimeFailure(runtimeErrors);
   });
 

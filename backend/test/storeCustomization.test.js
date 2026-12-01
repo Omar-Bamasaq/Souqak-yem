@@ -8,7 +8,7 @@ import StoreSubscription from "../src/models/StoreSubscription.js";
 import PurchaseRequest from "../src/models/PurchaseRequest.js";
 import City from "../src/models/City.js";
 import Ad from "../src/models/Ad.js";
-import { sanitizeStoreText, validateStoreCustomization } from "../src/utils/storeValidation.js";
+import { sanitizeStoreText, STORE_FIELD_LIMITS, validateStoreCustomization } from "../src/utils/storeValidation.js";
 import {
   normalizeStoreAdvancedCustomization,
   STORE_ADVANCED_DEFAULTS,
@@ -492,6 +492,23 @@ test("advanced customization rejects unsafe destinations and client image paths"
     ...STORE_ADVANCED_DEFAULTS,
     hero: { ...STORE_ADVANCED_DEFAULTS.hero, image: "uploads/attacker.jpg" }
   }).error, /حقول/);
+});
+
+test("advanced text limits reject new overflow without truncating omitted saved customization", () => {
+  const existing = {
+    hero: { title: "t".repeat(STORE_FIELD_LIMITS.advancedTitle + 1), text: "existing hero text", buttonLabel: "" },
+    story: { text: "s".repeat(STORE_FIELD_LIMITS.advancedStoryText + 1) }
+  };
+  const unchanged = normalizeStoreAdvancedCustomization({}, existing);
+  assert.equal(unchanged.value.hero.title, existing.hero.title);
+  assert.equal(unchanged.value.hero.text, existing.hero.text);
+  assert.equal(unchanged.value.story.text, existing.story.text);
+
+  const rejected = normalizeStoreAdvancedCustomization({
+    hero: { title: "t".repeat(STORE_FIELD_LIMITS.advancedTitle + 1) }
+  }, existing);
+  assert.match(rejected.error, /عنوان القسم الرئيسي/);
+  assert.equal(rejected.value, undefined);
 });
 
 test("client-supplied pwaEnabled cannot change the StoreProfile or override its plan feature", async () => {

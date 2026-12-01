@@ -2,6 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer utilities {
+  .store-description-clamped {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+  }
+
+  @media (min-width: 640px) {
+    .store-description-clamped {
+      -webkit-line-clamp: 8;
+    }
+  }
+}
+
 .map-location-marker {
   width: 28px;
   height: 28px;

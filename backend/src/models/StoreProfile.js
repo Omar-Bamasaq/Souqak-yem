@@ -1,10 +1,10 @@
 import mongoose from "mongoose";
-import { normalizeStoreSlug } from "../utils/storeValidation.js";
+import { normalizeStoreSlug, STORE_FIELD_LIMITS } from "../utils/storeValidation.js";
 
 const storeBankAccountSchema = new mongoose.Schema({
-  bankName: { type: String, required: true, trim: true, maxlength: 120 },
-  accountHolderName: { type: String, required: true, trim: true, maxlength: 120 },
-  accountNumber: { type: String, required: true, trim: true, maxlength: 80 },
+  bankName: { type: String, required: true, trim: true, maxlength: STORE_FIELD_LIMITS.bankName },
+  accountHolderName: { type: String, required: true, trim: true, maxlength: STORE_FIELD_LIMITS.accountHolderName },
+  accountNumber: { type: String, required: true, trim: true, maxlength: STORE_FIELD_LIMITS.accountNumber },
   currency: { type: String, required: true, enum: ["YER", "SAR", "USD"] }
 });
 
@@ -12,38 +12,38 @@ const storeProfileSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     draftActionId: { type: mongoose.Schema.Types.ObjectId, ref: "DraftAction", default: null },
-    storeName: { type: String, required: true, trim: true, maxlength: 80 },
-    slug: { type: String, required: true, unique: true, trim: true },
+    storeName: { type: String, required: true, trim: true, maxlength: STORE_FIELD_LIMITS.storeName },
+    slug: { type: String, required: true, unique: true, trim: true, maxlength: STORE_FIELD_LIMITS.storeSlug },
     storeType: { type: String, enum: ["store", "family-production"], default: "store", index: true },
     activityKey: { type: String, trim: true, default: null },
-    businessActivity: { type: String, required: true, trim: true, maxlength: 200 },
-    description: { type: String, default: "", trim: true, maxlength: 1000 },
+    businessActivity: { type: String, required: true, trim: true, maxlength: STORE_FIELD_LIMITS.businessActivity },
+    description: { type: String, default: "", maxlength: STORE_FIELD_LIMITS.description },
     logo: { type: String, default: null },
     cover: { type: String, default: null },
     selectedCategories: [{ type: mongoose.Schema.Types.ObjectId, ref: "Category" }],
-    location: { type: String, default: "" },
+    location: { type: String, default: "", maxlength: STORE_FIELD_LIMITS.location },
     governorateId: { type: mongoose.Schema.Types.ObjectId, ref: "Governorate", default: null },
     cityId: { type: mongoose.Schema.Types.ObjectId, ref: "City", default: null },
-    customCityName: { type: String, default: "" },
+    customCityName: { type: String, default: "", maxlength: STORE_FIELD_LIMITS.customCityName },
     lat: { type: Number, default: null, min: -90, max: 90 },
     lng: { type: Number, default: null, min: -180, max: 180 },
-    phone: { type: String, default: "" },
+    phone: { type: String, default: "", maxlength: STORE_FIELD_LIMITS.phone },
     phones: [{
       type: { type: String, enum: ["phone", "mobile"], default: "mobile" },
-      value: { type: String, default: "" }
+      value: { type: String, default: "", maxlength: STORE_FIELD_LIMITS.phone }
     }],
     whatsapp: [{
       type: { type: String, enum: ["whatsapp", "mobile"], default: "whatsapp" },
-      value: { type: String, default: "" }
+      value: { type: String, default: "", maxlength: STORE_FIELD_LIMITS.phone }
     }],
-    email: { type: String, default: "" },
-    notificationEmail: { type: String, default: "", select: false },
+    email: { type: String, default: "", maxlength: STORE_FIELD_LIMITS.email },
+    notificationEmail: { type: String, default: "", maxlength: STORE_FIELD_LIMITS.email, select: false },
     social: {
-      facebook: { type: String, trim: true, maxlength: 300, default: "" },
-      instagram: { type: String, trim: true, maxlength: 300, default: "" },
-      tiktok: { type: String, trim: true, maxlength: 300, default: "" },
-      youtube: { type: String, trim: true, maxlength: 300, default: "" },
-      whatsappChannel: { type: String, trim: true, maxlength: 300, default: "" }
+      facebook: { type: String, trim: true, maxlength: STORE_FIELD_LIMITS.socialLink, default: "" },
+      instagram: { type: String, trim: true, maxlength: STORE_FIELD_LIMITS.socialLink, default: "" },
+      tiktok: { type: String, trim: true, maxlength: STORE_FIELD_LIMITS.socialLink, default: "" },
+      youtube: { type: String, trim: true, maxlength: STORE_FIELD_LIMITS.socialLink, default: "" },
+      whatsappChannel: { type: String, trim: true, maxlength: STORE_FIELD_LIMITS.socialLink, default: "" }
     },
     bankAccounts: { type: [storeBankAccountSchema], default: [], select: false },
     deliveryAvailable: { type: Boolean, default: false },

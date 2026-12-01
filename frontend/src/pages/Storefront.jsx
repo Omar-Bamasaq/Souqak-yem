@@ -5,6 +5,7 @@ import { useAuth } from "../store/AuthContext.jsx";
 import { uploadsUrl } from "../lib/uploads.js";
 import StorePwaInstallGuideModal from "../components/StorePwaInstallGuideModal.jsx";
 import StoreTemplateRenderer from "../components/StoreTemplateRenderer.jsx";
+import StoreDescription from "../components/StoreDescription.jsx";
 import PWAInstallPrompt from "../components/PWAInstallPrompt.jsx";
 import SEO from "../components/SEO.jsx";
 import { canInstallPWA, installPWA, isStandalonePWA } from "../utils/pwaInstall.js";
@@ -761,8 +762,15 @@ export default function Storefront() {
               <svg className="h-4 w-4 shrink-0" style={{ color: storefrontColor }} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657 13.414 20.9a2 2 0 0 1-2.828 0l-4.243-4.243a8 8 0 1 1 11.314 0Z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>
               <span>{store.location}</span>
             </div>}
-            {store.description && <p className="w-full text-sm leading-6 text-slate-600 sm:text-base">{store.description}</p>}
           </div>
+          {store.description && (
+            <StoreDescription
+              key={store._id || store.slug}
+              storeKey={store._id || store.slug}
+              description={store.description}
+              color={storefrontColor}
+            />
+          )}
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4" style={advancedCustomization ? { borderColor: `${storefrontColor}33` } : undefined}>
               <div className="rounded-xl bg-slate-50 px-4 py-2 text-sm font-bold text-slate-700" style={advancedCustomization ? { backgroundColor: `${storefrontColor}12` } : undefined}>
                 <span className="font-black text-emerald-700">{followerCount.toLocaleString("ar-EG")}</span>
