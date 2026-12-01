@@ -8,6 +8,7 @@ import { AD_COMMISSION_ENABLED } from "../config/commission.js";
 import { useAuth } from "../store/AuthContext.jsx";
 import { useBrokerageApi } from "../api/brokerage.js";
 import { uploadsUrl } from "../lib/uploads.js";
+import { SHOW_PUBLIC_PUBLISH_DATE } from "../config/publicDisplay.js";
 import { getStoreProductAvailabilityLabel } from "../utils/storeProductDisplay.js";
 import { buildSingleProductWhatsAppMessage, buildWhatsAppLink, getStoreWhatsAppContacts } from "../utils/whatsappOrdering.js";
 import { getStoreCurrencyLabel } from "../utils/storeArabicLabels.js";
@@ -804,12 +805,14 @@ export default function ProductDetail() {
                       <span className="font-medium">{p.cityId?.name}</span>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <svg className="h-3.5 w-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                      <span className="font-medium">{new Date(p.publishedAt || p.createdAt).toLocaleDateString("ar-EG")}</span>
-                    </div>
+                    {SHOW_PUBLIC_PUBLISH_DATE && (
+                      <div className="flex items-center gap-1.5">
+                        <svg className="h-3.5 w-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span className="font-medium">{new Date(p.publishedAt || p.createdAt).toLocaleDateString("ar-EG")}</span>
+                      </div>
+                    )}
 
                     <div className="flex items-center gap-3">
                       <div className="flex items-center gap-1.5 text-blue-600 font-bold bg-blue-50 px-2 py-1 rounded-md border border-blue-100 whitespace-nowrap">
