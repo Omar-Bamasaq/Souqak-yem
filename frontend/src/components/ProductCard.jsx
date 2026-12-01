@@ -4,6 +4,7 @@ import { useAdsQuery } from "../hooks/useAdsQuery.js";
 import { isConditionEnabled } from "../lib/categoryHelpers.js";
 import { uploadsUrl } from "../lib/uploads.js";
 import { daysUntil, hoursUntil, formatArabicNumber, formatDaysWord, formatHoursWord } from "../lib/expiry.js";
+import { SHOW_PUBLIC_PUBLISH_DATE } from "../config/publicDisplay.js";
 import { getStoreProductAvailabilityLabel } from "../utils/storeProductDisplay.js";
 import { getStoreProductAttributeSummary } from "../utils/storeTemplates.js";
 
@@ -472,12 +473,14 @@ export default function ProductCard({ product, to, featured = false, governorate
                   {(cityName || product.cityId?.name) && ` * ${cityName || product.cityId?.name}`}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap text-slate-500 dark:text-slate-400">
-                <svg className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                {timeAgo(product.publishedAt, product.createdAt)}
-              </span>
+              {SHOW_PUBLIC_PUBLISH_DATE && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap text-slate-500 dark:text-slate-400">
+                  <svg className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  {timeAgo(product.publishedAt, product.createdAt)}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 whitespace-nowrap text-slate-500 dark:text-slate-400">
                 <svg className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
@@ -509,9 +512,11 @@ export default function ProductCard({ product, to, featured = false, governorate
                   <span className="text-[9px] font-bold sm:text-xs" title="عدد المتواصلين">{product.contactsCount || 0}</span>
                 </div>
               </div>
-              <div className="text-[9px] font-medium text-gray-500 dark:text-slate-400 sm:text-[10px]">
-                {timeAgo(product.publishedAt, product.createdAt)}
-              </div>
+              {SHOW_PUBLIC_PUBLISH_DATE && (
+                <div className="text-[9px] font-medium text-gray-500 dark:text-slate-400 sm:text-[10px]">
+                  {timeAgo(product.publishedAt, product.createdAt)}
+                </div>
+              )}
             </div>
           )}
         </div>
