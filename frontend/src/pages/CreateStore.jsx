@@ -9,6 +9,8 @@ import { getStoreCurrencyLabel } from "../utils/storeArabicLabels.js";
 import { getStoreActivityCategoryOptions } from "../utils/storeCategories.js";
 import { isValidStoreSlug, slugifyStoreName } from "../utils/storeSlug.js";
 import { parseMapCoordinates } from "../components/mapCoordinates.js";
+import TextLimitTextarea from "../components/TextLimitTextarea.jsx";
+import { STORE_FIELD_LIMITS, validateStoreDescription } from "../../../backend/src/utils/storeValidation.js";
 
 const MapLocationPicker = lazy(() => import("../components/MapLocationPicker.jsx"));
 
@@ -391,6 +393,11 @@ export default function CreateStore({ storeType = "store" }) {
       return;
     }
     if (step === 2) {
+      const descriptionValidation = validateStoreDescription(form.description);
+      if (!descriptionValidation.valid) {
+        setError(descriptionValidation.message);
+        return;
+      }
       if (!form.storeName.trim() || !selectedActivity) {
         setError("اسم المتجر ونوعه مطلوبان");
         return;
@@ -446,6 +453,11 @@ export default function CreateStore({ storeType = "store" }) {
   };
 
   const submit = async () => {
+    const descriptionValidation = validateStoreDescription(form.description);
+    if (!descriptionValidation.valid) {
+      setError(descriptionValidation.message);
+      return;
+    }
     const coordinates = parseMapCoordinates(form.lat, form.lng);
     if (!coordinates.valid) {
       setError(coordinates.error);
@@ -636,6 +648,7 @@ export default function CreateStore({ storeType = "store" }) {
               {isFamilyProduction ? "اسم المشروع" : "اسم المتجر"}
               <input
                 value={form.storeName}
+                maxLength={STORE_FIELD_LIMITS.storeName}
                 disabled={Boolean(lockedIdentity)}
                 onChange={(e) => setForm((current) => ({
                   ...current,
@@ -647,6 +660,7 @@ export default function CreateStore({ storeType = "store" }) {
                 className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base disabled:bg-slate-100 disabled:text-slate-600"
                 autoComplete="organization"
               />
+              <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.storeName} حرفًا</span>
             </label>
             <label className="block text-sm font-bold text-slate-700">
               {isFamilyProduction ? "نوع الحرفة أو الصناعة" : "نوع المتجر"}
@@ -665,7 +679,7 @@ export default function CreateStore({ storeType = "store" }) {
                   autoCapitalize="none"
                   autoComplete="off"
                   disabled={Boolean(lockedIdentity)}
-                  maxLength={60}
+                  maxLength={STORE_FIELD_LIMITS.storeSlug}
                   pattern="[a-z0-9]+(-[a-z0-9]+)*"
                   value={form.storeSlug}
                   onChange={(event) => {
@@ -677,7 +691,7 @@ export default function CreateStore({ storeType = "store" }) {
                   required
                 />
               </div>
-              <p className="mt-2 text-xs font-medium text-slate-500">أحرف إنجليزية صغيرة وأرقام، واستخدم الشرطة بين الكلمات. بعد إرسال الطلب لن تتمكن من تغييره.</p>
+              <p className="mt-2 text-xs font-medium text-slate-500">أحرف إنجليزية صغيرة وأرقام، واستخدم الشرطة بين الكلمات. الحد الأقصى: {STORE_FIELD_LIMITS.storeSlug} حرفًا. بعد إرسال الطلب لن تتمكن من تغييره.</p>
               {form.storeSlug && <p className="mt-1 break-all text-sm font-bold text-slate-700" dir="ltr">{window.location.origin}/store/{form.storeSlug}</p>}
               {!lockedIdentity && slugAvailability?.slug === form.storeSlug && (
                 <p role="status" className={`mt-1 text-xs font-bold ${slugAvailability.available ? "text-emerald-700" : "text-rose-700"}`}>
@@ -688,7 +702,15 @@ export default function CreateStore({ storeType = "store" }) {
             </label>
             <label className="block text-sm font-bold text-slate-700">
               وصف المتجر
-              <textarea value={form.description} onChange={(e) => setForm((current) => ({ ...current, description: e.target.value }))} rows={4} className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" />
+              <TextLimitTextarea
+                id="create-store-description"
+                value={form.description}
+                onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+                maxLength={STORE_FIELD_LIMITS.description}
+                maximumMessage="وصلت إلى الحد الأقصى للوصف (1000 حرف)"
+                rows={4}
+                className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base"
+              />
             </label>
           </section>
 
@@ -724,12 +746,14 @@ export default function CreateStore({ storeType = "store" }) {
             {cityIsOther && (
               <label className="block text-sm font-bold text-slate-700">
                 اسم المدينة
-                <input value={customCity} onChange={(e) => setCustomCity(e.target.value)} placeholder="اكتب اسم المدينة" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" autoFocus />
+                <input maxLength={STORE_FIELD_LIMITS.customCityName} value={customCity} onChange={(e) => setCustomCity(e.target.value)} placeholder="اكتب اسم المدينة" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" autoFocus />
+                <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.customCityName} حرفًا</span>
               </label>
             )}
             <label className="block text-sm font-bold text-slate-700">
               العنوان أو وصف الموقع (اختياري)
-              <input value={form.location} onChange={(e) => setForm((current) => ({ ...current, location: e.target.value }))} placeholder="مثال: شارع الجامعة، بجانب السوق" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" />
+              <input maxLength={STORE_FIELD_LIMITS.location} value={form.location} onChange={(e) => setForm((current) => ({ ...current, location: e.target.value }))} placeholder="مثال: شارع الجامعة، بجانب السوق" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" />
+              <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.location} حرفًا</span>
             </label>
             <div className="rounded-xl border border-sky-100 bg-sky-50 p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -758,9 +782,10 @@ export default function CreateStore({ storeType = "store" }) {
 
             <div className="space-y-3">
               <h3 className="text-sm font-black text-slate-700">أرقام التواصل</h3>
+              <p className="text-xs text-slate-500">الحد الأقصى لكل رقم: {isFamilyProduction ? 9 : STORE_FIELD_LIMITS.phone} {isFamilyProduction ? "أرقام" : "حرفًا"}.</p>
               {form.phones.map((contact, index) => (
                 <div key={`phone-${index}`} className="flex gap-2">
-                  <input type="tel" inputMode={isFamilyProduction ? "numeric" : "tel"} autoComplete="tel" maxLength={isFamilyProduction ? 9 : undefined} value={contact.value} onChange={(e) => updateContact("phones", index, e.target.value)} placeholder={isFamilyProduction ? "9 أرقام" : "رقم الهاتف"} aria-label={`رقم التواصل ${index + 1}`} className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-base" />
+                  <input type="tel" inputMode={isFamilyProduction ? "numeric" : "tel"} autoComplete="tel" maxLength={isFamilyProduction ? 9 : STORE_FIELD_LIMITS.phone} value={contact.value} onChange={(e) => updateContact("phones", index, e.target.value)} placeholder={isFamilyProduction ? "9 أرقام" : "رقم الهاتف"} aria-label={`رقم التواصل ${index + 1}`} className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-base" />
                   <button type="button" onClick={() => removeContact("phones", index)} aria-label={`حذف رقم التواصل ${index + 1}`} className="rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-600">حذف</button>
                 </div>
               ))}
@@ -769,9 +794,10 @@ export default function CreateStore({ storeType = "store" }) {
 
             <div className="space-y-3 border-t border-slate-100 pt-4">
               <h3 className="text-sm font-black text-slate-700">أرقام واتساب</h3>
+              <p className="text-xs text-slate-500">الحد الأقصى لكل رقم: {isFamilyProduction ? 9 : STORE_FIELD_LIMITS.phone} {isFamilyProduction ? "أرقام" : "حرفًا"}.</p>
               {form.whatsapp.map((contact, index) => (
                 <div key={`whatsapp-${index}`} className="flex gap-2">
-                  <input type="tel" inputMode={isFamilyProduction ? "numeric" : "tel"} maxLength={isFamilyProduction ? 9 : undefined} value={contact.value} onChange={(e) => updateContact("whatsapp", index, e.target.value)} placeholder={isFamilyProduction ? "9 أرقام" : "رقم واتساب"} aria-label={`رقم واتساب ${index + 1}`} className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-base" />
+                  <input type="tel" inputMode={isFamilyProduction ? "numeric" : "tel"} maxLength={isFamilyProduction ? 9 : STORE_FIELD_LIMITS.phone} value={contact.value} onChange={(e) => updateContact("whatsapp", index, e.target.value)} placeholder={isFamilyProduction ? "9 أرقام" : "رقم واتساب"} aria-label={`رقم واتساب ${index + 1}`} className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-base" />
                   <button type="button" onClick={() => removeContact("whatsapp", index)} aria-label={`حذف رقم واتساب ${index + 1}`} className="rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-600">حذف</button>
                 </div>
               ))}
@@ -780,11 +806,13 @@ export default function CreateStore({ storeType = "store" }) {
 
             <label className="block text-sm font-bold text-slate-700">
               بريد إشعارات الطلبات (مطلوب وخاص)
-              <input type="email" autoComplete="email" required value={form.notificationEmail} onChange={(e) => setForm((current) => ({ ...current, notificationEmail: e.target.value }))} placeholder="أدخل البريد الخاص بإشعارات الطلبات" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" />
+              <input type="email" autoComplete="email" maxLength={STORE_FIELD_LIMITS.email} required value={form.notificationEmail} onChange={(e) => setForm((current) => ({ ...current, notificationEmail: e.target.value }))} placeholder="أدخل البريد الخاص بإشعارات الطلبات" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" />
+              <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.email} حرفًا</span>
             </label>
             <label className="block text-sm font-bold text-slate-700">
               بريد التواصل العام (اختياري، يظهر للزوار)
-              <input type="email" autoComplete="email" value={form.email} onChange={(e) => setForm((current) => ({ ...current, email: e.target.value }))} placeholder="أدخل البريد الإلكتروني" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" />
+              <input type="email" autoComplete="email" maxLength={STORE_FIELD_LIMITS.email} value={form.email} onChange={(e) => setForm((current) => ({ ...current, email: e.target.value }))} placeholder="أدخل البريد الإلكتروني" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base" />
+              <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.email} حرفًا</span>
             </label>
           </section>
         </div>

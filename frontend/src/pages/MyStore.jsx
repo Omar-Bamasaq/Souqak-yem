@@ -9,6 +9,8 @@ import { getStoreActivityCategoryOptions } from "../utils/storeCategories.js";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { StoreEmptyState, StoreLoadingCards, StoreStatCard, StoreStatusBadge } from "../components/StoreUi.jsx";
 import { parseMapCoordinates } from "../components/mapCoordinates.js";
+import TextLimitTextarea from "../components/TextLimitTextarea.jsx";
+import { STORE_FIELD_LIMITS, validateStoreDescription } from "../../../backend/src/utils/storeValidation.js";
 import { subscribeToPush } from "../utils/pushNotifications.js";
 import { getStoreSetupProgress } from "../lib/quickUxHelpers.js";
 
@@ -559,6 +561,11 @@ export default function MyStore({ storeType = "store" }) {
   const handleCustomizationSubmit = async (event) => {
     event.preventDefault();
     if (!store) return;
+    const descriptionValidation = validateStoreDescription(form.description);
+    if (!descriptionValidation.valid) {
+      alert(descriptionValidation.message);
+      return;
+    }
     const coordinates = parseMapCoordinates(form.lat, form.lng);
     if (!coordinates.valid) {
       alert(coordinates.error);
@@ -1232,18 +1239,30 @@ export default function MyStore({ storeType = "store" }) {
 
           <label className="block text-sm font-black text-slate-700">
             الوصف
-            <textarea name="description" value={form.description} onChange={handleCustomizationChange} rows={4} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="اكتب وصفًا مختصرًا عن المتجر" />
+            <TextLimitTextarea
+              id="edit-store-description"
+              name="description"
+              value={form.description}
+              onChange={handleCustomizationChange}
+              maxLength={STORE_FIELD_LIMITS.description}
+              maximumMessage="وصلت إلى الحد الأقصى للوصف (1000 حرف)"
+              rows={4}
+              className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500"
+              placeholder="اكتب وصفًا مختصرًا عن المتجر"
+            />
           </label>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block text-sm font-black text-slate-700">
               العنوان / الموقع
-              <input name="location" value={form.location} onChange={handleCustomizationChange} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="المدينة أو العنوان" />
+              <input name="location" maxLength={STORE_FIELD_LIMITS.location} value={form.location} onChange={handleCustomizationChange} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="المدينة أو العنوان" />
+              <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.location} حرفًا</span>
             </label>
             <div className="space-y-3">
               <p className="text-sm font-black text-slate-700">أرقام الهاتف</p>
+              <p className="text-xs text-slate-500">الحد الأقصى لكل رقم: {store.storeType === "family-production" ? 9 : STORE_FIELD_LIMITS.phone} {store.storeType === "family-production" ? "أرقام" : "حرفًا"}.</p>
               {(supportsMultipleContacts ? form.phones || [] : (form.phones || []).slice(0, 1)).map((contact, index) => (
                 <div key={`phone-${index}`} className="flex gap-2">
-                  <input inputMode={store.storeType === "family-production" ? "numeric" : undefined} maxLength={store.storeType === "family-production" ? 9 : undefined} value={contact.value || ""} onChange={(event) => updateContacts("phones", (items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, type: "mobile", value: store.storeType === "family-production" ? event.target.value.replace(/\D/g, "").slice(0, 9) : event.target.value } : item))} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800" placeholder={store.storeType === "family-production" ? "9 أرقام" : "رقم الهاتف"} />
+                  <input inputMode={store.storeType === "family-production" ? "numeric" : undefined} maxLength={store.storeType === "family-production" ? 9 : STORE_FIELD_LIMITS.phone} value={contact.value || ""} onChange={(event) => updateContacts("phones", (items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, type: "mobile", value: store.storeType === "family-production" ? event.target.value.replace(/\D/g, "").slice(0, 9) : event.target.value } : item))} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800" placeholder={store.storeType === "family-production" ? "9 أرقام" : "رقم الهاتف"} />
                   <button type="button" onClick={() => updateContacts("phones", (items) => items.filter((_, itemIndex) => itemIndex !== index))} className="rounded-xl border border-red-200 px-3 text-sm font-black text-red-700" aria-label="حذف رقم الهاتف">حذف</button>
                 </div>
               ))}
@@ -1278,7 +1297,8 @@ export default function MyStore({ storeType = "store" }) {
 
           {(cityIsOther || !form.governorateId) && <label className="block text-sm font-black text-slate-700">
             مدينة أخرى
-            <input name="customCityName" value={form.customCityName} onChange={handleCustomizationChange} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="اكتب المدينة إذا كانت غير موجودة" />
+            <input name="customCityName" maxLength={STORE_FIELD_LIMITS.customCityName} value={form.customCityName} onChange={handleCustomizationChange} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="اكتب المدينة إذا كانت غير موجودة" />
+            <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.customCityName} حرفًا</span>
           </label>}
 
           <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4">
@@ -1319,9 +1339,10 @@ export default function MyStore({ storeType = "store" }) {
 
           <div className="space-y-3">
             <p className="text-sm font-black text-slate-700">أرقام واتساب</p>
+            <p className="text-xs text-slate-500">الحد الأقصى لكل رقم: {store.storeType === "family-production" ? 9 : STORE_FIELD_LIMITS.phone} {store.storeType === "family-production" ? "أرقام" : "حرفًا"}.</p>
             {(supportsMultipleContacts ? form.whatsapp || [] : (form.whatsapp || []).slice(0, 1)).map((contact, index) => (
               <div key={`whatsapp-${index}`} className="flex gap-2">
-                <input inputMode={store.storeType === "family-production" ? "numeric" : undefined} maxLength={store.storeType === "family-production" ? 9 : undefined} value={contact.value || ""} onChange={(event) => updateContacts("whatsapp", (items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, type: "whatsapp", value: store.storeType === "family-production" ? event.target.value.replace(/\D/g, "").slice(0, 9) : event.target.value } : item))} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800" placeholder={store.storeType === "family-production" ? "9 أرقام" : "رقم واتساب"} />
+                <input inputMode={store.storeType === "family-production" ? "numeric" : undefined} maxLength={store.storeType === "family-production" ? 9 : STORE_FIELD_LIMITS.phone} value={contact.value || ""} onChange={(event) => updateContacts("whatsapp", (items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, type: "whatsapp", value: store.storeType === "family-production" ? event.target.value.replace(/\D/g, "").slice(0, 9) : event.target.value } : item))} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800" placeholder={store.storeType === "family-production" ? "9 أرقام" : "رقم واتساب"} />
                 <button type="button" onClick={() => updateContacts("whatsapp", (items) => items.filter((_, itemIndex) => itemIndex !== index))} className="rounded-xl border border-red-200 px-3 text-sm font-black text-red-700" aria-label="حذف رقم واتساب">حذف</button>
               </div>
             ))}
@@ -1341,6 +1362,7 @@ export default function MyStore({ storeType = "store" }) {
                 {label}
                 <input
                   type="url"
+                  maxLength={STORE_FIELD_LIMITS.socialLink}
                   value={form.social?.[platform] || ""}
                   onChange={(event) => setForm((current) => ({
                     ...current,
@@ -1349,6 +1371,7 @@ export default function MyStore({ storeType = "store" }) {
                   className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500"
                   placeholder={platform === "whatsappChannel" ? "أدخل رابط القناة أو المجموعة" : "أدخل رابط التواصل"}
                 />
+                <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.socialLink} حرفًا</span>
               </label>
             ))}
           </fieldset>
@@ -1378,15 +1401,18 @@ export default function MyStore({ storeType = "store" }) {
               <div className="grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
                 <label className="text-sm font-bold text-slate-700">
                   اسم البنك
-                  <input required maxLength={120} value={bankDraft.bankName} onChange={(event) => setBankDraft((current) => ({ ...current, bankName: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <input required maxLength={STORE_FIELD_LIMITS.bankName} value={bankDraft.bankName} onChange={(event) => setBankDraft((current) => ({ ...current, bankName: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.bankName} حرفًا</span>
                 </label>
                 <label className="text-sm font-bold text-slate-700">
                   اسم صاحب الحساب
-                  <input required maxLength={120} value={bankDraft.accountHolderName} onChange={(event) => setBankDraft((current) => ({ ...current, accountHolderName: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <input required maxLength={STORE_FIELD_LIMITS.accountHolderName} value={bankDraft.accountHolderName} onChange={(event) => setBankDraft((current) => ({ ...current, accountHolderName: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.accountHolderName} حرفًا</span>
                 </label>
                 <label className="text-sm font-bold text-slate-700">
                   رقم الحساب
-                  <input required maxLength={80} value={bankDraft.accountNumber} onChange={(event) => setBankDraft((current) => ({ ...current, accountNumber: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <input required maxLength={STORE_FIELD_LIMITS.accountNumber} value={bankDraft.accountNumber} onChange={(event) => setBankDraft((current) => ({ ...current, accountNumber: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.accountNumber} حرفًا</span>
                 </label>
                 <label className="text-sm font-bold text-slate-700">
                   عملة الحساب
@@ -1414,11 +1440,13 @@ export default function MyStore({ storeType = "store" }) {
 
           <label className="block text-sm font-black text-slate-700">
             بريد التواصل العام (اختياري، يظهر للزوار)
-            <input name="email" type="email" value={form.email} onChange={handleCustomizationChange} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="أدخل البريد الإلكتروني" />
+            <input name="email" type="email" maxLength={STORE_FIELD_LIMITS.email} value={form.email} onChange={handleCustomizationChange} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="أدخل البريد الإلكتروني" />
+            <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.email} حرفًا</span>
           </label>
           <label className="block text-sm font-black text-slate-700">
             بريد إشعارات الطلبات (خاص)
-            <input name="notificationEmail" type="email" value={form.notificationEmail} onChange={handleCustomizationChange} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="أدخل البريد الخاص بإشعارات الطلبات" />
+            <input name="notificationEmail" type="email" maxLength={STORE_FIELD_LIMITS.email} value={form.notificationEmail} onChange={handleCustomizationChange} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" placeholder="أدخل البريد الخاص بإشعارات الطلبات" />
+            <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.email} حرفًا</span>
             {!store.notificationEmail && <span className="mt-2 block text-xs font-medium text-amber-700">ملفك قديم ولا يحتوي على بريد إشعارات. أضفه لتلقي إشعارات الطلبات الجديدة.</span>}
           </label>
 
@@ -1520,10 +1548,12 @@ export default function MyStore({ storeType = "store" }) {
             <fieldset className="grid gap-4 rounded-2xl border border-slate-200 p-4">
               <legend className="px-2 text-sm font-black text-slate-800">القسم الرئيسي</legend>
               <label className="text-sm font-bold text-slate-700">العنوان
-                <input maxLength={100} value={advancedDraft.hero?.title || ""} onChange={(event) => updateAdvancedNestedDraft("hero", "title", event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3" />
+                <input maxLength={STORE_FIELD_LIMITS.advancedTitle} value={advancedDraft.hero?.title || ""} onChange={(event) => updateAdvancedNestedDraft("hero", "title", event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3" />
+                <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.advancedTitle} حرفًا</span>
               </label>
               <label className="text-sm font-bold text-slate-700">النص
-                <textarea maxLength={300} rows={3} value={advancedDraft.hero?.text || ""} onChange={(event) => updateAdvancedNestedDraft("hero", "text", event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3" />
+                <textarea maxLength={STORE_FIELD_LIMITS.advancedText} rows={3} value={advancedDraft.hero?.text || ""} onChange={(event) => updateAdvancedNestedDraft("hero", "text", event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3" />
+                <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.advancedText} حرفًا</span>
               </label>
               <label className="text-sm font-bold text-slate-700">صورة القسم الرئيسي
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => {
@@ -1541,7 +1571,8 @@ export default function MyStore({ storeType = "store" }) {
               )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-bold text-slate-700">نص الزر (اختياري)
-                  <input maxLength={30} value={advancedDraft.hero?.buttonLabel || ""} onChange={(event) => updateAdvancedNestedDraft("hero", "buttonLabel", event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3" />
+                  <input maxLength={STORE_FIELD_LIMITS.advancedButtonLabel} value={advancedDraft.hero?.buttonLabel || ""} onChange={(event) => updateAdvancedNestedDraft("hero", "buttonLabel", event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3" />
+                  <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.advancedButtonLabel} حرفًا</span>
                 </label>
                 <label className="text-sm font-bold text-slate-700">وجهة داخل المتجر
                   <select value={advancedDraft.hero?.buttonTarget || "products"} onChange={(event) => updateAdvancedNestedDraft("hero", "buttonTarget", event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3">
@@ -1556,7 +1587,8 @@ export default function MyStore({ storeType = "store" }) {
             <fieldset className="grid gap-4 rounded-2xl border border-slate-200 p-4">
               <legend className="px-2 text-sm font-black text-slate-800">قصتنا</legend>
               <label className="text-sm font-bold text-slate-700">نبذة عن المتجر أو الأسرة المنتجة
-                <textarea maxLength={1200} rows={4} value={advancedDraft.story?.text || ""} onChange={(event) => updateAdvancedNestedDraft("story", "text", event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3" />
+                <textarea maxLength={STORE_FIELD_LIMITS.advancedStoryText} rows={4} value={advancedDraft.story?.text || ""} onChange={(event) => updateAdvancedNestedDraft("story", "text", event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3" />
+                <span className="mt-1 block text-xs text-slate-500">الحد الأقصى: {STORE_FIELD_LIMITS.advancedStoryText} حرفًا</span>
               </label>
               <label className="text-sm font-bold text-slate-700">صور اختيارية (حتى 3 صور)
                 <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(event) => {

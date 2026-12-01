@@ -1,4 +1,8 @@
-import { sanitizeStoreText } from "./storeValidation.js";
+import {
+  sanitizeStoreText,
+  STORE_FIELD_LIMITS,
+  validateStoreTextLength
+} from "./storeValidation.js";
 
 export const STORE_ADVANCED_THEMES = ["classic", "calm", "professional", "custom"];
 export const STORE_ADVANCED_SECTION_ORDER = ["intro", "hero", "story", "featuredProducts", "products"];
@@ -82,17 +86,39 @@ export function normalizeStoreAdvancedCustomization(input, existing = {}) {
   }
   const palette = theme === "custom" ? submittedPalette : STORE_ADVANCED_PALETTES[theme];
 
+  const textLimits = [
+    [input.hero?.title, STORE_FIELD_LIMITS.advancedTitle, "عنوان القسم الرئيسي"],
+    [input.hero?.text, STORE_FIELD_LIMITS.advancedText, "نص القسم الرئيسي"],
+    [input.hero?.buttonLabel, STORE_FIELD_LIMITS.advancedButtonLabel, "نص الزر"],
+    [input.story?.text, STORE_FIELD_LIMITS.advancedStoryText, "نص قصتنا"]
+  ];
+  for (const [value, maxLength, label] of textLimits) {
+    const result = validateStoreTextLength(value, maxLength, label);
+    if (!result.valid) return { error: result.message };
+  }
+
+  const title = input.hero?.title === undefined
+    ? existing.hero?.title ?? ""
+    : sanitizeStoreText(input.hero.title, { allowEmpty: true });
+  const text = input.hero?.text === undefined
+    ? existing.hero?.text ?? ""
+    : sanitizeStoreText(input.hero.text, { allowEmpty: true });
+  const buttonLabel = input.hero?.buttonLabel === undefined
+    ? existing.hero?.buttonLabel ?? ""
+    : sanitizeStoreText(input.hero.buttonLabel, { allowEmpty: true });
+  const storyText = input.story?.text === undefined
+    ? existing.story?.text ?? ""
+    : sanitizeStoreText(input.story.text, { allowEmpty: true });
   const hero = {
-    title: sanitizeStoreText(input.hero?.title ?? existing.hero?.title ?? "", { maxLength: 100, allowEmpty: true }),
-    text: sanitizeStoreText(input.hero?.text ?? existing.hero?.text ?? "", { maxLength: 300, allowEmpty: true }),
-    buttonLabel: sanitizeStoreText(input.hero?.buttonLabel ?? existing.hero?.buttonLabel ?? "", { maxLength: 30, allowEmpty: true }),
+    title,
+    text,
+    buttonLabel,
     buttonTarget
   };
   if (hero.buttonLabel && !(hero.title || hero.text)) {
     return { error: "أدخل عنوانًا أو نصًا للقسم الرئيسي قبل إضافة الزر." };
   }
 
-  const storyText = sanitizeStoreText(input.story?.text ?? existing.story?.text ?? "", { maxLength: 1200, allowEmpty: true });
   const featuredProductIds = input.featuredProductIds ?? existing.featuredProductIds ?? [];
   if (!Array.isArray(featuredProductIds) || featuredProductIds.length > 8
     || featuredProductIds.some((id) => typeof id !== "string" || !/^[a-f\d]{24}$/i.test(id))

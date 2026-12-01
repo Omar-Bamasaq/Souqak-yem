@@ -19,7 +19,8 @@ import User from "../models/User.js";
 import { createAdminNotification, createNotification, getStoreNotificationContext } from "../services/notificationService.js";
 import { getFinalPrice } from "../utils/planUtils.js";
 import { uploadReceipt, uploadImages, processImage } from "../middleware/upload.js";
-import { validateSelectedCategories, validateStoreSubmission, validateStoreCustomization, validateStoreEmail, sanitizeStoreText, validateStoreSlug, getStorePlanSnapshot, validateStoreLocation, validateCoordinates } from "../utils/storeValidation.js";
+import { validateSelectedCategories, validateStoreSubmission, validateStoreCustomization, validateStoreEmail, sanitizeStoreText, validateStoreSlug, getStorePlanSnapshot, validateStoreLocation, validateCoordinates, STORE_FIELD_LIMITS, validateStoreDescription, validateStoreTextLength } from "../utils/storeValidation.js";
+import { registerRequestUploadCleanup } from "../utils/requestUploadCleanup.js";
 import { hasStoreFeature, planSupportsStoreFeature } from "../utils/storeFeatureUtils.js";
 import {
   STORE_ADVANCED_DEFAULTS,
@@ -41,6 +42,111 @@ import path from "path";
 import { createStorePwaIcon } from "../utils/storePwaIcon.js";
 
 const router = Router();
+
+function registerStoreRequestUploadCleanup(req, res, next) {
+  req.storeRequestUploadCleanup = registerRequestUploadCleanup(req, res);
+  next();
+}
+
+function retainSavedStoreReceipt(req, purchaseRequest, paymentReceipt) {
+  if (!paymentReceipt || !purchaseRequest?.paymentReceipt) return;
+  const savedReceiptPath = String(purchaseRequest.paymentReceipt).replace(/\\/g, "/");
+  if (savedReceiptPath !== `receipts/${path.basename(paymentReceipt)}`) return;
+
+  const retainedPaths = [paymentReceipt];
+  if (paymentReceipt.toLowerCase().endsWith(".webp")) {
+    retainedPaths.push(paymentReceipt.replace(/\.webp$/i, ".thumb.webp"));
+  }
+  req.storeRequestUploadCleanup?.retain(retainedPaths);
+}
+
+function getStoreValidationFields(error) {
+  const fieldLabels = {
+    storeName: "اسم المتجر",
+    businessActivity: "نوع النشاط",
+    description: "الوصف",
+    location: "العنوان أو الموقع",
+    customCityName: "اسم المدينة",
+    phone: "رقم الهاتف",
+    phones: "رقم الهاتف",
+    whatsapp: "رقم واتساب",
+    email: "البريد الإلكتروني",
+    notificationEmail: "بريد إشعارات الطلبات",
+    "social.facebook": "رابط فيسبوك",
+    "social.instagram": "رابط إنستغرام",
+    "social.tiktok": "رابط تيك توك",
+    "social.youtube": "رابط يوتيوب",
+    "social.whatsappChannel": "رابط قناة واتساب",
+    "bankAccounts.bankName": "اسم البنك",
+    "bankAccounts.accountHolderName": "اسم صاحب الحساب",
+    "bankAccounts.accountNumber": "رقم الحساب"
+  };
+  const fieldLimits = {
+    ...STORE_FIELD_LIMITS,
+    "bankAccounts.bankName": STORE_FIELD_LIMITS.bankName,
+    "bankAccounts.accountHolderName": STORE_FIELD_LIMITS.accountHolderName,
+    "bankAccounts.accountNumber": STORE_FIELD_LIMITS.accountNumber
+  };
+  const fields = {};
+  for (const [pathName, validation] of Object.entries(error.errors || {})) {
+    const segments = pathName.split(".");
+    let fieldPath = segments.slice(0, 2).join(".");
+    if (segments[0] === "bankAccounts") fieldPath = `${segments[0]}.${segments[2]}`;
+    if (["phones", "whatsapp"].includes(segments[0])) fieldPath = segments[0];
+    const label = fieldLabels[fieldPath] || fieldLabels[segments[0]] || "إحدى بيانات المتجر";
+    if (validation.kind === "maxlength") {
+      const maxLength = validation.properties?.maxlength
+        ?? validation.properties?.max
+        ?? fieldLimits[fieldPath]
+        ?? fieldLimits[segments[0]]
+        ?? (["phones", "whatsapp"].includes(segments[0]) ? STORE_FIELD_LIMITS.phone : undefined);
+      fields[pathName] = Number.isFinite(Number(maxLength))
+        ? `يجب ألا يتجاوز ${label} ${maxLength} حرفًا.`
+        : `${label} أطول من الحد المسموح.`;
+    } else if (validation.kind === "required") {
+      fields[pathName] = `${label} مطلوب.`;
+    } else if (validation.kind === "enum") {
+      fields[pathName] = `${label} يحتوي على قيمة غير مقبولة.`;
+    } else {
+      fields[pathName] = `${label} غير صالح.`;
+    }
+  }
+  return fields;
+}
+
+function sendStoreMongooseValidationError(error, res) {
+  if (!(error instanceof mongoose.Error.ValidationError)) return false;
+  const fields = getStoreValidationFields(error);
+  console.warn("Store validation rejected.", { fields: Object.keys(fields) });
+  res.status(400).json({
+    error: "يرجى مراجعة بيانات المتجر وإصلاح الحقول المحددة.",
+    fields
+  });
+  return true;
+}
+
+function validateStoreProfileTextFields({ description, location, customCityName, phone }) {
+  const descriptionResult = validateStoreDescription(description);
+  if (!descriptionResult.valid) return descriptionResult;
+  const limits = [
+    [location, STORE_FIELD_LIMITS.location, "العنوان أو الموقع"],
+    [customCityName, STORE_FIELD_LIMITS.customCityName, "اسم المدينة"],
+    [phone, STORE_FIELD_LIMITS.phone, "رقم الهاتف"]
+  ];
+  for (const [value, maxLength, label] of limits) {
+    const result = validateStoreTextLength(value, maxLength, label);
+    if (!result.valid) return result;
+  }
+  return { valid: true, description: descriptionResult.description };
+}
+
+function validateContactEntryLengths(phones, whatsapp) {
+  for (const entry of [...phones, ...whatsapp]) {
+    const result = validateStoreTextLength(entry.value, STORE_FIELD_LIMITS.phone, "رقم الهاتف");
+    if (!result.valid) return result;
+  }
+  return { valid: true };
+}
 
 function normalizeContactEntries(value, fallbackType = "mobile") {
   const rawItems = Array.isArray(value) ? value : (() => {
@@ -107,9 +213,15 @@ function normalizeStoreBankAccounts(value, existingAccounts = []) {
       return { error: "تحتوي بيانات الحساب البنكي على حقول غير مسموحة." };
     }
 
-    const bankName = sanitizeStoreText(account.bankName, { maxLength: 120, allowEmpty: false });
-    const accountHolderName = sanitizeStoreText(account.accountHolderName, { maxLength: 120, allowEmpty: false });
-    const accountNumber = sanitizeStoreText(account.accountNumber, { maxLength: 80, allowEmpty: false });
+    const bankNameLimit = validateStoreTextLength(account.bankName, STORE_FIELD_LIMITS.bankName, "اسم البنك");
+    const accountHolderLimit = validateStoreTextLength(account.accountHolderName, STORE_FIELD_LIMITS.accountHolderName, "اسم صاحب الحساب");
+    const accountNumberLimit = validateStoreTextLength(account.accountNumber, STORE_FIELD_LIMITS.accountNumber, "رقم الحساب");
+    if (!bankNameLimit.valid) return { error: bankNameLimit.message };
+    if (!accountHolderLimit.valid) return { error: accountHolderLimit.message };
+    if (!accountNumberLimit.valid) return { error: accountNumberLimit.message };
+    const bankName = sanitizeStoreText(account.bankName, { allowEmpty: false });
+    const accountHolderName = sanitizeStoreText(account.accountHolderName, { allowEmpty: false });
+    const accountNumber = sanitizeStoreText(account.accountNumber, { allowEmpty: false });
     if (!bankName || !accountHolderName || !accountNumber) {
       return { error: "اسم البنك واسم صاحب الحساب ورقم الحساب حقول مطلوبة." };
     }
@@ -158,7 +270,9 @@ function normalizeStoreSocialLinks(value) {
 
   const social = {};
   for (const platform of STORE_SOCIAL_PLATFORMS) {
-    const value = sanitizeStoreText(links[platform], { maxLength: 300, allowEmpty: true });
+    const lengthValidation = validateStoreTextLength(links[platform], STORE_FIELD_LIMITS.socialLink, "رابط التواصل");
+    if (!lengthValidation.valid) return { error: lengthValidation.message };
+    const value = sanitizeStoreText(links[platform], { allowEmpty: true });
     if (!value) {
       social[platform] = "";
       continue;
@@ -1241,7 +1355,7 @@ router.get("/:slug", async (req, res) => {
   }
 });
 
-router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWritePauseMiddleware, uploadReceipt, async (req, res) => {
+router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWritePauseMiddleware, uploadReceipt, registerStoreRequestUploadCleanup, async (req, res) => {
   try {
     let {
       storeName,
@@ -1264,6 +1378,10 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       whatsapp,
       deliveryAvailable
     } = req.body || {};
+
+    const textValidation = validateStoreProfileTextFields({ description, location, customCityName, phone });
+    if (!textValidation.valid) return res.status(400).json({ error: textValidation.message });
+    description = textValidation.description;
 
     const draftType = storeType === "family-production"
       ? "family_production_registration"
@@ -1382,6 +1500,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
     const validation = validateStoreSubmission({
       storeName,
       businessActivity: activity.nameAr,
+      description,
       selectedCategories,
       plan: { maxCategories: plan.limits?.maxCategories ?? 0 }
     });
@@ -1405,6 +1524,10 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
     const normalizedLng = coordinates.lng;
     const normalizedPhones = normalizeContactEntries(phones ?? phone, "mobile");
     const normalizedWhatsapp = normalizeContactEntries(whatsapp, "whatsapp");
+    const contactLengthValidation = validateContactEntryLengths(normalizedPhones, normalizedWhatsapp);
+    if (!contactLengthValidation.valid) {
+      return res.status(400).json({ error: contactLengthValidation.message });
+    }
     if (storeType === "family-production") {
       const allContactNumbers = [...normalizedPhones, ...normalizedWhatsapp];
       if (!normalizedPhones.length || !normalizedWhatsapp.length
@@ -1417,12 +1540,22 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
     }
     const safePhone = (Array.isArray(normalizedPhones) && normalizedPhones[0]?.value) || String(phone || "").trim();
     const receiptFiles = req.files || [];
-    const paymentReceipt = receiptFiles[0] ? await processImage(receiptFiles[0].path, "receipts") : null;
+    const receiptSourcePath = receiptFiles[0]?.path;
+    if (receiptSourcePath && path.extname(receiptSourcePath).toLowerCase() !== ".pdf") {
+      const receiptBasePath = path.join(path.dirname(receiptSourcePath), path.parse(receiptSourcePath).name);
+      req.storeRequestUploadCleanup?.addDerivedPath(`${receiptBasePath}.webp`, receiptSourcePath);
+      req.storeRequestUploadCleanup?.addDerivedPath(
+        `${receiptBasePath}.thumb.webp`,
+        receiptSourcePath
+      );
+    }
+    const paymentReceipt = receiptSourcePath ? await processImage(receiptSourcePath, "receipts") : null;
     if (Number(plan.price || 0) > 0 && !paymentReceipt) {
       return res.status(400).json({ error: "Bank receipt is required for paid store plans" });
     }
 
     let store;
+    let createdNewStore = false;
     if (existingDraftStore && existingDraftStore.status !== "rejected") {
       store = await StoreProfile.findByIdAndUpdate(
         existingDraftStore._id,
@@ -1437,7 +1570,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
         slug: slugValidation.slug,
         activityKey: activity.activityKey,
         businessActivity: activity.nameAr,
-        description: String(description).trim(),
+        description,
         selectedCategories: categoryIds,
         location: String(location).trim(),
         governorateId: governorateId || null,
@@ -1471,7 +1604,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
           slug: slugValidation.slug,
           activityKey: activity.activityKey,
           businessActivity: activity.nameAr,
-          description: String(description).trim(),
+          description,
           selectedCategories: categoryIds,
           location: String(location).trim(),
           governorateId: governorateId || null,
@@ -1488,6 +1621,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
           primaryColor: normalizePrimaryColor(primaryColor),
           status: "pending"
         });
+        createdNewStore = true;
       } catch (error) {
         if (error.code === 11000 && error.keyPattern?.slug) {
           return res.status(409).json({ error: "هذا النطاق مستخدم بالفعل. اختر نطاقًا آخر." });
@@ -1508,6 +1642,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       storeProfile: store._id
     }).lean();
     if (existingPending?.draftActionId && String(existingPending.draftActionId) === String(draftActionId || "")) {
+      retainSavedStoreReceipt(req, existingPending, paymentReceipt);
       await markDraftCompleted(
         draftActionId,
         req.user.id,
@@ -1519,7 +1654,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       return res.status(200).json({ store, purchaseRequest: existingPending });
     }
     if (existingPending) {
-      if (!existingDraftStore) await StoreProfile.findByIdAndDelete(store._id);
+      if (createdNewStore) await StoreProfile.findByIdAndDelete(store._id);
       return res.status(409).json({ error: "You already have a store request pending review" });
     }
 
@@ -1543,7 +1678,11 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       if (draftActionId && error.code === 11000) {
         purchaseRequest = await findDraftActionResult(PurchaseRequest, draftActionId, req.user.id);
       }
-      if (!purchaseRequest) throw error;
+      if (!purchaseRequest) {
+        if (createdNewStore) await StoreProfile.findByIdAndDelete(store._id);
+        throw error;
+      }
+      retainSavedStoreReceipt(req, purchaseRequest, paymentReceipt);
       await markDraftCompleted(
         draftActionId,
         req.user.id,
@@ -1554,6 +1693,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       );
       return res.status(200).json({ store, purchaseRequest });
     }
+    retainSavedStoreReceipt(req, purchaseRequest, paymentReceipt);
 
     await markDraftCompleted(
       req.body?.draftActionId,
@@ -1582,6 +1722,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
 
     res.status(201).json({ store, purchaseRequest });
   } catch (error) {
+    if (sendStoreMongooseValidationError(error, res)) return;
     console.error("Store create error:", error);
     res.status(500).json({ error: "Server error" });
   }
@@ -1592,7 +1733,7 @@ router.patch("/me", auth, uploadImages.fields([
   { name: "cover", maxCount: 1 },
   { name: "heroImage", maxCount: 1 },
   { name: "storyImages", maxCount: 3 }
-]), async (req, res) => {
+]), registerStoreRequestUploadCleanup, async (req, res) => {
   try {
     const storeType = getStoreTypeFromRequest(req);
     if (!storeType) return res.status(400).json({ error: "Invalid store type" });
@@ -1603,6 +1744,21 @@ router.patch("/me", auth, uploadImages.fields([
     if (!ensureOwner(req, store.userId)) return res.status(403).json({ error: "Ownership required" });
 
     const body = req.body || {};
+    const textValidation = validateStoreProfileTextFields({
+      description: body.description,
+      location: body.location,
+      customCityName: body.customCityName,
+      phone: body.phone
+    });
+    if (!textValidation.valid) return res.status(400).json({ error: textValidation.message });
+
+    const submittedPhones = body.phones !== undefined ? normalizeContactEntries(body.phones, "mobile") : null;
+    const submittedWhatsapp = body.whatsapp !== undefined ? normalizeContactEntries(body.whatsapp, "whatsapp") : null;
+    const contactLengthValidation = validateContactEntryLengths(submittedPhones || [], submittedWhatsapp || []);
+    if (!contactLengthValidation.valid) {
+      return res.status(400).json({ error: contactLengthValidation.message });
+    }
+
     if (typeof body.advancedCustomization === "string") {
       try {
         body.advancedCustomization = JSON.parse(body.advancedCustomization);
@@ -1717,15 +1873,14 @@ router.patch("/me", auth, uploadImages.fields([
     if (submittedBankAccounts !== null) update.bankAccounts = submittedBankAccounts;
 
     if (body.description !== undefined) {
-      const safeDescription = sanitizeStoreText(body.description, { maxLength: 1000, allowEmpty: true });
-      update.description = safeDescription;
+      update.description = textValidation.description;
     }
     if (body.location !== undefined) {
-      update.location = sanitizeStoreText(body.location, { maxLength: 200, allowEmpty: true });
+      update.location = sanitizeStoreText(body.location, { allowEmpty: true });
     }
     if (body.governorateId !== undefined) update.governorateId = body.governorateId || null;
     if (body.cityId !== undefined) update.cityId = body.cityId || null;
-    if (body.customCityName !== undefined) update.customCityName = sanitizeStoreText(body.customCityName, { maxLength: 80, allowEmpty: true });
+    if (body.customCityName !== undefined) update.customCityName = sanitizeStoreText(body.customCityName, { allowEmpty: true });
     if (body.lat !== undefined || body.lng !== undefined) {
       const nextLat = body.lat !== undefined ? body.lat : store.lat ?? null;
       const nextLng = body.lng !== undefined ? body.lng : store.lng ?? null;
@@ -1735,14 +1890,12 @@ router.patch("/me", auth, uploadImages.fields([
       update.lng = coordinates.lng;
     }
     if (body.phone !== undefined) {
-      const safePhone = sanitizeStoreText(body.phone, { maxLength: 30, allowEmpty: true });
+      const safePhone = sanitizeStoreText(body.phone, { allowEmpty: true });
       if (safePhone && !/^\+?[0-9\s\-()]+$/.test(safePhone)) {
         return res.status(400).json({ error: "phone contains invalid characters" });
       }
       update.phone = safePhone;
     }
-    const submittedPhones = body.phones !== undefined ? normalizeContactEntries(body.phones, "mobile") : null;
-    const submittedWhatsapp = body.whatsapp !== undefined ? normalizeContactEntries(body.whatsapp, "whatsapp") : null;
     if (store.storeType === "family-production") {
       const effectivePhones = submittedPhones || normalizeContactEntries(store.phones?.length ? store.phones : store.phone, "mobile");
       const effectiveWhatsapp = submittedWhatsapp || normalizeContactEntries(store.whatsapp, "whatsapp");
@@ -1871,10 +2024,18 @@ router.patch("/me", auth, uploadImages.fields([
 
     const updated = await StoreProfile.findByIdAndUpdate(store._id, update, { new: true, runValidators: true })
       .select("+bankAccounts +notificationEmail")
-      .populate("selectedCategories", "name slug")
       .lean();
+    if (updated) {
+      req.storeRequestUploadCleanup?.retain();
+      const populated = await StoreProfile.populate(updated, {
+        path: "selectedCategories",
+        select: "name slug"
+      });
+      return res.json(populated);
+    }
     res.json(updated);
   } catch (error) {
+    if (sendStoreMongooseValidationError(error, res)) return;
     console.error("Store update error:", error);
     res.status(500).json({ error: "Server error" });
   }

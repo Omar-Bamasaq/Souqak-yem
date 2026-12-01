@@ -18,7 +18,7 @@ function TemplateIntro({ store, templateKey, total, sectionBackgroundColor, adva
         <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-2xl font-black sm:text-3xl" style={advanced ? { color: advanced.secondaryColor } : undefined}>{intro.title} · {store.storeName}</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 opacity-80">{store.description || intro.description}</p>
+            {!store.description && <p className="mt-2 max-w-2xl text-sm leading-6 opacity-80">{intro.description}</p>}
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-black">
               <span className="rounded-lg bg-white/80 px-2.5 py-2">{intro.highlight}</span>
               <a href="#products" className="rounded-lg bg-white/90 px-3 py-2" style={advanced ? { backgroundColor: advanced.primaryColor, color: storefrontTextColor } : undefined}>{intro.buttonLabel}</a>
@@ -47,7 +47,7 @@ function TemplateIntro({ store, templateKey, total, sectionBackgroundColor, adva
         <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-2xl font-black sm:text-3xl" style={advanced ? { color: advanced.secondaryColor } : undefined}>{store.storeName}</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 opacity-80">{store.description || store.businessActivity}</p>
+            {!store.description && <p className="mt-2 max-w-2xl text-sm leading-6 opacity-80">{store.businessActivity}</p>}
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-black">
               <span className="rounded-lg bg-white/80 px-2.5 py-2 text-orange-900">{config.highlight}</span>
             </div>
@@ -82,7 +82,7 @@ function TemplateIntro({ store, templateKey, total, sectionBackgroundColor, adva
         <div className="space-y-2">
           <p className="text-xs font-black text-amber-800">أقسام وأثاث المتجر</p>
           <h2 className="text-xl font-black text-slate-900 sm:text-2xl" style={advanced ? { color: advanced.secondaryColor } : undefined}>اختَر ما يناسب منزلك</h2>
-          <p className="text-sm leading-6 text-slate-600">{store.description || store.businessActivity || store.storeName}</p>
+          {!store.description && <p className="text-sm leading-6 text-slate-600">{store.businessActivity || store.storeName}</p>}
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-lg bg-white px-3 py-2 text-sm font-bold text-amber-900">{total} منتج</span>
             <a href="#products" className="inline-flex min-h-11 items-center rounded-lg bg-amber-800 px-4 py-2 text-sm font-black text-white" style={advanced ? { backgroundColor: advanced.primaryColor, color: storefrontTextColor } : undefined}>تصفح الأثاث</a>

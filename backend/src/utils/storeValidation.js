@@ -1,3 +1,46 @@
+export const STORE_FIELD_LIMITS = Object.freeze({
+  storeName: 80,
+  storeSlug: 60,
+  businessActivity: 200,
+  description: 1000,
+  location: 200,
+  customCityName: 80,
+  phone: 30,
+  email: 200,
+  socialLink: 300,
+  bankName: 120,
+  accountHolderName: 120,
+  accountNumber: 80,
+  advancedTitle: 100,
+  advancedText: 300,
+  advancedButtonLabel: 30,
+  advancedStoryText: 1200
+});
+
+export function validateStoreDescription(value) {
+  if (value === undefined || value === null) return { valid: true, description: "" };
+  if (typeof value !== "string") {
+    return { valid: false, message: "يجب أن يكون وصف المتجر نصًا." };
+  }
+  if (value.length > STORE_FIELD_LIMITS.description) {
+    return {
+      valid: false,
+      message: `تجاوز الوصف الحد الأقصى البالغ ${STORE_FIELD_LIMITS.description} حرفًا.`,
+      field: "description"
+    };
+  }
+  return { valid: true, description: value };
+}
+
+export function validateStoreTextLength(value, maxLength, fieldLabel) {
+  if (value === undefined || value === null) return { valid: true };
+  if (typeof value !== "string") return { valid: false, message: `${fieldLabel} غير صالح.` };
+  if (value.length > maxLength) {
+    return { valid: false, message: `يجب ألا يتجاوز ${fieldLabel} ${maxLength} حرفًا.` };
+  }
+  return { valid: true };
+}
+
 export function normalizeStoreSlug(input) {
   const raw = String(input || "").trim().toLowerCase();
   const normalized = raw
@@ -15,8 +58,8 @@ const RESERVED_STORE_SLUGS = new Set([
 
 export function validateStoreSlug(input) {
   const slug = String(input || "").trim().toLowerCase();
-  if (slug.length < 3 || slug.length > 60 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-    return { valid: false, message: "يجب أن يتكون النطاق من 3 إلى 60 حرفًا إنجليزيًا صغيرًا أو رقمًا، وتُستخدم الشرطة بين الكلمات فقط." };
+  if (slug.length < 3 || slug.length > STORE_FIELD_LIMITS.storeSlug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    return { valid: false, message: `يجب أن يتكون النطاق من 3 إلى ${STORE_FIELD_LIMITS.storeSlug} حرفًا إنجليزيًا صغيرًا أو رقمًا، وتُستخدم الشرطة بين الكلمات فقط.` };
   }
   if (RESERVED_STORE_SLUGS.has(slug)) {
     return { valid: false, message: "هذا النطاق محجوز. اختر نطاقًا آخر." };
@@ -43,7 +86,7 @@ export function validateCoordinates(latitude, longitude) {
   return { valid: true, lat, lng };
 }
 
-export function sanitizeStoreText(value, { maxLength = 2000, allowEmpty = true } = {}) {
+export function sanitizeStoreText(value, { allowEmpty = true } = {}) {
   if (value === null || value === undefined) {
     return allowEmpty ? "" : "";
   }
@@ -57,8 +100,7 @@ export function sanitizeStoreText(value, { maxLength = 2000, allowEmpty = true }
     .replace(/[\u0000-\u001F\u007F]/g, "")
     .trim();
 
-  const safeText = text.length > Number(maxLength || 0) ? text.slice(0, Number(maxLength || text.length)).trim() : text;
-  return safeText;
+  return text;
 }
 
 export function validateStoreEmail(value, { required = false } = {}) {
@@ -116,17 +158,15 @@ export function validateStoreCustomization({ storeName, businessActivity, descri
     return { valid: false, message: "businessActivity is required" };
   }
 
-  const safeDescription = sanitizeStoreText(description || "", { maxLength: 1000, allowEmpty: true });
-  if (safeDescription.length > 1000) {
-    return { valid: false, message: "description is too long" };
-  }
+  const descriptionValidation = validateStoreDescription(description);
+  if (!descriptionValidation.valid) return descriptionValidation;
 
-  const safeLocation = sanitizeStoreText(location || "", { maxLength: 200, allowEmpty: true });
-  if (safeLocation.length > 200) {
-    return { valid: false, message: "location is too long" };
-  }
+  const locationValidation = validateStoreTextLength(location, STORE_FIELD_LIMITS.location, "العنوان أو الموقع");
+  if (!locationValidation.valid) return locationValidation;
 
-  const safePhone = sanitizeStoreText(phone || "", { maxLength: 30, allowEmpty: true });
+  const phoneValidation = validateStoreTextLength(phone, STORE_FIELD_LIMITS.phone, "رقم الهاتف");
+  if (!phoneValidation.valid) return phoneValidation;
+  const safePhone = sanitizeStoreText(phone || "");
   if (safePhone && !/^\+?[0-9\s\-()]+$/.test(safePhone)) {
     return { valid: false, message: "phone contains invalid characters" };
   }
@@ -137,7 +177,7 @@ export function validateStoreCustomization({ storeName, businessActivity, descri
   return { valid: true };
 }
 
-export function validateStoreSubmission({ storeName, businessActivity, selectedCategories, plan }) {
+export function validateStoreSubmission({ storeName, businessActivity, description = "", selectedCategories, plan }) {
   const trimmedName = String(storeName || "").trim();
   const trimmedBusiness = String(businessActivity || "").trim();
 
@@ -148,6 +188,9 @@ export function validateStoreSubmission({ storeName, businessActivity, selectedC
   if (!trimmedBusiness || trimmedBusiness.length < 2 || trimmedBusiness.length > 200) {
     return { valid: false, message: "businessActivity is required" };
   }
+
+  const descriptionValidation = validateStoreDescription(description);
+  if (!descriptionValidation.valid) return descriptionValidation;
 
   const planLimit = Number(plan?.maxCategories ?? plan?.limits?.maxCategories ?? 0);
   const categoryResult = validateSelectedCategories(selectedCategories, planLimit);

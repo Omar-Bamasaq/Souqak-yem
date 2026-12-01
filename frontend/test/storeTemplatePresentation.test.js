@@ -262,3 +262,18 @@ test("template rendering leaves the shared Store PWA and SEO lifecycle in Storef
   assert.match(storefrontSource, /const storePath = data\?\.store\?\.slug[\s\S]*?encodeSeoPathSegment\(data\.store\.slug\)/);
   assert.doesNotMatch(rendererSource, /applyStoreManifest|restoreGlobalManifest|buildStoreManifest/);
 });
+
+test("stored store descriptions render once in the shared storefront and preserve responsive wrapped lines", () => {
+  const storefrontSource = fs.readFileSync(path.join(root, "src", "pages", "Storefront.jsx"), "utf8");
+  const rendererSource = fs.readFileSync(path.join(root, "src", "components", "StoreTemplateRenderer.jsx"), "utf8");
+  const descriptionSource = fs.readFileSync(path.join(root, "src", "components", "StoreDescription.jsx"), "utf8");
+
+  assert.match(storefrontSource, /<StoreDescription/);
+  assert.doesNotMatch(rendererSource, /store\.description\s*\|\|/);
+  assert.match(descriptionSource, /store-description-clamped/);
+  assert.match(descriptionSource, /whitespace-pre-wrap/);
+  assert.match(descriptionSource, /overflow-wrap:anywhere/);
+  assert.match(descriptionSource, /"عرض المزيد"/);
+  assert.match(descriptionSource, /"عرض أقل"/);
+  assert.match(descriptionSource, /ResizeObserver/);
+});
