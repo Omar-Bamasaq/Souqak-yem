@@ -48,6 +48,18 @@ function registerStoreRequestUploadCleanup(req, res, next) {
   next();
 }
 
+function retainSavedStoreReceipt(req, purchaseRequest, paymentReceipt) {
+  if (!paymentReceipt || !purchaseRequest?.paymentReceipt) return;
+  const savedReceiptPath = String(purchaseRequest.paymentReceipt).replace(/\\/g, "/");
+  if (savedReceiptPath !== `receipts/${path.basename(paymentReceipt)}`) return;
+
+  const retainedPaths = [paymentReceipt];
+  if (paymentReceipt.toLowerCase().endsWith(".webp")) {
+    retainedPaths.push(paymentReceipt.replace(/\.webp$/i, ".thumb.webp"));
+  }
+  req.storeRequestUploadCleanup?.retain(retainedPaths);
+}
+
 function getStoreValidationFields(error) {
   const fieldLabels = {
     storeName: "اسم المتجر",
@@ -1630,6 +1642,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       storeProfile: store._id
     }).lean();
     if (existingPending?.draftActionId && String(existingPending.draftActionId) === String(draftActionId || "")) {
+      retainSavedStoreReceipt(req, existingPending, paymentReceipt);
       await markDraftCompleted(
         draftActionId,
         req.user.id,
@@ -1641,7 +1654,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       return res.status(200).json({ store, purchaseRequest: existingPending });
     }
     if (existingPending) {
-      if (!existingDraftStore) await StoreProfile.findByIdAndDelete(store._id);
+      if (createdNewStore) await StoreProfile.findByIdAndDelete(store._id);
       return res.status(409).json({ error: "You already have a store request pending review" });
     }
 
@@ -1669,6 +1682,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
         if (createdNewStore) await StoreProfile.findByIdAndDelete(store._id);
         throw error;
       }
+      retainSavedStoreReceipt(req, purchaseRequest, paymentReceipt);
       await markDraftCompleted(
         draftActionId,
         req.user.id,
@@ -1679,15 +1693,7 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       );
       return res.status(200).json({ store, purchaseRequest });
     }
-    const retainedReceiptPaths = paymentReceipt
-      ? [
-        paymentReceipt,
-        ...(paymentReceipt.toLowerCase().endsWith(".webp")
-          ? [paymentReceipt.replace(/\.webp$/i, ".thumb.webp")]
-          : [])
-      ]
-      : [];
-    req.storeRequestUploadCleanup?.retain(retainedReceiptPaths);
+    retainSavedStoreReceipt(req, purchaseRequest, paymentReceipt);
 
     await markDraftCompleted(
       req.body?.draftActionId,

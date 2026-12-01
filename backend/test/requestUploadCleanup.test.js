@@ -4,7 +4,12 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
+import sharp from "sharp";
+import Category from "../src/models/Category.js";
 import City from "../src/models/City.js";
+import DraftAction from "../src/models/DraftAction.js";
+import Plan from "../src/models/Plan.js";
+import PurchaseRequest from "../src/models/PurchaseRequest.js";
 import StoreProfile from "../src/models/StoreProfile.js";
 import StoreSubscription from "../src/models/StoreSubscription.js";
 import storesRouter from "../src/routes/stores.js";
@@ -17,6 +22,105 @@ function query(value) {
     sort() { return this; },
     lean() { return Promise.resolve(value); }
   };
+}
+
+async function invokeDraftStoreRequest({ sourceFile, existingStore, existingPending, purchaseRequestError }) {
+  const originals = {
+    storeFindOne: StoreProfile.findOne,
+    storeExists: StoreProfile.exists,
+    storeUpdate: StoreProfile.findByIdAndUpdate,
+    storeDelete: StoreProfile.findByIdAndDelete,
+    planFindById: Plan.findById,
+    categoryFind: Category.find,
+    cityFind: City.find,
+    requestFindOne: PurchaseRequest.findOne,
+    requestCreate: PurchaseRequest.create,
+    draftFindOne: DraftAction.findOne,
+    draftUpdate: DraftAction.updateOne,
+    consoleError: console.error
+  };
+  const response = new EventEmitter();
+  const result = { statusCode: 200, body: null };
+  response.status = function status(code) { result.statusCode = code; return this; };
+  response.json = function json(body) { result.body = body; return this; };
+  const cleanup = registerRequestUploadCleanup({ files: [{ path: sourceFile }] }, response);
+  const counters = { storeDeletes: 0, purchaseRequestCreates: 0, draftUpdates: 0 };
+
+  StoreProfile.findOne = () => query(existingStore);
+  StoreProfile.exists = async () => null;
+  StoreProfile.findByIdAndUpdate = (_id, update) => {
+    existingStore.update = update;
+    return query({ ...existingStore, ...update });
+  };
+  StoreProfile.findByIdAndDelete = async () => { counters.storeDeletes += 1; };
+  Plan.findById = () => query({
+    _id: "plan-id",
+    type: "store",
+    isActive: true,
+    limits: { maxCategories: 0 },
+    price: 100,
+    currency: "YER_ADEN",
+    durationInDays: 30
+  });
+  Category.find = (filter) => query(filter._id.$in.map((_id) => ({
+    _id,
+    slug: "cars-for-sale"
+  })));
+  City.find = () => query([]);
+  PurchaseRequest.findOne = (filter) => query(filter.storeProfile ? existingPending : null);
+  PurchaseRequest.create = async () => {
+    counters.purchaseRequestCreates += 1;
+    if (purchaseRequestError) throw purchaseRequestError;
+    throw new Error("Unexpected purchase-request creation");
+  };
+  DraftAction.findOne = () => query({
+    _id: "draft-id",
+    userId: "owner-id",
+    type: "store_creation",
+    status: "incomplete",
+    planId: "plan-id",
+    expiresAt: new Date(Date.now() + 60_000)
+  });
+  DraftAction.updateOne = async () => { counters.draftUpdates += 1; };
+  console.error = () => {};
+
+  try {
+    const route = storesRouter.stack.find((layer) => layer.route?.path === "/" && layer.route.methods.post);
+    const handler = route.route.stack.at(-1).handle;
+    await handler({
+      user: { id: "owner-id", name: "متجر تجريبي" },
+      body: {
+        draftActionId: "draft-id",
+        storeType: "store",
+        storeName: existingStore.storeName,
+        slug: existingStore.slug,
+        activityKey: "cars",
+        planId: "plan-id",
+        description: "وصف صالح",
+        selectedCategories: JSON.stringify(["64d3d93a1a2b3c4d5e6f7788"]),
+        customCityName: "صنعاء",
+        phone: "771234567",
+        notificationEmail: "owner@example.com"
+      },
+      files: [{ path: sourceFile }],
+      storeRequestUploadCleanup: cleanup
+    }, response);
+  } finally {
+    StoreProfile.findOne = originals.storeFindOne;
+    StoreProfile.exists = originals.storeExists;
+    StoreProfile.findByIdAndUpdate = originals.storeUpdate;
+    StoreProfile.findByIdAndDelete = originals.storeDelete;
+    Plan.findById = originals.planFindById;
+    Category.find = originals.categoryFind;
+    City.find = originals.cityFind;
+    PurchaseRequest.findOne = originals.requestFindOne;
+    PurchaseRequest.create = originals.requestCreate;
+    DraftAction.findOne = originals.draftFindOne;
+    DraftAction.updateOne = originals.draftUpdate;
+    console.error = originals.consoleError;
+  }
+
+  return { response, result, cleanup, counters };
 }
 
 test("failed requests remove only upload files created for that request", async () => {
@@ -73,10 +177,13 @@ test("store validation rejections clean new uploads without writing store data",
 
   const originals = {
     storeFindOne: StoreProfile.findOne,
-    storeCreate: StoreProfile.create
+    storeCreate: StoreProfile.create,
+    purchaseRequestCreate: PurchaseRequest.create
   };
   let storeCreates = 0;
+  let purchaseRequestCreates = 0;
   StoreProfile.create = async (value) => { storeCreates += 1; return value; };
+  PurchaseRequest.create = async (value) => { purchaseRequestCreates += 1; return value; };
 
   try {
     const route = storesRouter.stack.find((layer) => layer.route?.path === "/" && layer.route.methods.post);
@@ -105,6 +212,7 @@ test("store validation rejections clean new uploads without writing store data",
 
     assert.equal(result.statusCode, 400);
     assert.equal(storeCreates, 0);
+    assert.equal(purchaseRequestCreates, 0);
     response.emit("finish");
     await cleanup.waitForCleanup();
     for (const file of files) {
@@ -152,6 +260,7 @@ test("store validation rejections clean new uploads without writing store data",
   } finally {
     StoreProfile.findOne = originals.storeFindOne;
     StoreProfile.create = originals.storeCreate;
+    PurchaseRequest.create = originals.purchaseRequestCreate;
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
@@ -278,6 +387,107 @@ test("uploads remain when the profile update is saved but a later populate step 
     StoreSubscription.findOne = originals.subscriptionFindOne;
     City.find = originals.cityFind;
     console.error = originals.consoleError;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("HTTP 200 draft retry retains a receipt and thumbnail referenced by the saved request", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "souqak-draft-receipt-200-test-"));
+  const sourceFile = path.join(directory, "draft-receipt.jpg");
+  const receiptFile = path.join(directory, "draft-receipt.webp");
+  const thumbnailFile = path.join(directory, "draft-receipt.thumb.webp");
+  const existingStore = {
+    _id: "store-id",
+    draftActionId: "draft-id",
+    userId: "owner-id",
+    storeType: "store",
+    storeName: "متجر تجريبي",
+    slug: "matjar-tajrebi",
+    businessActivity: "معرض سيارات",
+    description: "وصف محفوظ مسبقًا",
+    status: "pending"
+  };
+  const existingPending = {
+    _id: "request-id",
+    draftActionId: "draft-id",
+    storeProfile: "store-id",
+    paymentReceipt: "receipts/draft-receipt.webp"
+  };
+
+  try {
+    await sharp({
+      create: {
+        width: 8,
+        height: 8,
+        channels: 3,
+        background: { r: 120, g: 90, b: 80 }
+      }
+    }).jpeg().toFile(sourceFile);
+
+    const { response, result, cleanup, counters } = await invokeDraftStoreRequest({
+      sourceFile,
+      existingStore,
+      existingPending
+    });
+
+    assert.equal(result.statusCode, 200);
+    assert.equal(counters.purchaseRequestCreates, 0);
+    assert.equal(counters.draftUpdates, 1);
+    response.emit("finish");
+    await cleanup.waitForCleanup();
+    await assert.doesNotReject(fs.access(receiptFile));
+    await assert.doesNotReject(fs.access(thumbnailFile));
+    await assert.rejects(fs.access(sourceFile), { code: "ENOENT" });
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("purchase-request failure does not delete an existing draft store or retain an unreferenced receipt", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "souqak-draft-receipt-failure-test-"));
+  const sourceFile = path.join(directory, "draft-receipt.jpg");
+  const receiptFile = path.join(directory, "draft-receipt.webp");
+  const thumbnailFile = path.join(directory, "draft-receipt.thumb.webp");
+  const existingStore = {
+    _id: "store-id",
+    draftActionId: "draft-id",
+    userId: "owner-id",
+    storeType: "store",
+    storeName: "متجر محفوظ",
+    slug: "matjar-mahfouth",
+    businessActivity: "معرض سيارات",
+    description: "وصف محفوظ مسبقًا",
+    status: "pending"
+  };
+  const failure = new Error("simulated purchase request write failure");
+
+  try {
+    await sharp({
+      create: {
+        width: 8,
+        height: 8,
+        channels: 3,
+        background: { r: 80, g: 100, b: 120 }
+      }
+    }).jpeg().toFile(sourceFile);
+
+    const { response, result, cleanup, counters } = await invokeDraftStoreRequest({
+      sourceFile,
+      existingStore,
+      existingPending: null,
+      purchaseRequestError: failure
+    });
+
+    assert.equal(result.statusCode, 500);
+    assert.equal(counters.purchaseRequestCreates, 1);
+    assert.equal(counters.storeDeletes, 0);
+    assert.equal(existingStore.description, "وصف محفوظ مسبقًا");
+    assert.equal(existingStore.storeName, "متجر محفوظ");
+    response.emit("finish");
+    await cleanup.waitForCleanup();
+    await assert.rejects(fs.access(receiptFile), { code: "ENOENT" });
+    await assert.rejects(fs.access(thumbnailFile), { code: "ENOENT" });
+  } finally {
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
