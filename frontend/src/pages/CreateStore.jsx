@@ -10,7 +10,7 @@ import { getStoreActivityCategoryOptions } from "../utils/storeCategories.js";
 import { isValidStoreSlug, slugifyStoreName } from "../utils/storeSlug.js";
 import { parseMapCoordinates } from "../components/mapCoordinates.js";
 import TextLimitTextarea from "../components/TextLimitTextarea.jsx";
-import { STORE_FIELD_LIMITS, validateStoreDescription } from "../../../backend/src/utils/storeValidation.js";
+import { STORE_FIELD_LIMITS, validateStoreDescription } from "../utils/storeValidation.js";
 
 const MapLocationPicker = lazy(() => import("../components/MapLocationPicker.jsx"));
 
