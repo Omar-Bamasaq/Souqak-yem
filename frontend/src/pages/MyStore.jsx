@@ -10,7 +10,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { StoreEmptyState, StoreLoadingCards, StoreStatCard, StoreStatusBadge } from "../components/StoreUi.jsx";
 import { parseMapCoordinates } from "../components/mapCoordinates.js";
 import TextLimitTextarea from "../components/TextLimitTextarea.jsx";
-import { STORE_FIELD_LIMITS, validateStoreDescription } from "../../../backend/src/utils/storeValidation.js";
+import { STORE_FIELD_LIMITS, validateStoreDescription } from "../utils/storeValidation.js";
 import { subscribeToPush } from "../utils/pushNotifications.js";
 import { getStoreSetupProgress } from "../lib/quickUxHelpers.js";
 
