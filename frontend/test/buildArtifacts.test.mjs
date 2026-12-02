@@ -8,7 +8,20 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createPrerenderSnapshot } from "../scripts/exportPrerenderSnapshot.mjs";
-import viteConfig from "../vite.config.js";
+
+const TEST_BUILD_ID = "a".repeat(40);
+const originalBuildId = process.env.SOUQAK_BUILD_ID;
+process.env.SOUQAK_BUILD_ID = TEST_BUILD_ID;
+let viteConfig;
+try {
+  ({ default: viteConfig } = await import("../vite.config.js"));
+} finally {
+  if (originalBuildId === undefined) {
+    delete process.env.SOUQAK_BUILD_ID;
+  } else {
+    process.env.SOUQAK_BUILD_ID = originalBuildId;
+  }
+}
 
 const frontendDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const category = {
@@ -103,6 +116,7 @@ test("service-worker versioning writes the tracked source when the staging copy 
   await plugin.closeBundle();
 
   const buildId = JSON.parse(viteConfig.define.__SOUQAK_BUILD_ID__);
+  assert.equal(buildId, TEST_BUILD_ID);
   const serviceWorker = await fs.readFile(path.join(outputDirectory, "sw.js"), "utf8");
   assert.match(buildId, /^[a-f0-9]{40}$/);
   assert.ok(serviceWorker.includes(buildId));
@@ -116,10 +130,7 @@ test("npm run build emits a versioned service worker and complete prerender arti
     `.dist-prerender-build-regression-${randomUUID()}`
   );
   const snapshotPath = path.join(tempDirectory, "snapshot.json");
-  const buildId = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: frontendDirectory,
-    encoding: "utf8"
-  }).trim();
+  const buildId = TEST_BUILD_ID;
   assert.match(buildId, /^[a-f0-9]{40}$/);
   const localApi = createLocalPrerenderApi();
 
