@@ -29,10 +29,11 @@ function versionServiceWorker() {
     },
     async closeBundle() {
       const serviceWorkerPath = path.join(outputDirectory, "sw.js");
-      const source = await fs.readFile(serviceWorkerPath, "utf8");
+      const sourceServiceWorkerPath = path.join(frontendRoot, "public", "sw.js");
+      const source = await fs.readFile(sourceServiceWorkerPath, "utf8");
       const marker = "__SOUQAK_BUILD_ID__";
       if (!source.includes(marker)) {
-        throw new Error("The generated service worker is missing its build ID marker.");
+        throw new Error("The public service worker is missing its build ID marker.");
       }
       await fs.writeFile(serviceWorkerPath, source.replaceAll(marker, buildId));
     }
