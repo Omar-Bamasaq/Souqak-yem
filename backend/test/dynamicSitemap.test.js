@@ -203,6 +203,7 @@ test("sitemap uses an index, fixed canonical origin, ETag and HEAD without false
       }
     }),
     tempRoot,
+    clock: () => now.getTime(),
     nowProvider: () => now,
     logger: { info() {}, warn() {}, error() {} }
   });
