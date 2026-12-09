@@ -30,6 +30,16 @@ class PrepareReleaseTests(unittest.TestCase):
         calls = []
 
         def runner(command, *, cwd, env=None):
+            offline = command[0] == "/usr/bin/unshare"
+            if offline:
+                self.assertEqual(command[:5], [
+                    "/usr/bin/unshare", "--user", "--map-root-user", "--net", "/bin/sh"
+                ])
+                command = command[8:]
+            expected_offline = command[:2] in (
+                ["npm", "rebuild"], ["node", "--test"], ["npm", "test"], ["npm", "run"]
+            )
+            self.assertEqual(offline, expected_offline, command)
             calls.append((command, cwd, env))
             if fail_on and command[:2] == fail_on:
                 raise subprocess.CalledProcessError(1, command)

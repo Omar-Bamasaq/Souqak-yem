@@ -141,6 +141,15 @@ def run(command, *, cwd, env=None):
     subprocess.run(command, cwd=cwd, env=env, check=True)
 
 
+def run_offline(command, *, cwd, env=None, runner=run):
+    """Run repository code with loopback in a fresh network namespace."""
+    runner([
+        "/usr/bin/unshare", "--user", "--map-root-user", "--net",
+        "/bin/sh", "-ec", '/usr/sbin/ip link set dev lo up; exec "$@"',
+        "souqak-offline", *command,
+    ], cwd=cwd, env=env)
+
+
 def isolated_environment(home, **values):
     environment = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -227,23 +236,25 @@ def prepare(release_id, output_root=None, runner=run, active_release=None):
                 cwd=backend,
                 env=clean_env,
             )
-            runner(
+            run_offline(
                 ["npm", "rebuild", "--offline", "--no-audit", "--no-fund"],
                 cwd=backend,
                 env=clean_env,
+                runner=runner,
             )
-            runner(["node", "--test", *BACKEND_TESTS], cwd=backend, env=clean_env)
+            run_offline(["node", "--test", *BACKEND_TESTS], cwd=backend, env=clean_env, runner=runner)
             runner(
                 ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
                 cwd=frontend,
                 env=clean_env,
             )
-            runner(
+            run_offline(
                 ["npm", "rebuild", "--offline", "--no-audit", "--no-fund"],
                 cwd=frontend,
                 env=clean_env,
+                runner=runner,
             )
-            runner(["npm", "test"], cwd=frontend, env=clean_env)
+            run_offline(["npm", "test"], cwd=frontend, env=clean_env, runner=runner)
 
             seo_directory = work / "seo"
             seo_directory.mkdir()
@@ -272,7 +283,7 @@ def prepare(release_id, output_root=None, runner=run, active_release=None):
                 env=export_env,
             )
             snapshot_binding = snapshot_info(snapshot_path, release_id, 2)
-            runner(["npm", "run", "build"], cwd=frontend, env=frontend_env)
+            run_offline(["npm", "run", "build"], cwd=frontend, env=frontend_env, runner=runner)
 
             dist = frontend / "dist"
             required = (

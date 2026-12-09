@@ -160,11 +160,12 @@ The prepared bundle includes:
 Preparation does not use Docker, change Nginx, read the production `.env`,
 connect to MongoDB, or alter a production volume. It does use GitHub and the
 public API to retrieve the approved source and public SEO data. The builder
-receives a clean environment and no production credentials. The current
-orchestrator still allows network access to package downloads and Snapshot
-export; per-command network isolation for tests/build has not yet been
-implemented or verified on Linux. **Do not install or use this preparer for
-production until that remaining isolation gap is resolved.** Review the exact
+receives a clean environment and no production credentials. Package downloads without lifecycle scripts and public Snapshot export use
+the network. Dependency rebuilds, tests, and the Snapshot-mode build run
+with only private loopback via Linux user and network namespaces. Preparation
+fails if the build account cannot create those namespaces or enable private
+loopback. Verify support with the deployed systemd sandbox before preparation.
+Review the exact
 SHA, build/test output, readiness report, Snapshot, manifest and receipts
 before activation. A failed operation does not authorize activation.
 
