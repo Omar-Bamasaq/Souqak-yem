@@ -1,0 +1,37 @@
+name: Souqak isolated release verification
+on:
+  push:
+    branches: [verify/stores-564ebd9]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CANDIDATE_SHA: 564ebd981433071985e64801afc4a9947a20be39
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: verification
+      - uses: actions/checkout@v4
+        with:
+          ref: release/stores-564ebd9
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify exact immutable candidate
+        run: test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - name: Linux deployment and rollback tests
+        working-directory: candidate
+        run: |
+          python3 -m unittest discover -s deploy/tests
+          node --test deploy/tests/*.test.mjs
+      - name: Install candidate backend dependencies
+        working-directory: candidate/backend
+        run: npm ci --no-audit --no-fund
+      - name: Docker, MongoDB, media, and restore acceptance
+        run: bash verification/acceptance.sh
