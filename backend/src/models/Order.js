@@ -103,6 +103,7 @@ const orderSchema = new mongoose.Schema(
 );
 
 orderSchema.index({ status: 1 });
+orderSchema.index({ storeProfileId: 1, orderType: 1, createdAt: -1, _id: -1 });
 orderSchema.index({ createdAt: 1 });
 orderSchema.index({ createdAt: -1 });
 

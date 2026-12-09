@@ -274,8 +274,9 @@ test("bank accounts are returned only by the gated owner endpoint, never public 
   assert.match(modelSource, /bankAccounts:\s*\{\s*type:\s*\[storeBankAccountSchema\]/);
   assert.match(modelSource, /bankAccounts:.*select:\s*false/);
   assert.match(storesSource, /mayReadBankAccounts/);
+  assert.match(storesSource, /if \(summaryOnly\) storeQuery\.select\("_id storeName storeType slug logo status rejectedReason"\)/);
   assert.match(storesSource, /\.select\("\+bankAccounts(?:\s+\+notificationEmail)?"\)/);
-  assert.match(storesSource, /\.\.\.\(mayReadBankAccounts \? \{ bankAccounts: bankAccounts \|\| \[\] \} : \{\}\)/);
+  assert.match(storesSource, /\.\.\.\(!summaryOnly && mayReadBankAccounts \? \{ bankAccounts: bankAccounts \|\| \[\] \} : \{\}\)/);
   assert.match(storesSource, /\.select\("storeName slug storeType activityKey description businessActivity logo cover location selectedCategories status phone email social userId deliveryAvailable"\)/);
   assert.doesNotMatch(adSource, /bankAccounts/);
 });

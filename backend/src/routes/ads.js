@@ -528,6 +528,8 @@ router.patch(
       price: Joi.number().min(0).optional(),
       currency: Joi.string().valid("YER", "YER_ADEN", "YER_SANAA", "SAR", "USD").optional(),
       storeProduct: Joi.boolean().optional(),
+      ownerStoreType: Joi.string().valid("store", "family-production").optional(),
+      expectedProductUpdate: Joi.date().iso().when("ownerStoreType", { is: Joi.exist(), then: Joi.required(), otherwise: Joi.forbidden() }),
       isAvailable: Joi.boolean().optional(),
       isAvailableForDelivery: Joi.boolean().optional(),
       inventoryEnabled: Joi.boolean().optional(),
@@ -566,7 +568,7 @@ router.patch(
       const {
         title, description, price, currency, attributes, governorateId, cityId, categoryId, lat, lng, tags, tagNames,
         condition, showPhone, phone, showWhatsApp, whatsapp, negotiable, priceOnContact, storeProduct, isAvailable,
-        isAvailableForDelivery, inventoryEnabled, stockQuantity, discountEnabled, discountType, discountValue
+        isAvailableForDelivery, inventoryEnabled, stockQuantity, discountEnabled, discountType, discountValue, ownerStoreType, expectedProductUpdate
       } = req.body || {};
       const hasExplicitAttributes = Object.prototype.hasOwnProperty.call(req.body || {}, "attributes");
       const ad = await Ad.findById(req.params.id);
@@ -593,6 +595,25 @@ router.patch(
         ? await StoreProfile.findOne({ _id: ad.storeProfileId, userId: req.user.id, status: "active" })
           .select("selectedCategories activityKey storeType _id governorateId cityId slug").lean()
         : null;
+      if (ownerStoreType) {
+        if (!activeStore || (activeStore.storeType || "store") !== ownerStoreType || ad.isDeleted || ad.isArchived) {
+          return res.status(404).json({ error: "المنتج غير موجود في هذا النشاط." });
+        }
+        const subscription = await StoreSubscription.findOne({ storeId: activeStore._id }).sort({ createdAt: -1 }).lean();
+        if (StoreSubscription.getStoreSubscriptionStatus(subscription) !== "active") {
+          return res.status(403).json({ error: "اشتراك النشاط غير نشط." });
+        }
+        if (ad.updatedAt?.getTime() !== new Date(expectedProductUpdate).getTime()) {
+          return res.status(409).json({ error: "تغيّر المنتج منذ فتحه. أعد تحميل القائمة." });
+        }
+        if (typeof price !== "undefined" && ad.discountEnabled && !discountFieldsSent
+          && !isValidStoreDiscount(price, ad.discountType, ad.discountValue)) {
+          return res.status(400).json({ error: "قيمة الخصم الحالي لا تناسب السعر الجديد. عدّل العرض أيضًا." });
+        }
+        ad.$where = { updatedAt: ad.updatedAt, storeProfileId: activeStore._id,
+          isDeleted: { $ne: true }, isArchived: { $ne: true }, ...(inventoryFieldsSent ? { stockQuantity: ad.stockQuantity ?? null } : {}) };
+      }
+
       if (storeProductMode && (!activeStore || String(ad.storeProfileId) !== String(activeStore._id))) {
         return res.status(403).json({ error: "لا يمكن تعديل منتج متجر غير مرتبط بمتجرك النشط." });
       }
@@ -829,6 +850,9 @@ router.patch(
       }
       res.json(updated);
     } catch (error) {
+      if (req.body?.ownerStoreType && error.name === "DocumentNotFoundError") {
+        return res.status(409).json({ error: "تغيّر المنتج أثناء الحفظ. أعد تحميل القائمة." });
+      }
       console.error("Update ad error:", error);
       res.status(400).json({ error: error?.message || "Update error" });
     }
@@ -1051,6 +1075,7 @@ router.patch(
   requireRole(["seller"]),
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   validateBody(Joi.object({
+    ownerStoreType: Joi.string().valid("store", "family-production").optional(),
     reason: Joi.string().valid("sold", "archive", "sold_out", "archived").required(),
     price: Joi.number().min(0).optional(),
     currency: Joi.string().valid("YER", "YER_ADEN", "YER_SANAA", "SAR", "USD").optional()
@@ -1061,6 +1086,18 @@ router.patch(
     const ad = await Ad.findById(req.params.id);
     if (!ad) return res.status(404).json({ error: "Not found" });
     if (String(ad.userId) !== String(req.user.id)) return res.status(403).json({ error: "Forbidden" });
+
+    if (req.body.ownerStoreType) {
+      const store = ad.storeProfileId && await StoreProfile.findOne({ _id: ad.storeProfileId, userId: req.user.id, status: "active" })
+        .select("storeType").lean();
+      if (!store || (store.storeType || "store") !== req.body.ownerStoreType || ad.isDeleted || !["archive", "archived"].includes(reason)) {
+        return res.status(404).json({ error: "المنتج غير موجود في هذا النشاط." });
+      }
+      const subscription = await StoreSubscription.findOne({ storeId: store._id }).sort({ createdAt: -1 }).lean();
+      if (StoreSubscription.getStoreSubscriptionStatus(subscription) !== "active") {
+        return res.status(403).json({ error: "اشتراك النشاط غير نشط." });
+      }
+    }
 
     if (reason === "sold" || reason === "sold_out") {
       const updatedAd = await Ad.findByIdAndUpdate(

@@ -66,6 +66,10 @@ export function uploadsUrl(filename, size = "full") {
   }
 
   let finalFilename = cleanFilename;
+  if (/^store-design-(?:media|preview)\/[a-f\d]{24}\/[a-f\d]{24}\/(?:med|full|thumb)$/i.test(cleanFilename)
+    && ["full", "med", "thumb"].includes(size)) {
+    finalFilename = cleanFilename.replace(/\/(?:med|full|thumb)$/, `/${size}`);
+  }
   if (isGeneratedPublicImage(cleanFilename)) {
     if (size === "thumb" && !cleanFilename.includes(".thumb.")) {
       finalFilename = cleanFilename.replace(/\.(webp|jpg|jpeg|png)$/i, ".thumb.webp");

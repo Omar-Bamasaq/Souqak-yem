@@ -22,7 +22,7 @@ export async function cleanupRequestUploadStagingDirectory(directory, root = os.
   ) {
     throw new Error("Refusing to clean a directory outside this request's upload staging scope.");
   }
-  await fs.promises.rm(resolvedDirectory, { recursive: true, force: true });
+  await fs.promises.rm(resolvedDirectory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 }
 
 export function registerRequestUploadStagingCleanup(req, res, directory, root, prefix) {

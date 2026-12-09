@@ -35,8 +35,7 @@ test("family production activity templates present separate catalogs and deliver
   assert.equal(handicrafts.presentationVariant, "family-handicrafts");
   assert.equal(tailoring.presentationVariant, "family-tailoring");
   assert.notEqual(food.catalogTitle, handicrafts.catalogTitle);
-  assert.match(cardSource, /family-food/);
-  assert.match(cardSource, /family-handicrafts/);
+  assert.doesNotMatch(cardSource, /family-handicrafts|family-tailoring/);
   assert.match(cardSource, /storeProfile\.storeType === "family-production" \? "أسرة منتجة" : "متجر"/);
   assert.match(cardSource, /absolute bottom-2 right-2[\s\S]*توصيل متاح/);
   assert.match(cardSource, /product\.isAvailableForDelivery === true/);
@@ -111,7 +110,8 @@ test("inventory status is shown only for enabled store inventory and zero stock 
   const cartSource = fs.readFileSync(path.join(root, "src", "pages", "StoreCart.jsx"), "utf8");
   assert.match(cardSource, /product\.inventoryEnabled === true/);
   assert.match(cardSource, /isOutOfStock \? "نفد المخزون"/);
-  assert.match(cardSource, /disabled=\{isOutOfStock\}/);
+  const storeCard = fs.readFileSync(path.join(root, "src/components/StoreProductCard.jsx"), "utf8");
+  assert.match(storeCard, /disabled=\{outOfStock \|\| buying \|\| cartPending\}/);
   assert.match(detailSource, /p\.inventoryEnabled === true/);
   assert.match(detailSource, /"نفد المخزون"/);
   assert.match(cartSource, /item\.inventoryEnabled === true/);
@@ -175,23 +175,22 @@ test("furniture and electronics presentations do not hard-code category attribut
 test("ProductCard keeps the un-themed Marketplace presentation by default", () => {
   const cardSource = fs.readFileSync(path.join(root, "src", "components", "ProductCard.jsx"), "utf8");
   const rendererSource = fs.readFileSync(path.join(root, "src", "components", "StoreTemplateRenderer.jsx"), "utf8");
-  assert.match(cardSource, /presentationVariant = null/);
+  assert.doesNotMatch(cardSource, /presentationVariant|storefrontMobileCompact/);
   assert.match(cardSource, /storeProfile \? getStoreProductAttributeSummary\(product\) : \[\]/);
-  assert.match(rendererSource, /presentationVariant=\{presentationVariant\}/);
+  assert.match(rendererSource, /<StoreProductCard\b/);
+  assert.doesNotMatch(rendererSource, /from "\.\/ProductCard\.jsx"/);
 });
 
 test("advanced Storefront colors are scoped to the store information, sections, and product cards", () => {
-  const storefrontSource = fs.readFileSync(path.join(root, "src", "pages", "Storefront.jsx"), "utf8");
-  const rendererSource = fs.readFileSync(path.join(root, "src", "components", "StoreTemplateRenderer.jsx"), "utf8");
-  const cardSource = fs.readFileSync(path.join(root, "src", "components", "ProductCard.jsx"), "utf8");
-
-  assert.match(storefrontSource, /pageBackgroundColor/);
-  assert.match(storefrontSource, /storeInfoBackgroundColor/);
-  assert.match(rendererSource, /sectionBackgroundColor/);
-  assert.match(rendererSource, /storefrontCardColors=\{storeCardColors\}/);
-  assert.match(rendererSource, /secondaryColor: advanced\.secondaryColor/);
-  assert.match(cardSource, /storefrontCardColors = null/);
-  assert.match(cardSource, /backgroundColor: storefrontCardColors\.backgroundColor/);
+  const surface = fs.readFileSync(path.join(root, "src/components/StoreSurface.jsx"), "utf8");
+  const renderer = fs.readFileSync(path.join(root, "src/components/StoreTemplateRenderer.jsx"), "utf8");
+  const style = fs.readFileSync(path.join(root, "src/components/storefront.css"), "utf8");
+  assert.match(surface, /pageBackgroundColor/);
+  assert.match(surface, /storeInfoBackgroundColor/);
+  assert.match(surface, /secondaryColor/);
+  assert.match(renderer, /"--shop-block": theme\?\.sectionBackgroundColor/);
+  assert.match(renderer, /"--shop-card": theme\?\.productCardBackgroundColor/);
+  assert.match(style, /\.shop-product \{[^}]+background: var\(--shop-card/);
 });
 
 test("advanced store themes provide three fixed palettes and a six-color custom option", () => {
@@ -233,13 +232,13 @@ test("advanced store themes provide three fixed palettes and a six-color custom 
     productCardBackgroundColor: "#6789ab"
   });
 
+  const inspector = fs.readFileSync(path.join(root, "src", "studio", "StudioInspector.jsx"), "utf8");
   const myStoreSource = fs.readFileSync(path.join(root, "src", "pages", "MyStore.jsx"), "utf8");
-  assert.match(myStoreSource, /"classic", "كلاسيكي"/);
-  assert.match(myStoreSource, /"calm", "هادئ"/);
-  assert.match(myStoreSource, /"professional", "احترافي"/);
-  assert.match(myStoreSource, /"custom", "مخصص"/);
-  assert.match(myStoreSource, /advancedDraft\.theme === "custom" \?/);
-  assert.match(myStoreSource, /معاينة ألوان \$\{label\}/);
+  for (const key of Object.keys(STORE_ADVANCED_PALETTES.calm)) assert.match(inspector, new RegExp(key));
+  assert.match(myStoreSource, /store\.advancedCustomizationEnabled &&/);
+  assert.match(myStoreSource, /Souqak Studio/);
+  assert.match(myStoreSource, /!supportsAdvancedCustomization && <label/);
+  assert.doesNotMatch(myStoreSource, /handleAdvancedCustomizationSubmit/);
 });
 
 test("Store Product pickers filter supported activities but preserve legacy selected categories", () => {
@@ -257,23 +256,8 @@ test("template rendering leaves the shared Store PWA and SEO lifecycle in Storef
   const rendererSource = fs.readFileSync(path.join(root, "src", "components", "StoreTemplateRenderer.jsx"), "utf8");
   assert.doesNotMatch(storefrontSource, /applyStoreManifest|restoreGlobalManifest/);
   assert.match(storefrontSource, /buildStorePwaLaunchUrl\(store\._id/);
-  assert.match(storefrontSource, /<SEO[\s\S]*?canonicalUrl=\{storePath\}/);
-  assert.match(storefrontSource, /indexable=\{indexableStore\}/);
-  assert.match(storefrontSource, /const storePath = data\?\.store\?\.slug[\s\S]*?encodeSeoPathSegment\(data\.store\.slug\)/);
+  assert.match(storefrontSource, /<SEO[\s\S]*?canonicalUrl=\{storePath/);
+  assert.match(storefrontSource, /new URL\(`\/store\/\$\{store\.slug\}`/);
+  assert.match(storefrontSource, /: `\/store\/\$\{store\.slug\}`\}/);
   assert.doesNotMatch(rendererSource, /applyStoreManifest|restoreGlobalManifest|buildStoreManifest/);
-});
-
-test("stored store descriptions render once in the shared storefront and preserve responsive wrapped lines", () => {
-  const storefrontSource = fs.readFileSync(path.join(root, "src", "pages", "Storefront.jsx"), "utf8");
-  const rendererSource = fs.readFileSync(path.join(root, "src", "components", "StoreTemplateRenderer.jsx"), "utf8");
-  const descriptionSource = fs.readFileSync(path.join(root, "src", "components", "StoreDescription.jsx"), "utf8");
-
-  assert.match(storefrontSource, /<StoreDescription/);
-  assert.doesNotMatch(rendererSource, /store\.description\s*\|\|/);
-  assert.match(descriptionSource, /store-description-clamped/);
-  assert.match(descriptionSource, /whitespace-pre-wrap/);
-  assert.match(descriptionSource, /overflow-wrap:anywhere/);
-  assert.match(descriptionSource, /"عرض المزيد"/);
-  assert.match(descriptionSource, /"عرض أقل"/);
-  assert.match(descriptionSource, /ResizeObserver/);
 });

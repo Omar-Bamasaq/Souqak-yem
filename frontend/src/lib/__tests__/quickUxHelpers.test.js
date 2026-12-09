@@ -130,30 +130,17 @@ test("store setup products only count ads owned by the current store or family p
     .find((item) => item.id === "products").complete, true);
 });
 
-test("store setup fields match MyStore form fields and hide before products load or when complete", () => {
+test("store setup fields match MyStore form fields in the owner settings", () => {
   const myStore = readSource("pages/MyStore.jsx");
-  assert.match(myStore, /setProductsLoaded\(false\)/);
-  assert.match(myStore, /setProductsLoaded\(true\)/);
-  assert.match(myStore, /productsLoaded && !setupProgress\.complete/);
-  assert.match(myStore, /getStoreSetupProgress\(store, ads, store\?\._id\)/);
-  assert.match(myStore, /storeProfileId/);
 
   assert.match(myStore, /name="description"/);
   assert.match(myStore, /name="location"/);
-  assert.match(myStore, /store\.logo/);
+  assert.match(myStore, /logo: event\.target\.files/);
   assert.match(myStore, /form\.phones/);
   assert.match(myStore, /form\.whatsapp/);
 });
 
-test("store management uses existing customization and products sections for setup guidance", () => {
-  const myStore = readSource("pages/MyStore.jsx");
-  assert.match(myStore, /getStoreSetupProgress\(store, ads, store\?\._id\)/);
-  assert.match(myStore, /إكمال: \{item\.label\}/);
-  assert.match(myStore, /setActiveMobileTab\(tab\)/);
-  assert.match(myStore, /customizationDetailsRef\.current\.open = true/);
-  assert.match(myStore, /id="customization"/);
-  assert.match(myStore, /id="products"/);
-
+test("store management links to both owner dashboards", () => {
   const accountHub = readSource("pages/AccountHub.jsx");
   assert.match(accountHub, /إدارة وتجهيز متجري/);
   assert.match(accountHub, /إدارة وتجهيز مشروع الأسرة/);

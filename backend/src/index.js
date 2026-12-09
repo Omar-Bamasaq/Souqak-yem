@@ -88,6 +88,7 @@ import adminEscrowRoutes from "./routes/adminEscrow.js";
 import adminAnalyticsRoutes from "./routes/adminAnalytics.js";
 import sellerAnalyticsRoutes from "./routes/sellerAnalytics.js";
 import storesRoutes from "./routes/stores.js";
+import { storeDesignRouters } from "./routes/storeDesigns.js";
 import storePwaAppRoutes from "./routes/storePwaApp.js";
 import adminStoresRoutes from "./routes/adminStores.js";
 import auctionRoutes from "./routes/auctions.js";
@@ -306,6 +307,7 @@ function middlewareWantsBrowser(req) {
 }
 
 app.use("/uploads", filesRoutes);
+app.use("/uploads", storeDesignRouters.files);
 app.use("/uploads", legacyMessageAttachmentGuard);
 app.use("/", publicReferralRoutes);
 
@@ -414,6 +416,7 @@ app.use("/api/chats", chatRoutes);
 app.use("/api/comments", commentAdminRoutes);
 app.use("/api/plans", planRoutes);
 app.use("/api/stores", storesRoutes);
+app.use("/api/store-designs", storeDesignRouters.owner);
 app.use("/api/purchase-requests", purchaseRoutes);
 app.use("/api/bank-accounts", bankAccountRoutes);
 app.use("/api/user-bank-accounts", userBankAccountRoutes);

@@ -151,3 +151,34 @@ export function normalizeStoreAdvancedCustomization(input, existing = {}) {
     }
   };
 }
+
+export function getSafeAdvancedCustomization(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return normalizeStoreAdvancedCustomization({}, {}).value;
+  }
+  const normalized = normalizeStoreAdvancedCustomization({
+    theme: value.theme,
+    primaryColor: value.primaryColor,
+    secondaryColor: value.secondaryColor,
+    pageBackgroundColor: value.pageBackgroundColor,
+    storeInfoBackgroundColor: value.storeInfoBackgroundColor,
+    sectionBackgroundColor: value.sectionBackgroundColor,
+    productCardBackgroundColor: value.productCardBackgroundColor,
+    hero: {
+      title: value.hero?.title,
+      text: value.hero?.text,
+      buttonLabel: value.hero?.buttonLabel,
+      buttonTarget: value.hero?.buttonTarget
+    },
+    story: { text: value.story?.text },
+    featuredProductIds: Array.isArray(value.featuredProductIds) ? value.featuredProductIds.map(String) : [],
+    sectionOrder: value.sectionOrder,
+    hiddenSections: value.hiddenSections
+  }, STORE_ADVANCED_DEFAULTS);
+  if (!normalized.value) return normalizeStoreAdvancedCustomization({}, {}).value;
+  normalized.value.hero.image = typeof value.hero?.image === "string" ? value.hero.image : null;
+  normalized.value.story.images = Array.isArray(value.story?.images)
+    ? value.story.images.filter((image) => typeof image === "string").slice(0, 3)
+    : [];
+  return normalized.value;
+}

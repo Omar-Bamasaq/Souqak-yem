@@ -113,7 +113,7 @@ test("service-worker versioning writes the tracked source when the staging copy 
   const plugin = viteConfig.plugins.find(({ name }) => name === "version-service-worker-per-build");
   assert.ok(plugin);
   plugin.configResolved({ root: frontendDirectory, build: { outDir: outputDirectory } });
-  await plugin.closeBundle();
+  await plugin.writeBundle();
 
   const buildId = JSON.parse(viteConfig.define.__SOUQAK_BUILD_ID__);
   assert.equal(buildId, TEST_BUILD_ID);

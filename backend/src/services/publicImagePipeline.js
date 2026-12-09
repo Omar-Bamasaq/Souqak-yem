@@ -52,8 +52,16 @@ export function identifyImageFormat(buffer) {
   return null;
 }
 
+export class PublicImageInputError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.imageCode = code;
+  }
+}
+
 export async function processPublicImageVariants({
   sourcePath,
+  source = sourcePath,
   destination,
   baseName,
   maxInputPixels = IMAGE_PROCESSING_LIMITS.maxInputPixels,
@@ -67,16 +75,16 @@ export async function processPublicImageVariants({
   let metadata;
 
   try {
-    metadata = await sharp(sourcePath, {
+    metadata = await sharp(source, {
       failOn: "warning",
       limitInputPixels: maxInputPixels
     }).metadata();
   } catch {
-    throw new Error("Image is corrupt or unsupported.");
+    throw new PublicImageInputError("INVALID_IMAGE", "Image is corrupt or unsupported.");
   }
 
   if (!["jpeg", "png", "webp"].includes(metadata.format)) {
-    throw new Error("Only JPEG, PNG, and WebP images can use the public image pipeline.");
+    throw new PublicImageInputError("UNSUPPORTED_IMAGE", "Only JPEG, PNG, and WebP images can use the public image pipeline.");
   }
   if (
     !metadata.width ||
@@ -86,7 +94,7 @@ export async function processPublicImageVariants({
     metadata.width * metadata.height > maxInputPixels ||
     (metadata.pages && metadata.pages > 1)
   ) {
-    throw new Error("Image dimensions exceed the allowed limit.");
+    throw new PublicImageInputError("IMAGE_DIMENSIONS", "Image dimensions exceed the allowed limit.");
   }
 
   await fs.promises.mkdir(destination, { recursive: true });
@@ -118,7 +126,7 @@ export async function processPublicImageVariants({
       const watermark = watermarkForVariant
         ? await watermarkForVariant({ variant, width, height })
         : null;
-      const encoder = sharp(sourcePath, {
+      const encoder = sharp(source, {
         failOn: "warning",
         limitInputPixels: maxInputPixels
       })

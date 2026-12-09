@@ -8,13 +8,13 @@ const frontendRoot = fs.existsSync(path.join(process.cwd(), "src"))
   : path.join(process.cwd(), "frontend");
 const source = fs.readFileSync(path.join(frontendRoot, "src", "pages", "Storefront.jsx"), "utf8");
 
-test("store cart is opened from a floating button and displays the server item count", () => {
-  assert.match(source, /className="fixed bottom-20 left-5 z-\[60\].*md:bottom-5"/);
-  assert.match(source, /onClick=\{\(\) => navigate\("\/cart", \{ state: \{ storeSlug: store\.slug \} \}\)\}/);
-  assert.match(source, /aria-label=\{`فتح سلة المتجر/);
+test("store cart opens from the shared header and displays the server item count", () => {
+  const surface = fs.readFileSync(path.join(frontendRoot, "src", "components", "StoreSurface.jsx"), "utf8");
+  assert.match(source, /navigate\("\/cart", \{ state: \{ storeSlug: store\.slug \} \}\)/);
   assert.match(source, /response\.data\?\.itemCount/);
-  assert.match(source, /cartItemCount > 0/);
-  assert.doesNotMatch(source, /className="min-h-11 rounded-xl bg-blue-600 px-4 py-2 text-sm font-black text-white">سلة المتجر/);
+  assert.match(surface, /cartCount > 0/);
+  assert.match(surface, /aria-label=\{`فتح سلة المتجر/);
+  assert.match(surface, /className="shop-icon-button shop-bag"/);
 });
 
 test("store cart continues shopping at the active store product section", () => {
@@ -29,7 +29,7 @@ test("store cart continues shopping at the active store product section", () => 
   assert.doesNotMatch(cart, /<Link to="\/"[^>]*>متابعة التسوق<\/Link>/);
 });
 
-test("store checkout prepares a proof image in WebP or falls back to JPEG", () => {
+test("store checkout shows bank details and converts a proof image to WebP before submission", () => {
   const cart = fs.readFileSync(
     path.join(frontendRoot, "src", "pages", "StoreCart.jsx"),
     "utf8"
@@ -44,20 +44,19 @@ test("store checkout prepares a proof image in WebP or falls back to JPEG", () =
   assert.match(cart, /paymentReceipt/);
   assert.match(cart, /prepareReceiptImage\(file\)/);
   assert.match(cart, /ارفع صورة سند التحويل قبل إرسال الطلب/);
-  assert.match(compression, /supportsWebp\(\) \? "image\/webp" : "image\/jpeg"/);
-  assert.match(compression, /getSupportedOutputMimeType\(requestedType\)/);
-  assert.match(cart, /paymentReceipt\.type === "image\/webp" \? "WebP" : "JPG"/);
+  assert.match(compression, /fileType: "image\/webp"/);
+  assert.match(compression, /converted\.type !== "image\/webp"/);
 });
 
 test("store owners can inspect payment proof through the protected-file route", () => {
   const orders = fs.readFileSync(path.join(frontendRoot, "src", "pages", "StoreOrders.jsx"), "utf8");
 
-  assert.match(orders, /selectedOrder\.storePaymentDetails/);
-  assert.match(orders, /معاينة سند التحويل/);
+  assert.match(orders, /data\?\.storePaymentDetails/);
+  assert.match(orders, /عرض سند التحويل/);
   assert.match(orders, /useProtectedFiles\(api,\s*\[previewDoc\]\)/);
   assert.match(orders, /normalizeProtectedFilePath\(previewDoc\)/);
-  assert.match(orders, /setPreviewDoc\(selectedOrder\.storePaymentDetails\.receiptImage\)/);
-  assert.doesNotMatch(orders, /uploadsUrl\(selectedOrder\.storePaymentDetails\.receiptImage\)/);
+  assert.match(orders, /setPreviewDoc\(payment\.receiptImage\)/);
+  assert.doesNotMatch(orders, /uploadsUrl\(data\?\.storePaymentDetails\.receiptImage\)/);
   assert.match(orders, /<DocumentPreviewModal/);
-  assert.doesNotMatch(orders, /target="_blank"[\s\S]{0,150}selectedOrder\.storePaymentDetails\.receiptImage/);
+  assert.doesNotMatch(orders, /target="_blank"[\s\S]{0,150}data\?\.storePaymentDetails\.receiptImage/);
 });

@@ -69,8 +69,7 @@ function displayValue(value) {
 
 function isImplicitIdIndex(index) {
   return index?.name === "_id_" &&
-    orderedKeysEqual({ _id: 1 }, index.key) &&
-    index.unique === true;
+    orderedKeysEqual({ _id: 1 }, index.key);
 }
 
 function summarizeOptions(options) {

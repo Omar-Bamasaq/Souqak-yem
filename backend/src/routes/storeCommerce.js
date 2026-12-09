@@ -22,6 +22,7 @@ import {
 } from "../services/notificationService.js";
 import { hasStorePlanFeature } from "../utils/storeFeatureUtils.js";
 import { getStoreProductPricing } from "../utils/storeProductPricing.js";
+import { ownerListQuery } from "../utils/storeOwnerQueries.js";
 
 const router = Router();
 const customerRoles = ["buyer", "user", "seller"];
@@ -93,11 +94,11 @@ function bankAccountMatchesCurrency(accountCurrency, orderCurrency) {
   return accountCurrency === orderCurrency;
 }
 
-async function convertStoreOrderReceipt(file) {
+async function convertStoreOrderReceipt(file, directory = path.join(process.cwd(), "uploads")) {
   const filename = `${randomUUID()}.webp`;
-  const outputPath = path.join(process.cwd(), "uploads", "receipts", filename);
+  const outputPath = path.join(directory, "receipts", filename);
   try {
-    await sharp(file.path, { failOn: "warning", limitInputPixels: 40_000_000 })
+    await sharp(await fs.readFile(file.path), { failOn: "warning", limitInputPixels: 40_000_000 })
       .rotate()
       .resize(1800, 1800, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: 82, effort: 5 })
@@ -345,7 +346,7 @@ router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderRecei
   try {
     let receiptImage = null;
     if (req.file) {
-      const processedReceipt = await convertStoreOrderReceipt(req.file);
+      const processedReceipt = await convertStoreOrderReceipt(req.file, req.app?.get?.("uploadsDirectory"));
       receiptImage = processedReceipt.path;
       processedReceiptPath = processedReceipt.absolutePath;
     }
@@ -586,10 +587,23 @@ router.get("/owner/orders", auth, requireRole(["user", "seller", "buyer"]), asyn
   try {
     const result = await getOwnerStoreWithOrdersFeature(req);
     if (result.error) return res.status(result.error.status).json({ error: result.error.message });
-    const orders = await Order.find({ orderType: "store", storeProfileId: result.store._id, isDeleted: { $ne: true } })
-      .populate("buyer", "name phone")
-      .sort({ createdAt: -1 })
-      .lean();
+    const base = { orderType: "store", storeProfileId: result.store._id, isDeleted: { $ne: true } };
+    const paginated = req.query.page !== undefined || req.query.q !== undefined || req.query.status !== undefined;
+    const { page, limit, skip, search, input } = ownerListQuery(req.query);
+    const filter = { ...base };
+    if (["new", "processing", "completed", "cancelled"].includes(req.query.status)) filter.status = req.query.status;
+    if (search) {
+      const buyers = await Order.find(base).distinct("buyer");
+      const matchedBuyers = await User.find({ _id: { $in: buyers }, $or: [{ name: search }, { phone: search }] }).distinct("_id");
+      filter.$or = [{ buyer: { $in: matchedBuyers } }, { "items.title": search }];
+      if (/^[a-f\d]{4,24}$/i.test(input)) filter.$or.push({
+        $expr: { $regexMatch: { input: { $toString: "$_id" }, regex: input.toLowerCase() + "$" } }
+      });
+    }
+    const query = Order.find(filter).populate("buyer", "name phone").sort({ createdAt: -1, _id: -1 });
+    if (paginated) query.select("_id buyer status total totalAmount currency createdAt").skip(skip).limit(limit);
+    const [orders, total] = await Promise.all([query.lean(), paginated ? Order.countDocuments(filter) : null]);
+    res.set("Cache-Control", "private, no-store");
     const newCount = result.features.notifications
       ? await Notification.countDocuments({
         userId: req.user.id,
@@ -600,6 +614,7 @@ router.get("/owner/orders", auth, requireRole(["user", "seller", "buyer"]), asyn
       : 0;
     return res.json({
       orders,
+      ...(paginated ? { total, page, pages: Math.max(1, Math.ceil(total / limit)) } : {}),
       newCount,
       notificationsEnabled: result.features.notifications
     });
@@ -644,7 +659,7 @@ router.get("/owner/orders/:orderId", auth, requireRole(["user", "seller", "buyer
       isDeleted: { $ne: true }
     }).populate("buyer", "name phone").lean();
     if (!order) return res.status(404).json({ error: "الطلب غير موجود." });
-    return res.json(order);
+    return res.set("Cache-Control", "private, no-store").json(order);
   } catch (error) {
     console.error("Store owner order detail error:", error);
     return res.status(500).json({ error: "تعذر تحميل تفاصيل الطلب." });
@@ -711,7 +726,7 @@ router.patch("/owner/orders/:orderId/status", auth, requireRole(["user", "seller
         console.error("Failed to notify store order buyer:", notificationError);
       }
     }
-    return res.json(order);
+    return res.set("Cache-Control", "private, no-store").json(order);
   } catch (error) {
     if (error.code === "STORE_ORDER_NOT_FOUND") return res.status(404).json({ error: error.message });
     if (error.code === "STORE_ORDER_INVALID_TRANSITION") return res.status(400).json({ error: error.message });

@@ -45,7 +45,7 @@ test("store identity details are displayed without editable name or activity fie
   const myStorePath = path.resolve(process.cwd(), "../frontend/src/pages/MyStore.jsx");
   const source = fs.readFileSync(myStorePath, "utf8");
   const modelSource = fs.readFileSync(path.resolve(process.cwd(), "src/models/StoreProfile.js"), "utf8");
-  assert.match(source, /رابط سوقك · ثابت/);
+  assert.match(source, /<summary>هوية النشاط<\/summary>/);
   assert.match(source, /اسم المتجر.{0,30}ثابت/);
   assert.doesNotMatch(source, /name="storeName"|name="activityKey"/);
   assert.match(modelSource, /if \(this\.slug \|\| !this\.storeName\) return next\(\)/);
@@ -114,8 +114,9 @@ test("public storefront exposes customization fields without changing the ad mod
   const rendererSource = fs.readFileSync(path.resolve(process.cwd(), "../frontend/src/components/StoreTemplateRenderer.jsx"), "utf8");
   const storesSource = fs.readFileSync(path.resolve(process.cwd(), "src/routes/stores.js"), "utf8");
   assert.match(source, /store\.cover|store\.logo|store\.description|store\.location|selectedCategories/);
-  assert.match(rendererSource, /store\?\.advancedCustomizationEnabled/);
-  assert.match(rendererSource, /featuredProducts/);
+  assert.match(source, /resolveStorefrontDesign\(store\)/);
+  assert.match(rendererSource, /productCollection/);
+  assert.match(source, /advancedCustomization\?\.featuredProducts/);
   assert.match(rendererSource, /buttonTargets/);
   assert.match(storesSource, /hasStoreFeature\(\{ status: store\.status, subscription \}, "advancedCustomization"\)/);
   assert.match(storesSource, /storeProfileId: store\._id/);
@@ -408,25 +409,26 @@ test("owner store read hides advanced settings without both features and supplie
 test("storefront social links use persisted customization fields and safe external links", () => {
   const modelSource = fs.readFileSync(path.resolve(process.cwd(), "src/models/StoreProfile.js"), "utf8");
   const storesSource = fs.readFileSync(path.resolve(process.cwd(), "src/routes/stores.js"), "utf8");
-  const storefrontPath = path.resolve(process.cwd(), "../frontend/src/pages/Storefront.jsx");
-  const storefrontSource = fs.readFileSync(storefrontPath, "utf8");
+  const surface = fs.readFileSync(path.resolve(process.cwd(), "../frontend/src/components/StoreSurface.jsx"), "utf8");
   assert.match(modelSource, /social:\s*\{/);
   assert.match(modelSource, /whatsappChannel:/);
   assert.match(storesSource, /normalizeStoreSocialLinks/);
   assert.match(storesSource, /\["http:",\s*"https:"\]/);
   assert.match(storesSource, /whatsappChannel/);
-  assert.match(storefrontSource, /Object\.entries\(store\.social \|\| \{\}\)/);
-  assert.match(storefrontSource, /noopener noreferrer/);
+  assert.match(surface, /Object\.entries\(socialLabels\).*store\.social/);
+  assert.match(surface, /"noreferrer"/);
 });
 
-test("customization UI exposes advanced customization behind both plan features", () => {
+test("the settings page consumes server capabilities and keeps advanced styling in Studio", () => {
   const myStorePath = path.resolve(process.cwd(), "../frontend/src/pages/MyStore.jsx");
   const source = fs.readFileSync(myStorePath, "utf8");
-  assert.match(source, /hasStorePlanFeature\(subscription\?\.plan \|\| subscription\?\.planId, "customization"\)/);
-  assert.match(source, /supportsCustomization\s*\?\s*\(/);
-  assert.match(source, /هذه الميزة غير متاحة في باقتك الحالية/);
-  assert.match(source, /"advancedCustomization"/);
-  assert.match(source, /التخصيص المتقدم/);
+  const routes = fs.readFileSync(path.resolve(process.cwd(), "src/routes/stores.js"), "utf8");
+  assert.match(source, /can\.customization \? profile\.data && <StoreProfileSettings/);
+  assert.match(source, /store\.advancedCustomizationEnabled &&/);
+  assert.match(source, /!supportsAdvancedCustomization && <label/);
+  assert.match(routes, /const mayReadAdvancedCustomization[\s\S]*?"customization"[\s\S]*?"advancedCustomization"/);
+  assert.match(source, /Souqak Studio/);
+  assert.doesNotMatch(source, /handleAdvancedCustomizationSubmit/);
 });
 
 test("advanced customization normalizes safe themes, sections, text, and colors", () => {

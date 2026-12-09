@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { ImagePreparationError, prepareFilesForUpload as prepareImageFilesForUpload } from "../lib/imageCompression.js";
 import { useApi } from "../api/axios.js";
 import { useGovernorates } from "../hooks/useGovernorates.js";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../store/AuthContext.jsx";
 import { t } from "../i18n/index.js";
 import CategorySelect from "../components/CategorySelect.jsx";
@@ -28,7 +28,9 @@ export default function AddProduct() {
   const [searchParams] = useSearchParams();
   const storeProductMode = searchParams.get("storeProduct") === "1";
   const storeType = searchParams.get("storeType") === "family-production" ? "family-production" : "store";
-  const storeDashboardPath = storeType === "family-production" ? "/my-family-production" : "/my-store";
+  const ownerListQuery = useLocation().state?.ownerListQuery;
+  const storeDashboardPath = (storeType === "family-production" ? "/my-family-production/products" : "/my-store/products")
+    + (typeof ownerListQuery === "string" && ownerListQuery.startsWith("?") ? ownerListQuery : "");
   const adType = storeProductMode ? "sell" : searchParams.get("type") || "sell"; // 'sell' or 'order'
   const [isAvailable, setIsAvailable] = useState(true);
   const [isAvailableForDelivery, setIsAvailableForDelivery] = useState(false);

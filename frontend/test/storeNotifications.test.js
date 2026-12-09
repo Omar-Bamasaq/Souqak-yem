@@ -63,7 +63,7 @@ test("Push setup returns promptly when development has no registered service wor
 test("store owner notification controls are gated by an active store plan and require an explicit action", () => {
   const ownerPage = fs.readFileSync(path.join(root, "src", "pages", "MyStore.jsx"), "utf8");
 
-  assert.match(ownerPage, /store\?\.status === "active"[\s\S]*hasStorePlanFeature[\s\S]*"notifications"/);
+  assert.match(ownerPage, /can\.notifications && <StoreNotificationSettings/);
   assert.match(ownerPage, /onClick=\{enableOwnerPush\}/);
   assert.match(ownerPage, /إشعارات المتصفح:/);
   assert.match(ownerPage, /subscribeToPush\(api\)/);

@@ -6,6 +6,7 @@ import { getStoreProductAvailabilityLabel } from '../src/utils/storeProductDispl
 import { shouldSendStoreAttributes } from '../src/utils/storeProductAttributes.js';
 
 const root = process.cwd();
+const ownerSource = name => fs.readFileSync(path.join(root, 'src', 'owner', name + '.jsx'), 'utf8');
 const appPath = path.join(root, 'src', 'App.jsx');
 const navPath = path.join(root, 'src', 'components', 'NavBar.jsx');
 const myStorePagePath = path.join(root, 'src', 'pages', 'MyStore.jsx');
@@ -18,7 +19,7 @@ const notificationBellPath = path.join(root, 'src', 'components', 'UserNotificat
 test('my-store route and owner page exist for store owners', () => {
   const appSource = fs.readFileSync(appPath, 'utf8');
   assert.match(appSource, /MyStore/);
-  assert.match(appSource, /path="\/my-store"/);
+  assert.match(appSource, /\["\/my-store", "store"\]/);
   assert.ok(fs.existsSync(myStorePagePath), 'Expected MyStore page to exist');
 });
 
@@ -30,28 +31,24 @@ test('account store links survive a failure loading the other store type', () =>
   assert.doesNotMatch(accountSource, /storesLoading \|\| storesError \? \[\]/);
 });
 
-test('store renewal lets owners choose a paid plan and submit its receipt', () => {
-  const source = fs.readFileSync(myStorePagePath, 'utf8');
-  assert.ok(source.includes('api.get("/plans", { params: { type: storeType } })'));
+test('store renewal submits the selected plan and payment receipt', () => {
+  const source = ownerSource('StoreOwnerSubscription');
+  assert.match(source, /api\.get\("\/plans", \{ params: \{ type: storeType \}/);
   assert.match(source, /Number\(plan\.price \|\| 0\) > 0/);
   assert.match(source, /formData\.append\("planId", selectedPlan\._id\)/);
   assert.match(source, /formData\.append\("paymentReceipt", renewalReceipt\)/);
-  assert.match(source, /تجديد أو تغيير الباقة/);
 });
 
-test('family-production owners have a separate dashboard and type-specific product flows', () => {
-  const appSource = fs.readFileSync(appPath, 'utf8');
-  const storeSource = fs.readFileSync(myStorePagePath, 'utf8');
-  const addSource = fs.readFileSync(addProductPagePath, 'utf8');
-  const editSource = fs.readFileSync(editAdPagePath, 'utf8');
-  assert.match(appSource, /path="\/my-family-production"[^]*storeType="family-production"/);
-  assert.match(storeSource, /params:\s*\{\s*storeType\s*\}/);
-  assert.match(storeSource, /storeProducts:\s*"true",\s*storeType/);
-  assert.match(storeSource, /storeType=\$\{storeType\}/);
-  for (const source of [addSource, editSource]) {
+test('stores and family production share a dashboard with type-scoped products', () => {
+  const app = fs.readFileSync(appPath, 'utf8');
+  const products = ownerSource('StoreOwnerProducts');
+  assert.match(app, /\["\/my-family-production", "family-production"\]/);
+  assert.match(app, /<OwnerDashboard key=\{storeType\} storeType=\{storeType\}/);
+  assert.match(products, /\/stores\/owner\/products", \{ storeType/);
+  for (const source of [fs.readFileSync(addProductPagePath, 'utf8'), fs.readFileSync(editAdPagePath, 'utf8')]) {
     assert.match(source, /searchParams\.get\("storeType"\).*family-production/);
     assert.match(source, /form\.append\("storeType", storeType\)/);
-    assert.match(source, /my-family-production/);
+    assert.match(source, /my-family-production\/products/);
   }
 });
 
@@ -83,22 +80,20 @@ test('delivery availability is selected per product and follows the active store
 test('store inventory controls are plan-gated and validate whole non-negative quantities', () => {
   const addSource = fs.readFileSync(addProductPagePath, 'utf8');
   const editSource = fs.readFileSync(editAdPagePath, 'utf8');
-  const myStoreSource = fs.readFileSync(myStorePagePath, 'utf8');
   for (const source of [addSource, editSource]) {
     assert.match(source, /subscription\?\.plan\?\.features\?\.inventory === true/);
     assert.match(source, /Number\.isSafeInteger\(Number\(stockQuantity\)\)/);
     assert.match(source, /الكمية المتوفرة/);
   }
-  assert.match(myStoreSource, /المخزون: \{ad\.stockQuantity\}/);
+  assert.match(ownerSource("StoreOwnerProducts"), /can\.inventory && product\.inventoryEnabled/);
 });
 
 test('store order notification badge and links follow the active notifications feature', () => {
-  const myStoreSource = fs.readFileSync(myStorePagePath, 'utf8');
   const notificationBellSource = fs.readFileSync(notificationBellPath, 'utf8');
   const notificationsPageSource = fs.readFileSync(path.join(root, 'src', 'pages', 'Notifications.jsx'), 'utf8');
   const storeOrdersSource = fs.readFileSync(path.join(root, 'src', 'pages', 'StoreOrders.jsx'), 'utf8');
-  assert.match(myStoreSource, /hasStorePlanFeature\(subscription\?\.plan \|\| subscription\?\.planId, "notifications"\)/);
-  assert.match(myStoreSource, /supportsNotifications && newOrderCount > 0/);
+  assert.match(storeOrdersSource, /data\?\.notificationsEnabled/);
+  assert.match(ownerSource("StoreOwnerHome"), /data\.needsAction/);
   assert.match(notificationBellSource, /case 'store_order':[\s\S]*?\/my-family-production\/orders[\s\S]*?\/my-store\/orders/);
   assert.match(notificationsPageSource, /n\.type === "store_order"[\s\S]*?\/my-family-production\/orders[\s\S]*?\/my-store\/orders/);
   assert.match(storeOrdersSource, /owner\/notifications\/read/);
@@ -115,26 +110,24 @@ test('rejected store and family-production profiles offer reapplication, not pub
   const accountSource = fs.readFileSync(path.join(root, 'src', 'pages', 'AccountHub.jsx'), 'utf8');
   const navSource = fs.readFileSync(navPath, 'utf8');
   const subscriptionsSource = fs.readFileSync(sellerSubscriptionsPagePath, 'utf8');
-  const myStoreSource = fs.readFileSync(myStorePagePath, 'utf8');
 
   for (const source of [accountSource, navSource, subscriptionsSource]) {
     assert.match(source, /rejected/);
     assert.match(source, /\/seller\/store\/create/);
     assert.match(source, /\/family-production\/register/);
   }
-  assert.match(myStoreSource, /store\.status === "rejected"[\s\S]*?إعادة تقديم الطلب/);
-  assert.match(myStoreSource, /effectiveStoreStatus === "active" && subscriptionStatus === "active" && store\.slug/);
+  assert.match(ownerSource("StoreOwnerHome"), /store\.status === "rejected"[\s\S]*?إعادة التقديم/);
+  assert.match(ownerSource("StoreOwnerHome"), /store\.effectiveStatus === "active" && store\.slug/);
 });
 
 test('public store links are hidden unless the subscription is active', () => {
   const accountSource = fs.readFileSync(path.join(root, 'src', 'pages', 'AccountHub.jsx'), 'utf8');
   const navSource = fs.readFileSync(navPath, 'utf8');
-  const myStoreSource = fs.readFileSync(myStorePagePath, 'utf8');
 
   for (const source of [accountSource, navSource]) {
     assert.match(source, /status === "active" && .*subscriptionStatus === "active".*slug/);
   }
-  assert.match(myStoreSource, /effectiveStoreStatus === "active" && subscriptionStatus === "active" && store\.slug/);
+  assert.match(ownerSource("StoreOwnerHome"), /store\.effectiveStatus === "active" && store\.slug/);
 });
 
 test('selected store plan exposes the next button on desktop and mobile', () => {
@@ -143,17 +136,23 @@ test('selected store plan exposes the next button on desktop and mobile', () => 
   assert.match(source, /step === 1 \? \([\s\S]*?الباقة المختارة[\s\S]*?التالي/);
 });
 
-test('store and family-production dashboards expose a shareable public installation link', () => {
-  const source = fs.readFileSync(myStorePagePath, 'utf8');
-  assert.match(source, /`\$\{window\.location\.origin\}\/store\/\$\{encodeURIComponent\(store\.slug\)\}`/);
-  assert.match(source, /aria-label="رابط المتجر العام"/);
-  assert.match(source, /navigator\.clipboard\?\.writeText/);
-  assert.match(source, /navigator\.clipboard\.writeText\(publicStoreUrl\)/);
-  assert.match(source, /document\.execCommand\("copy"\)/);
-  assert.match(source, /تم نسخ الرابط/);
-  assert.match(source, /تثبيت المتجر كتطبيق يتطلب متجرًا نشطًا/);
-  assert.match(source, /to=\{publicUrl\}[\s\S]*?target="_blank"/);
-  assert.match(source, /store\.slug && \([\s\S]*?رابط متجرك للتسويق/);
+test('the shared app page exposes installation when the plan permits it', () => {
+  const more = ownerSource("OwnerMore");
+  const dashboard = ownerSource("OwnerDashboard");
+  assert.match(more, /can\.pwa \? buildStorePwaAppUrl\(store\._id/);
+  assert.match(more, /مشاركة رابط التثبيت/);
+  assert.match(dashboard, /navigator\.share/);
+  assert.match(dashboard, /navigator\.clipboard\.writeText\(url\)/);
+});
+
+test('storefront gives verified owners a dashboard shortcut for stores and family projects', () => {
+  const source = fs.readFileSync(path.join(root, 'src', 'pages', 'Storefront.jsx'), 'utf8');
+  assert.match(source, /api\.get\("\/stores\/me"[\s\S]*?storeType:\s*store\?\.storeType === "family-production"/);
+  assert.match(source, /String\(ownerStore\?\._id \|\| ""\) === storeId/);
+  assert.match(source, /verifiedStoreOwnerKey === storeOwnerKey/);
+  assert.match(source, /to=\{store\.storeType === "family-production" \? "\/my-family-production" : "\/my-store"\}/);
+  assert.match(source, /إدارة مشروعي/);
+  assert.match(source, /إدارة متجري/);
 });
 
 test('storefront gives verified owners a dashboard shortcut for stores and family projects', () => {
@@ -216,19 +215,20 @@ test('store creation selects Registry activities and filters existing categories
 
 test('store identity and activity are displayed but cannot be edited after request submission', () => {
   const source = fs.readFileSync(myStorePagePath, 'utf8');
-  assert.match(source, /activityKey: nextStore\.activityKey \|\| ""/);
+  assert.match(source, /activityKey: store\.activityKey \|\| ""/);
   assert.match(source, /نوع النشاط[\s\S]{0,20}ثابت/);
   assert.match(source, /اسم المتجر.*ثابت/);
   assert.doesNotMatch(source, /name="storeName"|name="activityKey"/);
   assert.match(source, /key === "storeName" \|\| key === "activityKey"/);
-  assert.match(source, /selectedCategories: \(nextStore\.selectedCategories \|\| \[\]\)/);
+  assert.match(source, /selectedCategories: \(store\.selectedCategories \|\| \[\]\)/);
 });
 
- test('store management explicitly opens add and edit in store product mode', () => {
-   const source = fs.readFileSync(myStorePagePath, 'utf8');
-   assert.match(source, /to=\{`\/add-product\?storeProduct=1&storeType=\$\{storeType\}`\}/);
-   assert.match(source, /`\/edit-ad\/\$\{ad\._id\}\?storeProduct=1&storeType=\$\{storeType\}`/);
- });
+test('store forms return to the product list and preserve its filters', () => {
+  const products = ownerSource("StoreOwnerProducts");
+  assert.match(products, /storeProduct=1&storeType=\$\{storeType\}/);
+  assert.match(products, /ownerListQuery: location\.search/);
+  assert.match(products, /\/edit-ad\/\$\{product\._id\}\?\$\{editSuffix\}/);
+});
 
  test('store product forms are simplified without changing public ad entry points', () => {
    const addSource = fs.readFileSync(addProductPagePath, 'utf8');

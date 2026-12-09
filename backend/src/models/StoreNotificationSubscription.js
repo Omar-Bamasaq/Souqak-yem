@@ -22,14 +22,6 @@ storeNotificationSubscriptionSchema.index(
   { userId: 1, storeProfileId: 1, endpoint: 1 },
   { unique: true, name: "store_notification_user_store_endpoint_unique" }
 );
-storeNotificationSubscriptionSchema.index(
-  { userId: 1, storeProfileId: 1 },
-  {
-    unique: true,
-    partialFilterExpression: { endpoint: { $exists: false } },
-    name: "store_notification_user_store_internal_unique"
-  }
-);
 storeNotificationSubscriptionSchema.index({ storeProfileId: 1, enabled: 1 });
 
 export default mongoose.models.StoreNotificationSubscription

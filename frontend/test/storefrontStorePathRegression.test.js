@@ -17,7 +17,7 @@ test("storePath evaluates safely in its source order relative to the store bindi
     /^  const storePath =[\s\S]*?;$/m
   )?.[0];
   const storeBindingDeclaration = storefrontSource.match(
-    /^  const \{ store, ads = \[\], pages = 1 \} = data \|\| \{\};$/m
+    /^  const \{ store, .*? \} = useStorefrontData\(api, slug, \{[\s\S]*?^  \}\);$/m
   )?.[0];
 
   assert.ok(storePathDeclaration, "Storefront should declare its store path");
@@ -32,15 +32,21 @@ test("storePath evaluates safely in its source order relative to the store bindi
     : `${storeBindingDeclaration}\n${storePathDeclaration}`;
 
   const evaluateStorePath = new Function(
-    "data",
+    "useStorefrontData",
+    "api",
+    "slug",
+    "page",
+    "productView",
+    "debouncedSearch",
+    "selectedCategory",
     "encodeSeoPathSegment",
     `${declarationsInSourceOrder}\nreturn storePath;`
   );
 
-  assert.equal(evaluateStorePath(null, encodeSeoPathSegment), "/");
+  assert.equal(evaluateStorePath(() => ({}), null, "", 1, "products", "", "all", encodeSeoPathSegment), "/");
   assert.equal(
     evaluateStorePath(
-      { store: { slug: "fakhr-al-asima" } },
+      () => ({ store: { slug: "fakhr-al-asima" } }), null, "", 1, "products", "", "all",
       encodeSeoPathSegment
     ),
     "/store/fakhr-al-asima"

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { loadStoreDesignCollections, loadStoreDesignProducts, readPublishedStoreDesign } from "../services/storeDesigns.js";
 import mongoose from "mongoose";
 import rateLimit from "express-rate-limit";
 import auth from "../middleware/auth.js";
@@ -14,6 +15,7 @@ import PurchaseRequest from "../models/PurchaseRequest.js";
 import Category from "../models/Category.js";
 import Ad from "../models/Ad.js";
 import Order from "../models/Order.js";
+import { OWNER_LOW_STOCK, ownerListQuery, ownerProductFields, ownerProductFilter } from "../utils/storeOwnerQueries.js";
 import ListingService from "../services/listingService.js";
 import User from "../models/User.js";
 import { createAdminNotification, createNotification, getStoreNotificationContext } from "../services/notificationService.js";
@@ -23,7 +25,7 @@ import { validateSelectedCategories, validateStoreSubmission, validateStoreCusto
 import { registerRequestUploadCleanup } from "../utils/requestUploadCleanup.js";
 import { hasStoreFeature, planSupportsStoreFeature } from "../utils/storeFeatureUtils.js";
 import {
-  STORE_ADVANCED_DEFAULTS,
+  getSafeAdvancedCustomization,
   normalizeStoreAdvancedCustomization
 } from "../utils/storeAdvancedCustomization.js";
 import { getStoreProductPricing, isValidStoreDiscount } from "../utils/storeProductPricing.js";
@@ -351,37 +353,6 @@ function normalizePrimaryColor(input) {
   return value;
 }
 
-function getSafeAdvancedCustomization(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return normalizeStoreAdvancedCustomization({}, {}).value;
-  }
-  const normalized = normalizeStoreAdvancedCustomization({
-    theme: value.theme,
-    primaryColor: value.primaryColor,
-    secondaryColor: value.secondaryColor,
-    pageBackgroundColor: value.pageBackgroundColor,
-    storeInfoBackgroundColor: value.storeInfoBackgroundColor,
-    sectionBackgroundColor: value.sectionBackgroundColor,
-    productCardBackgroundColor: value.productCardBackgroundColor,
-    hero: {
-      title: value.hero?.title,
-      text: value.hero?.text,
-      buttonLabel: value.hero?.buttonLabel,
-      buttonTarget: value.hero?.buttonTarget
-    },
-    story: { text: value.story?.text },
-    featuredProductIds: Array.isArray(value.featuredProductIds) ? value.featuredProductIds.map(String) : [],
-    sectionOrder: value.sectionOrder,
-    hiddenSections: value.hiddenSections
-  }, STORE_ADVANCED_DEFAULTS);
-  if (!normalized.value) return normalizeStoreAdvancedCustomization({}, {}).value;
-  normalized.value.hero.image = typeof value.hero?.image === "string" ? value.hero.image : null;
-  normalized.value.story.images = Array.isArray(value.story?.images)
-    ? value.story.images.filter((image) => typeof image === "string").slice(0, 3)
-    : [];
-  return normalized.value;
-}
-
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -630,10 +601,11 @@ router.get("/me", auth, async (req, res) => {
   try {
     const storeType = getStoreTypeFromRequest(req);
     if (!storeType) return res.status(400).json({ error: "Invalid store type" });
-    const store = await StoreProfile.findOne(ownerStoreFilter(req.user.id, storeType))
-      .select("+notificationEmail +bankAccounts")
-      .populate("selectedCategories", "name slug")
-      .lean();
+    const summaryOnly = req.query?.view === "summary";
+    const storeQuery = StoreProfile.findOne(ownerStoreFilter(req.user.id, storeType));
+    if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason");
+    else storeQuery.select("+notificationEmail +bankAccounts").populate("selectedCategories", "name slug");
+    const store = await storeQuery.lean();
 
     if (!store) return res.json(null);
 
@@ -642,11 +614,13 @@ router.get("/me", auth, async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    const pendingRenewal = await PurchaseRequest.findOne({
+    const renewalQuery = PurchaseRequest.findOne({
       user: req.user.id,
       storeProfile: store._id,
       status: "Pending"
-    }).sort({ createdAt: -1 }).lean();
+    }).sort({ createdAt: -1 });
+    if (summaryOnly) renewalQuery.select("_id status");
+    const pendingRenewal = await renewalQuery.lean();
 
     const subscriptionStatus = StoreSubscription.getStoreSubscriptionStatus(subscription);
     const effectiveStatus = store.status === "active" && subscriptionStatus !== "active" ? "inactive" : store.status;
@@ -661,10 +635,12 @@ router.get("/me", auth, async (req, res) => {
 
     res.json({
       ...ownerStore,
-      ...(mayReadBankAccounts ? { bankAccounts: bankAccounts || [] } : {}),
+      ...(!summaryOnly && mayReadBankAccounts ? { bankAccounts: bankAccounts || [] } : {}),
+      capabilities: Object.fromEntries(["orders", "notifications", "inventory", "discounts", "analytics", "pwa", "customization", "delivery", "multipleContacts"]
+        .map(feature => [feature, hasStoreFeature({ status: store.status, subscription }, feature)])),
       advancedCustomizationEnabled: mayReadAdvancedCustomization,
-      ...(mayReadAdvancedCustomization ? { advancedCustomization: getSafeAdvancedCustomization(storedAdvancedCustomization) } : {}),
-      activity: resolveStoreActivity(store),
+      ...(!summaryOnly && mayReadAdvancedCustomization ? { advancedCustomization: getSafeAdvancedCustomization(storedAdvancedCustomization) } : {}),
+      ...(!summaryOnly ? { activity: resolveStoreActivity(store) } : {}),
       effectiveStatus,
       subscriptionStatus,
       isSubscriptionActive: subscriptionStatus === "active",
@@ -677,6 +653,68 @@ router.get("/me", auth, async (req, res) => {
     });
   } catch {
     res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.get("/owner/overview", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
+  try {
+    const type = getStoreTypeFromRequest(req);
+    if (!type) return res.status(400).json({ error: "نوع النشاط غير صالح." });
+    const store = await StoreProfile.findOne(ownerStoreFilter(req.user.id, type)).select("status").lean();
+    if (!store) return res.status(404).json({ error: "لا يوجد نشاط مرتبط بالحساب." });
+    const subscription = await getAnalyticsSubscription(store);
+    const can = feature => hasStoreFeature({ status: store.status, subscription }, feature);
+    const catalog = { storeProfileId: store._id, userId: req.user.id, isDeleted: { $ne: true } };
+    const orders = { storeProfileId: store._id, orderType: "store", isDeleted: { $ne: true } };
+    const range = getAnalyticsRange("30d");
+    const [products, available, lowStock, needsAction, sales] = await Promise.all([
+      Ad.countDocuments(catalog),
+      Ad.countDocuments({ ...catalog, ...ownerProductFilter("available", can("inventory")) }),
+      can("inventory") ? Ad.countDocuments({ ...catalog, ...ownerProductFilter("low", true) }) : null,
+      can("orders") ? Order.countDocuments({ ...orders, status: "new" }) : null,
+      can("orders") ? Order.aggregate([
+        { $match: { ...orders, status: "completed", createdAt: { $gte: range.startDate, $lte: range.endDate } } },
+        { $group: { _id: "$currency", total: { $sum: { $ifNull: ["$total", { $ifNull: ["$totalAmount", "$amount"] }] } } } },
+        { $sort: { _id: 1 } }
+      ]) : null
+    ]);
+    res.set("Cache-Control", "private, no-store").json({
+      products, available, lowStock, lowStockThreshold: OWNER_LOW_STOCK, needsAction,
+      sales: sales?.map(({ _id, total }) => ({ currency: _id, total })) ?? null
+    });
+  } catch (error) {
+    console.error("Owner store overview error:", error);
+    res.status(500).json({ error: "تعذر تحميل ملخص النشاط." });
+  }
+});
+
+router.get("/owner/products", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
+  try {
+    const type = getStoreTypeFromRequest(req);
+    if (!type) return res.status(400).json({ error: "نوع النشاط غير صالح." });
+    const store = await StoreProfile.findOne(ownerStoreFilter(req.user.id, type)).select("status selectedCategories").lean();
+    if (!store) return res.status(404).json({ error: "لا يوجد نشاط مرتبط بالحساب." });
+    const subscription = await getAnalyticsSubscription(store);
+    const inventory = hasStoreFeature({ status: store.status, subscription }, "inventory");
+    if (req.query.status === "low" && !inventory) return res.status(403).json({ error: "إدارة المخزون غير متاحة في الباقة الحالية." });
+    const discounts = hasStoreFeature({ status: store.status, subscription }, "discounts");
+    if (req.query.status === "discounts" && !discounts) return res.status(403).json({ error: "الخصومات غير متاحة في الباقة الحالية." });
+    const { page, limit, skip, search } = ownerListQuery(req.query);
+    const filter = { storeProfileId: store._id, userId: req.user.id, isDeleted: { $ne: true },
+      ...ownerProductFilter(req.query.status, inventory) };
+    if (search) {
+      const categories = await Category.find({ _id: { $in: store.selectedCategories || [] }, name: search }).distinct("_id");
+      filter.$and = [{ $or: [{ title: search }, { categoryId: { $in: categories } }] }];
+    }
+    const fields = inventory ? ownerProductFields : ownerProductFields.replace("inventoryEnabled stockQuantity", "");
+    const [products, total] = await Promise.all([
+      Ad.find(filter).select(fields).populate("categoryId", "name").sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+      Ad.countDocuments(filter)
+    ]);
+    res.set("Cache-Control", "private, no-store").json({ products, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+  } catch (error) {
+    console.error("Owner store products error:", error);
+    res.status(500).json({ error: "تعذر تحميل منتجات النشاط." });
   }
 });
 
@@ -734,7 +772,8 @@ router.get("/owner/analytics", auth, requireRole(["user", "seller", "buyer"]), a
             count: { $sum: 1 },
             newOrders: { $sum: { $cond: [{ $eq: ["$status", "new"] }, 1, 0] } },
             completedOrders: { $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] } },
-            totalValue: { $sum: { $ifNull: ["$total", { $ifNull: ["$totalAmount", "$amount"] }] } }
+            totalValue: { $sum: { $ifNull: ["$total", { $ifNull: ["$totalAmount", "$amount"] }] } },
+            completedValue: { $sum: { $cond: [{ $eq: ["$status", "completed"] }, { $ifNull: ["$total", { $ifNull: ["$totalAmount", "$amount"] }] }, 0] } }
           }
         }
       ]),
@@ -743,6 +782,16 @@ router.get("/owner/analytics", auth, requireRole(["user", "seller", "buyer"]), a
     const pwaInstallations = hasStoreFeature({ status: store.status, subscription }, "pwa")
       ? await StorePwaInstall.countDocuments({ storeProfileId: store._id })
       : 0;
+
+    const ordered = hasStoreFeature({ status: store.status, subscription }, "orders") ? await Order.aggregate([
+      { $match: { orderType: "store", storeProfileId: store._id, isDeleted: { $ne: true },
+        status: { $in: ["new", "processing", "completed"] }, createdAt: { $gte: range.startDate, $lte: range.endDate } } },
+      { $unwind: "$items" },
+      { $group: { _id: "$items.productId", quantity: { $sum: "$items.quantity" }, title: { $first: "$items.title" } } },
+      { $match: { _id: { $ne: null } } },
+      { $sort: { quantity: -1, _id: 1 } },
+      { $limit: 5 }
+    ]) : null;
 
     const topProductIds = topProducts.map((item) => item._id).filter(Boolean);
     const productRows = topProductIds.length
@@ -772,9 +821,11 @@ router.get("/owner/analytics", auth, requireRole(["user", "seller", "buyer"]), a
         total: orderTotals.reduce((sum, item) => sum + item.count, 0),
         new: orderTotals.reduce((sum, item) => sum + item.newOrders, 0),
         completed: orderTotals.reduce((sum, item) => sum + item.completedOrders, 0),
-        totalValueByCurrency: orderTotals.map(({ _id, totalValue }) => ({ currency: _id, total: totalValue }))
+        totalValueByCurrency: orderTotals.map(({ _id, totalValue }) => ({ currency: _id, total: totalValue })),
+        completedValueByCurrency: orderTotals.filter(row => row.completedOrders > 0).map(row => ({ currency: row._id, total: row.completedValue }))
       },
       dailyViews,
+      topOrderedProducts: ordered?.map(({ _id, quantity, title }) => ({ productId: _id, quantity, title })) ?? null,
       topProducts: topProducts.flatMap((item) => {
         const product = productById.get(String(item._id));
         return product ? [{ productId: product._id, title: product.title, views: item.views }] : [];
@@ -1139,26 +1190,24 @@ router.get("/slug-availability/:slug", auth, async (req, res) => {
   }
 });
 
-router.get("/:slug", async (req, res) => {
+async function getPublicStore(req, res, { catalogOnly = false } = {}) {
+  res.set?.("Cache-Control", "private, no-store");
   try {
     const slug = String(req.params.slug || "").trim().toLowerCase();
     if (!slug || slug.length > 120 || !/^[a-z0-9\u0600-\u06FF-]+$/.test(slug)) {
       return res.status(404).json({ error: "Store not found" });
     }
 
-    const store = await StoreProfile.findOne({ slug, status: "active" })
-      .select("storeName slug storeType activityKey description businessActivity logo cover location selectedCategories status phone email social userId deliveryAvailable")
-      .populate("selectedCategories", "name slug")
-      .lean();
+    const storeQuery = StoreProfile.findOne({ slug, status: "active" });
+    if (catalogOnly) {
+      storeQuery.select("_id status");
+    } else {
+      storeQuery
+        .select("storeName slug storeType activityKey description businessActivity logo cover location selectedCategories status phone email social userId deliveryAvailable")
+        .populate("selectedCategories", "name slug");
+    }
+    const store = await storeQuery.lean();
     if (!store) return res.status(404).json({ error: "Store not found" });
-
-    const storeDetails = await StoreProfile.findById(store._id)
-      .select("governorateId cityId customCityName lat lng phones whatsapp primaryColor advancedCustomization userId")
-      .populate("governorateId", "name")
-      .populate("cityId", "name")
-      .lean();
-
-    const storeWithDetails = { ...store, ...(storeDetails || {}) };
 
     const subscription = await StoreSubscription.findOne({ storeId: store._id })
       .sort({ createdAt: -1 })
@@ -1166,6 +1215,10 @@ router.get("/:slug", async (req, res) => {
       .lean();
     const subscriptionStatus = StoreSubscription.getStoreSubscriptionStatus(subscription);
     if (subscriptionStatus !== "active") {
+      return res.status(404).json({ error: "Store not found" });
+    }
+    const pwaEnabled = hasStoreFeature({ status: store.status, subscription }, "pwa");
+    if (req.headers?.["x-souqak-store-pwa-id"] === String(store._id) && !pwaEnabled) {
       return res.status(404).json({ error: "Store not found" });
     }
 
@@ -1240,6 +1293,37 @@ router.get("/:slug", async (req, res) => {
     ]);
     const listingAttributesById = await ListingService.getListingAttributesForListings(ads.map((ad) => ad._id));
 
+    const deliveryEnabled = hasStoreFeature({ status: store.status, subscription }, "delivery");
+    const inventoryEnabled = hasStoreFeature({ status: store.status, subscription }, "inventory");
+    const publicAds = ads.map((ad) => {
+      const pricing = getStoreProductPricing(ad);
+      const hasDiscount = discountsEnabled && pricing.discountEnabled && Boolean(ad.storeProfileId);
+      return {
+        ...ad,
+        isAvailableForDelivery: deliveryEnabled && ad.isAvailableForDelivery === true,
+        ...(ad.storeProfileId ? {
+          inventoryEnabled: inventoryEnabled && ad.inventoryEnabled === true,
+          stockQuantity: inventoryEnabled && ad.inventoryEnabled === true ? ad.stockQuantity : undefined,
+          discountEnabled: hasDiscount,
+          discountType: hasDiscount ? pricing.discountType : null,
+          discountValue: hasDiscount ? pricing.discountValue : 0,
+          originalPrice: pricing.originalPrice,
+          unitPrice: hasDiscount ? pricing.unitPrice : pricing.originalPrice
+        } : {}),
+        attributes: listingAttributesById[String(ad._id)] || [],
+        isLegacyStoreListing: !ad.storeProfileId
+      };
+    });
+    const catalog = { ads: publicAds, page, limit, total, pages: Math.ceil(total / limit) };
+    if (catalogOnly) return res.json(catalog);
+
+    const storeDetails = await StoreProfile.findById(store._id)
+      .select("governorateId cityId customCityName lat lng phones whatsapp primaryColor advancedCustomization userId")
+      .populate("governorateId", "name")
+      .populate("cityId", "name")
+      .lean();
+    const storeWithDetails = { ...store, ...(storeDetails || {}) };
+
     const { userId, phone, email, ...publicStore } = store;
     publicStore.activity = resolveStoreActivity(store);
     const customizationEnabled = hasStoreFeature({ status: store.status, subscription }, "customization");
@@ -1281,79 +1365,42 @@ router.get("/:slug", async (req, res) => {
       mapsUrl: storeWithDetails.lat != null && storeWithDetails.lng != null ? `https://www.google.com/maps?q=${storeWithDetails.lat},${storeWithDetails.lng}` : null
     };
 
-    publicStore.pwaEnabled = hasStoreFeature({ status: store.status, subscription }, "pwa");
+    publicStore.pwaEnabled = pwaEnabled;
     publicStore.cartEnabled = hasStoreFeature({ status: store.status, subscription }, "cart");
     publicStore.ordersEnabled = hasStoreFeature({ status: store.status, subscription }, "orders");
     publicStore.whatsappOrderingEnabled = hasStoreFeature({ status: store.status, subscription }, "whatsappOrdering");
-    publicStore.deliveryEnabled = hasStoreFeature({ status: store.status, subscription }, "delivery");
+    publicStore.deliveryEnabled = deliveryEnabled;
     publicStore.discountsEnabled = discountsEnabled;
-    publicStore.inventoryEnabled = hasStoreFeature({ status: store.status, subscription }, "inventory");
+    publicStore.inventoryEnabled = inventoryEnabled;
     publicStore.analyticsEnabled = hasStoreFeature({ status: store.status, subscription }, "analytics");
     publicStore.notificationsEnabled = hasStoreFeature({ status: store.status, subscription }, "notifications");
 
-    if (advancedCustomizationEnabled && advancedCustomization.featuredProductIds.length) {
-      const featuredAds = await Ad.find({
-        _id: { $in: advancedCustomization.featuredProductIds },
-        storeProfileId: store._id,
-        status: "approved",
-        expiresAt: { $gt: new Date() },
-        isVisible: { $ne: false },
-        isArchived: { $ne: true },
-        sold: { $ne: true },
-        isDeleted: { $ne: true }
-      })
-        .select("_id title description price currency priceOnContact images condition isAvailable isAvailableForDelivery inventoryEnabled stockQuantity discountEnabled discountType discountValue adType categoryId storeProfileId featured createdAt publishedAt expiresAt")
-        .populate("categoryId", "name slug")
-        .populate("storeProfileId", "storeName slug logo businessActivity storeType")
-        .lean();
-      const featuredById = new Map(featuredAds.map((ad) => [String(ad._id), ad]));
-      advancedCustomization.featuredProducts = advancedCustomization.featuredProductIds
-        .map((id) => featuredById.get(String(id)))
-        .filter(Boolean)
-        .map((ad) => {
-          const pricing = getStoreProductPricing(ad);
-          const hasDiscount = publicStore.discountsEnabled && pricing.discountEnabled;
-          return {
-            ...ad,
-            inventoryEnabled: publicStore.inventoryEnabled && ad.inventoryEnabled === true,
-            stockQuantity: publicStore.inventoryEnabled && ad.inventoryEnabled === true ? ad.stockQuantity : undefined,
-            discountEnabled: hasDiscount,
-            discountType: hasDiscount ? pricing.discountType : null,
-            discountValue: hasDiscount ? pricing.discountValue : 0,
-            originalPrice: pricing.originalPrice,
-            unitPrice: hasDiscount ? pricing.unitPrice : pricing.originalPrice
-          };
-        });
+    if (advancedCustomizationEnabled) {
+      const published = await readPublishedStoreDesign(store._id);
+      if (published) {
+        publicStore.publishedDesign = published.design;
+        const { products, collections } = await loadStoreDesignCollections(store._id, published.design, published.productIds, publicStore);
+        publicStore.designProducts = products;
+        publicStore.designCollections = collections;
+      } else if (advancedCustomization.featuredProductIds.length) {
+        advancedCustomization.featuredProducts = await loadStoreDesignProducts(
+          store._id, advancedCustomization.featuredProductIds, publicStore
+        );
+      }
     }
 
     if (storeWithDetails.governorateId) publicStore.governorate = storeWithDetails.governorateId;
     if (storeWithDetails.cityId) publicStore.city = storeWithDetails.cityId;
     if (storeWithDetails.customCityName) publicStore.customCityName = storeWithDetails.customCityName;
-    const publicAds = ads.map((ad) => {
-      const pricing = getStoreProductPricing(ad);
-      const hasDiscount = publicStore.discountsEnabled && pricing.discountEnabled && Boolean(ad.storeProfileId);
-      return {
-        ...ad,
-        isAvailableForDelivery: publicStore.deliveryEnabled && ad.isAvailableForDelivery === true,
-        ...(ad.storeProfileId ? {
-          inventoryEnabled: publicStore.inventoryEnabled && ad.inventoryEnabled === true,
-          stockQuantity: publicStore.inventoryEnabled && ad.inventoryEnabled === true ? ad.stockQuantity : undefined,
-          discountEnabled: hasDiscount,
-          discountType: hasDiscount ? pricing.discountType : null,
-          discountValue: hasDiscount ? pricing.discountValue : 0,
-          originalPrice: pricing.originalPrice,
-          unitPrice: hasDiscount ? pricing.unitPrice : pricing.originalPrice
-        } : {}),
-        attributes: listingAttributesById[String(ad._id)] || [],
-        isLegacyStoreListing: !ad.storeProfileId
-      };
-    });
-    res.json({ store: publicStore, ads: publicAds, page, limit, total, pages: Math.ceil(total / limit) });
+    return res.json({ store: publicStore, ...catalog });
   } catch (error) {
     console.error("Public store GET error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.get("/:slug/catalog", (req, res) => getPublicStore(req, res, { catalogOnly: true }));
+router.get("/:slug", (req, res) => getPublicStore(req, res));
 
 router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWritePauseMiddleware, uploadReceipt, registerStoreRequestUploadCleanup, async (req, res) => {
   try {

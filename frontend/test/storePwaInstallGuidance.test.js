@@ -125,11 +125,9 @@ test("store download UI uses one guide, preserves native install priority and hi
   const modal = fs.readFileSync(path.join(root, "src", "components", "StorePwaInstallGuideModal.jsx"), "utf8");
 
   assert.match(storefront, /تنزيل التطبيق/);
-  assert.match(storefront, /مساعدة تنزيل تطبيق المتجر/);
-  assert.match(storefront, /onClick=\{\(event\) => handleExternalStorePwaClick\(event, storeAppLaunchUrl, "_self"\)\}/);
-  assert.match(storefront, /onClick=\{\(event\) => handleExternalStorePwaClick\(event, storeAppUrl, "_blank"\)\}/);
   assert.match(storefront, /if \(canInstallPWA\(installTarget\)\)[\s\S]*?void installPWA\(installTarget\);[\s\S]*?if \(!isMobileInstallGuidePlatform\) return/);
-  assert.match(storefront, /isDedicatedStorePwa \|\| !isStandalonePWA\(\)/);
+  assert.match(storefront, /handleExternalStorePwaClick\(event, isAndroid \? storeAppLaunchUrl : storeAppUrl/);
+  assert.match(storefront, /!isStandalonePWA\(\) && <button/);
   assert.match(storefront, /preparedHandoffIsCurrent/);
   assert.match(modal, /تنزيل تطبيق المتجر/);
   assert.match(modal, /إذا لم يظهر خيار تنزيل التطبيق/);

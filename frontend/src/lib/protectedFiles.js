@@ -17,6 +17,9 @@ export function normalizeProtectedFilePath(filename) {
   pathname = pathname.replace(/^\/+/, "");
   if (pathname.startsWith("uploads/")) pathname = pathname.slice("uploads/".length);
   if (pathname.includes("?") || pathname.includes("#")) return null;
+  if (/^store-design-preview\/[a-f\d]{24}\/[a-f\d]{24}\/(?:thumb|med|full)$/i.test(pathname)) {
+    return pathname.toLowerCase();
+  }
   const segments = pathname.split("/");
   if (
     segments.length !== 2

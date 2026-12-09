@@ -14,12 +14,26 @@ test("prelaunch index plan covers all application models without incompatible de
   const plan = buildIndexPlan(models);
   const summary = summarizeIndexPlan(plan);
 
-  assert.equal(summary.models, 87);
-  assert.equal(summary.collections, 87);
+  assert.equal(summary.models, models.length);
+  assert.equal(summary.collections, new Set(models.map(model => model.collection.name)).size);
+  for (const modelName of ["StoreDesign", "StoreDesignRelease", "StoreDesignMedia"]) {
+    assert.ok(plan.some(item => item.modelName === modelName), `${modelName} must be in the release index plan`);
+  }
+  const mediaPlan = plan.find(item => item.modelName === "StoreDesignMedia");
+  assert.deepEqual(mediaPlan.indexes.find(index => index.keys.storeId)?.keys, { storeId: 1, _id: -1 });
   assert.ok(summary.indexes > 0);
   assert.ok(summary.uniqueIndexes > 0);
   assert.ok(summary.compoundIndexes > 0);
   assert.ok(summary.specializedIndexes > 0);
+
+  const adText = plan.find(item => item.modelName === "Ad").indexes.find(index => index.keys.title === "text");
+  assert.equal(adText.options.default_language, "none");
+
+  const storeSubscriptions = plan.find(item => item.modelName === "StoreNotificationSubscription").indexes;
+  const storeEndpoint = storeSubscriptions.find(index => index.keys.endpoint);
+  assert.deepEqual(storeEndpoint.keys, { userId: 1, storeProfileId: 1, endpoint: 1 });
+  assert.equal(storeEndpoint.options.unique, true);
+  assert.equal(storeSubscriptions.some(index => index.name === "store_notification_user_store_internal_unique"), false);
 
   const notificationPlan = plan.find((item) => item.modelName === "Notification");
   const orderNotifications = notificationPlan.indexes.filter(({ keys }) =>

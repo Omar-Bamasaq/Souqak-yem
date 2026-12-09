@@ -12,15 +12,18 @@ import OnboardingTour from "./components/OnboardingTour.jsx";
 import LoadingSpinner from "./components/LoadingSpinner.jsx";
 import RouteErrorBoundary from "./components/RouteErrorBoundary.jsx";
 import PushSubscriptionManager from "./components/PushSubscriptionManager.jsx";
-import MainLayout from "./layouts/MainLayout.jsx";
+
 import AuthLayout from "./layouts/AuthLayout.jsx";
-import AdminLayout from "./pages/AdminLayout.jsx";
+
 import { useAuth } from "./store/AuthContext.jsx";
 import { useBrokerageStatus } from "./store/BrokerageStatusContext.jsx";
 import { AD_COMMISSION_ENABLED } from "./config/commission.js";
 import { IS_MAINTENANCE } from "./config/maintenance.js";
 import Logo from "./components/Logo.jsx";
 import { getAppRobotsDirective } from "../../shared/seoRules.mjs";
+
+const MainLayout = lazy(() => import("./layouts/MainLayout.jsx"));
+const AdminLayout = lazy(() => import("./pages/AdminLayout.jsx"));
 
 // Pages
 const Home = lazy(() => import("./pages/Home.jsx"));
@@ -75,6 +78,14 @@ const AdminVerificationRequests = lazy(() => import("./pages/AdminVerificationRe
 const SellerSubscriptions = lazy(() => import("./pages/SellerSubscriptions.jsx"));
 const CreateStore = lazy(() => import("./pages/CreateStore.jsx"));
 const MyStore = lazy(() => import("./pages/MyStore.jsx"));
+const OwnerDashboard = lazy(() => import("./owner/OwnerDashboard.jsx"));
+const StoreOwnerHome = lazy(() => import("./owner/StoreOwnerHome.jsx"));
+const StoreOwnerProducts = lazy(() => import("./owner/StoreOwnerProducts.jsx"));
+const StoreOwnerAnalytics = lazy(() => import("./owner/StoreOwnerAnalytics.jsx"));
+const StoreOwnerSubscription = lazy(() => import("./owner/StoreOwnerSubscription.jsx"));
+const OwnerMore = lazy(() => import("./owner/OwnerMore.jsx").then(module => ({ default: module.OwnerMore })));
+const OwnerApp = lazy(() => import("./owner/OwnerMore.jsx").then(module => ({ default: module.OwnerApp })));
+const SouqakStudio = lazy(() => import("./pages/SouqakStudio.jsx"));
 const AdminStoreRequests = lazy(() => import("./pages/AdminStoreRequests.jsx"));
 const BookingDirectory = lazy(() => import("./pages/BookingDirectory.jsx"));
 const AdminBookings = lazy(() => import("./pages/AdminBookings.jsx"));
@@ -82,6 +93,7 @@ const AdminStoreDirectory = lazy(() => import("./pages/AdminStoreDirectory.jsx")
 const Storefront = lazy(() => import("./pages/Storefront.jsx"));
 const StoreCart = lazy(() => import("./pages/StoreCart.jsx"));
 const StoreOrders = lazy(() => import("./pages/StoreOrders.jsx"));
+const StoreOrderDetail = lazy(() => import("./pages/StoreOrders.jsx").then(module => ({ default: module.StoreOrderDetail })));
 const AdminPhoneUsers = lazy(() => import("./pages/AdminPhoneUsers.jsx"));
 const PhoneVerification = lazy(() => import("./pages/PhoneVerification.jsx"));
 const AdminPhoneVerificationRequests = lazy(() => import("./pages/AdminPhoneVerificationRequests.jsx"));
@@ -229,6 +241,9 @@ function MaintenanceScreen() {
 export default function App() {
   const location = useLocation();
   const initialPathname = React.useRef(location.pathname);
+  const standaloneStore = /^\/(?:store\/[^/]+|cart)\/?$/.test(location.pathname) || (Boolean(storePwaAppContext) && location.pathname === "/");
+  const isOwnerDashboard = /^\/my-(?:store|family-production)(?:\/|$)/.test(location.pathname);
+  const isStudio = /^\/my-(?:store|family-production)\/studio\/?$/.test(location.pathname);
 
   if (IS_MAINTENANCE) {
     return <MaintenanceScreen />;
@@ -256,14 +271,14 @@ export default function App() {
 
   return (
     <>
-      <AppOpeningIntro />
-      <PushSubscriptionManager />
-      <FormErrorNavigation />
-      <FirstVisitSessionIntro />
+      {!isOwnerDashboard && !standaloneStore && <AppOpeningIntro />}
+      {!isStudio && <PushSubscriptionManager />}
+      {!isStudio && <FormErrorNavigation />}
+      {!isOwnerDashboard && !standaloneStore && <FirstVisitSessionIntro />}
       <ScrollToTop />
-      {location.pathname === "/" && <SupportChatFAB />}
-      <WelcomePromotionSummary />
-      <OnboardingTour />
+      {!standaloneStore && location.pathname === "/" && <SupportChatFAB />}
+      {!isOwnerDashboard && !standaloneStore && <WelcomePromotionSummary />}
+      {!isOwnerDashboard && !standaloneStore && <OnboardingTour />}
       <RouteErrorBoundary>
         <Suspense fallback={<LoadingSpinner fullPage />}>
           <Routes>
@@ -277,8 +292,27 @@ export default function App() {
         <Route path="/verify-email" element={<VerifyEmail />} />
       </Route>
 
+      <Route path="/my-store/studio" element={<RequireRole role={null}><SouqakStudio storeType="store" /></RequireRole>} />
+      <Route path="/my-family-production/studio" element={<RequireRole role={null}><SouqakStudio storeType="family-production" /></RequireRole>} />
+
+      {[["/my-store", "store"], ["/my-family-production", "family-production"]].map(([path, storeType]) => (
+        <Route key={storeType} path={path} element={<RequireRole role={null}><OwnerDashboard key={storeType} storeType={storeType} /></RequireRole>}>
+          <Route index element={<StoreOwnerHome />} />
+          <Route path="orders" element={<StoreOrders />} />
+          <Route path="orders/:orderId" element={<StoreOrderDetail />} />
+          <Route path="products" element={<StoreOwnerProducts />} />
+          <Route path="more" element={<OwnerMore />} />
+          <Route path="settings" element={<MyStore />} />
+          <Route path="analytics" element={<StoreOwnerAnalytics />} />
+          <Route path="subscription" element={<StoreOwnerSubscription />} />
+          <Route path="app" element={<OwnerApp />} />
+        </Route>
+      ))}
+      <Route path="/store/:slug" element={<Storefront />} />
+      <Route path="/cart" element={<RequireRole role={null}><StoreCart /></RequireRole>} />
+      {storePwaAppContext && <Route path="/" element={<Storefront />} />}
       <Route element={<MainLayout />}>
-        <Route path="/" element={storePwaAppContext ? <Storefront /> : <Home />} />
+        {!storePwaAppContext && <Route path="/" element={<Home />} />}
         <Route path="/partners" element={<Partners />} />
         <Route path="/bookings" element={<BookingDirectory />} />
         <Route path="/account" element={<RequireAuthenticated><AccountHub /></RequireAuthenticated>} />
@@ -300,11 +334,6 @@ export default function App() {
         <Route path="/wallet-services/:orderId/payment" element={<RequireRole role={null}><WalletServicePayment /></RequireRole>} />
         <Route path="/seller/store/create" element={<RequireRole role={null}><CreateStore /></RequireRole>} />
         <Route path="/family-production/register" element={<RequireRole role={null}><CreateStore storeType="family-production" /></RequireRole>} />
-        <Route path="/my-store" element={<RequireRole role={null}><MyStore /></RequireRole>} />
-        <Route path="/my-store/orders" element={<RequireRole role={null}><StoreOrders /></RequireRole>} />
-        <Route path="/my-family-production" element={<RequireRole role={null}><MyStore storeType="family-production" /></RequireRole>} />
-        <Route path="/my-family-production/orders" element={<RequireRole role={null}><StoreOrders storeType="family-production" /></RequireRole>} />
-        <Route path="/cart" element={<RequireRole role={null}><StoreCart /></RequireRole>} />
         <Route path="/seller/commissions" element={AD_COMMISSION_ENABLED ? <RequireRole role={null}><SellerCommissions /></RequireRole> : <Navigate to="/" replace />} />
         <Route path="/add-product" element={<RequireRole role={null}><AddProduct /></RequireRole>} />
         <Route path="/choose-add-type" element={<RequireRole role={null}><ChooseAddType /></RequireRole>} />
@@ -369,7 +398,6 @@ export default function App() {
         <Route path="/my-auctions" element={<RequireRole role={null}><MyAuctions /></RequireRole>} />
         <Route path="/category/:slug" element={<CategoryPage />} />
         <Route path="/category/:slug/:subSlug" element={<CategoryPage />} />
-        <Route path="/store/:slug" element={<Storefront />} />
         <Route path="/search" element={<SearchResults />} />
         <Route path="/quote-requests" element={<QuoteRequests />} />
         <Route path="/quote-requests/new" element={<RequireRole role={null}><QuoteRequestForm /></RequireRole>} />

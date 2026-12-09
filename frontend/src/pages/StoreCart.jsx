@@ -27,13 +27,14 @@ export default function StoreCart() {
   const matchingBankAccounts = (cart.bankAccounts || []).filter((account) => account.currency === bankCurrency);
   const selectedBankAccount = matchingBankAccounts.find((account) => String(account._id) === selectedBankAccountId);
   const hasBankAccounts = cart.ordersEnabled === true && (cart.bankAccounts || []).length > 0;
+  const storePwa = window.__SOUQAK_STORE_PWA_APP__;
   const storeWhatsAppContacts = getStoreWhatsAppContacts(cart?.store || null);
   const whatsappOrderingEnabled = Boolean(cart?.whatsappOrderingEnabled === true && storeWhatsAppContacts.length);
   const continueShoppingPath = location.state?.storeSlug
-    ? `/store/${encodeURIComponent(location.state.storeSlug)}#products`
+    ? storePwa?.slug === location.state.storeSlug ? "/#products" : `/store/${encodeURIComponent(location.state.storeSlug)}#products`
     : cart.store?.slug
-      ? `/store/${encodeURIComponent(cart.store.slug)}#products`
-      : "/";
+      ? storePwa?.slug === cart.store.slug ? "/#products" : `/store/${encodeURIComponent(cart.store.slug)}#products`
+      : storePwa ? "/#products" : "/";
 
   useEffect(() => {
     setSelectedBankAccountId(matchingBankAccounts.length === 1 ? String(matchingBankAccounts[0]._id) : "");
@@ -41,7 +42,8 @@ export default function StoreCart() {
 
   const openWhatsAppOrder = (contact) => {
     if (!contact?.normalized || !cart?.store) return;
-    const storeUrl = `${window.location.origin}/store/${cart.store.slug}`;
+    const siteOrigin = storePwa ? import.meta.env.PUBLIC_SITE_URL || "https://souqak-yem.com" : window.location.origin;
+    const storeUrl = new URL(`/store/${encodeURIComponent(cart.store.slug)}`, siteOrigin).href;
     const message = buildCartWhatsAppMessage({
       storeName: cart.store.storeName,
       items: cart.items,
@@ -140,11 +142,10 @@ export default function StoreCart() {
   );
 
   return (
-    <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 pb-24 sm:space-y-6 sm:px-6 sm:py-8" dir="rtl">
-      <header className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
+    <main className="mx-auto max-w-5xl space-y-4 px-3 py-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-8" dir="rtl">
+      <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
         <div>
-          <p className="text-xs font-extrabold text-blue-700">قائمة مشترياتك</p>
-          <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">سلة المتجر</h1>
+          <h1 className="text-xl font-black tracking-tight text-slate-950 sm:text-3xl">سلة المتجر</h1>
           <p className="mt-2 text-sm text-slate-500">{cart.items.length ? `${cart.items.length.toLocaleString("ar-EG")} منتجات` : "راجع المنتجات قبل إرسال الطلب"}</p>
         </div>
         <Link to={continueShoppingPath} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-extrabold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">متابعة التسوق</Link>
@@ -168,7 +169,7 @@ export default function StoreCart() {
         !createdOrder && <StoreEmptyState
           title="سلتك فارغة حاليًا"
           description="تصفّح المتاجر وأضف المنتجات التي ترغب بها، وستظهر هنا لمراجعتها قبل الطلب."
-          action={<Link to="/" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-950 px-5 text-sm font-extrabold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">اكتشف المنتجات</Link>}
+          action={<Link to={continueShoppingPath} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-950 px-5 text-sm font-extrabold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">تصفّح المنتجات</Link>}
         />
       ) : (
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_19rem]">
@@ -178,7 +179,7 @@ export default function StoreCart() {
                 <div className="flex min-w-0 gap-3 sm:gap-4">
                   <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-24 sm:w-24">
                     {item.images?.[0]
-                      ? <img src={uploadsUrl(item.images[0])} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
+                      ? <img src={uploadsUrl(item.images[0], "thumb")} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
                       : <div className="flex h-full items-center justify-center text-slate-400" aria-hidden="true">◇</div>}
                   </div>
                   <div className="min-w-0 flex-1">

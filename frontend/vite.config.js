@@ -27,7 +27,7 @@ function versionServiceWorker() {
     configResolved(config) {
       outputDirectory = path.resolve(config.root, config.build.outDir);
     },
-    async closeBundle() {
+    async writeBundle() {
       const serviceWorkerPath = path.join(outputDirectory, "sw.js");
       const sourceServiceWorkerPath = path.join(frontendRoot, "public", "sw.js");
       const source = await fs.readFile(sourceServiceWorkerPath, "utf8");
