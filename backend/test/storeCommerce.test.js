@@ -43,6 +43,7 @@ async function invoke(handler, req) {
   const result = { statusCode: 200, body: null };
   const res = {
     status(code) { result.statusCode = code; return this; },
+    set() { return this; },
     json(body) { result.body = body; return this; }
   };
   await handler(req, res);

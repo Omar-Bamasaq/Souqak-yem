@@ -127,9 +127,10 @@ const AdSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-AdSchema.index({ title: "text", description: "text", tagNames: "text" }, { default_language: "arabic", weights: { title: 10, tagNames: 5, description: 1 } });
+AdSchema.index({ title: "text", description: "text", tagNames: "text" }, { default_language: "none", weights: { title: 10, tagNames: 5, description: 1 } });
 AdSchema.index({ status: 1, governorateId: 1, cityId: 1, isVisible: 1, isArchived: 1, sold: 1, isDeleted: 1 });
 AdSchema.index({ userId: 1, createdAt: -1 });
+AdSchema.index({ storeProfileId: 1, userId: 1, createdAt: -1, _id: -1 });
 AdSchema.index({ categoryId: 1, status: 1 });
 AdSchema.index({ price: 1 });
 AdSchema.index({ publishedAt: -1 });

@@ -18,10 +18,9 @@ test("subscription model exposes reusable expiry helper", () => {
   assert.equal(StoreSubscription.getStoreSubscriptionStatus({ status: "active", startDate: "2025-01-01T00:00:00.000Z", endDate: "2025-01-05T00:00:00.000Z" }, now), "expired");
 });
 
-test("public store route blocks expired subscriptions", () => {
-  const source = sourceFor(storesRouter, "get", "/:slug");
-  assert.match(source, /getStoreSubscriptionStatus|StoreSubscription\.getStoreSubscriptionStatus/);
-  assert.match(source, /status:\s*"active"|status:\s*['\"]active['\"]/);
+test("public profile and catalog delegate visibility to the same handler", () => {
+  assert.match(sourceFor(storesRouter, "get", "/:slug"), /getPublicStore\(req, res\)/);
+  assert.match(sourceFor(storesRouter, "get", "/:slug/catalog"), /getPublicStore\(req, res, \{ catalogOnly: true \}\)/);
 });
 
 test("store ad creation enforces active subscription before allowing store ads", () => {

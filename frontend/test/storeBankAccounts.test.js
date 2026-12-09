@@ -9,8 +9,8 @@ const source = fs.readFileSync(
 );
 
 test("bank accounts management is inside active customization-gated store form", () => {
-  assert.match(source, /const supportsCustomization = store\?\.status === "active" && subscriptionStatus === "active"/);
-  assert.match(source, /\{supportsCustomization \? \(/);
+  assert.match(source, /can\.customization \? profile\.data && <StoreProfileSettings/);
+  assert.match(source, /onSubmit=\{handleCustomizationSubmit\}/);
   assert.match(source, /الحسابات البنكية/);
   assert.match(source, /لا توجد حسابات بنكية مضافة/);
 });
@@ -26,14 +26,13 @@ test("bank account UI supports adding, editing, deleting, and selecting the thre
 });
 
 test("bank account array is loaded from and saved through the owner customization API", () => {
-  assert.match(source, /setBankAccounts\(Array\.isArray\(nextStore\?\.bankAccounts\) \? nextStore\.bankAccounts : \[\]\)/);
+  assert.match(source, /useState\(store\.bankAccounts \|\| \[\]\)/);
   assert.match(source, /payload\.append\("bankAccounts", JSON\.stringify\(bankAccounts\)\)/);
   assert.match(source, /api\.patch\("\/stores\/me", payload/);
 });
 
-test("store customization section is collapsible and closed by default", () => {
-  assert.match(source, /<details ref=\{customizationDetailsRef\} className="group rounded-\[2rem\] border border-slate-200 bg-white p-4 shadow-sm sm:p-6" dir="rtl">/);
-  assert.match(source, /<summary className="flex cursor-pointer list-none/);
-  assert.doesNotMatch(source, /<details[^>]*\sopen(?:\s|>)/);
-  assert.match(source, /customizationDetailsRef\.current\.open = selectedMobileTab === "customization"/);
+test("the dedicated settings page groups fields and keeps one save operation", () => {
+  assert.match(source, /<details className="owner-setting-group">/);
+  assert.match(source, /<summary>الدفع والحسابات البنكية<\/summary>/);
+  assert.equal(source.match(/onSubmit=\{handleCustomizationSubmit\}/g).length, 1);
 });

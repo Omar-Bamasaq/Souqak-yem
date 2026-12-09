@@ -52,7 +52,8 @@ async function withAnalyticsMocks(options, run) {
       count: 3,
       newOrders: 1,
       completedOrders: 1,
-      totalValue: 750
+      totalValue: 750,
+      completedValue: 250
     }],
     productExists: true,
     pwaInstallCount: 15,
@@ -146,7 +147,8 @@ test("store owner analytics are gated and aggregate views, products, and store o
       total: 3,
       new: 1,
       completed: 1,
-      totalValueByCurrency: [{ currency: "YER_ADEN", total: 750 }]
+      totalValueByCurrency: [{ currency: "YER_ADEN", total: 750 }],
+      completedValueByCurrency: [{ currency: "YER_ADEN", total: 250 }]
     });
     assert.equal(result.body.dailyViews.length, 7);
     assert.equal(result.body.topProducts[0].title, "منتج تجريبي");

@@ -178,7 +178,7 @@ router.get(
         );
       }
 
-      const filePath = path.join(uploadDir, folder, filename);
+      const filePath = path.join(req.app?.get?.("uploadsDirectory") || uploadDir, folder, filename);
 
       let isAuthorized = isAdmin;
 

@@ -46,6 +46,7 @@ function reportCacheFailure(action, error) {
 
 async function fetchNavigation(event) {
   const url = new URL(event.request.url);
+  const storePage = url.pathname.startsWith("/store/");
   const cacheKey = new Request(`${url.origin}${url.pathname}`, {
     method: "GET",
     credentials: "same-origin"
@@ -55,8 +56,8 @@ async function fetchNavigation(event) {
     response = await fetch(event.request, { cache: "no-cache" });
   } catch {
     try {
-      let cachedPage = await getCachedResponse(SHELL_CACHE, cacheKey);
-      if (!cachedPage && !url.pathname.startsWith("/store/")) {
+      let cachedPage = storePage ? null : await getCachedResponse(SHELL_CACHE, cacheKey);
+      if (!cachedPage && !storePage) {
         cachedPage = await getCachedResponse(
           SHELL_CACHE,
           new Request(`${url.origin}/`, { method: "GET", credentials: "same-origin" })
@@ -74,7 +75,8 @@ async function fetchNavigation(event) {
   }
 
   const contentType = response.headers.get("content-type") || "";
-  if (response.ok && /text\/html/i.test(contentType)) {
+  const cacheControl = response.headers.get("cache-control") || "";
+  if (!storePage && response.ok && /text\/html/i.test(contentType) && !/(?:no-store|private)/i.test(cacheControl)) {
     try {
       await putBounded(SHELL_CACHE, cacheKey, response.clone(), MAX_CACHED_PAGES);
     } catch (error) {

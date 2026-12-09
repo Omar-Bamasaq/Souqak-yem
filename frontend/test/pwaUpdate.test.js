@@ -107,6 +107,32 @@ function createFakeDocument() {
   };
 }
 
+test("store shells are never reused offline, and protected design responses bypass the worker", async () => {
+  const url = "https://apps.example.test/store/123/";
+  const old = new Response("<html>old store shell</html>", { headers: { "Content-Type": "text/html" } });
+  const worker = createServiceWorkerContext({
+    origin: "https://apps.example.test",
+    caches: { "suqaq-pwa-shell-v1": new Map([[url, old]]) }
+  });
+  function dispatch(requestUrl, mode) {
+    let response;
+    worker.listeners.get("fetch")({
+      request: { url: requestUrl, method: "GET", mode },
+      respondWith(promise) { response = promise; }
+    });
+    return response;
+  }
+  assert.equal((await dispatch(url, "navigate")).status, 503);
+  worker.context.fetch = async () => new Response("<html>current</html>", {
+    headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" }
+  });
+  assert.equal(await (await dispatch(url, "navigate")).text(), "<html>current</html>");
+  assert.equal(await worker.caches["suqaq-pwa-shell-v1"].get(url).text(), "<html>old store shell</html>");
+  assert.equal(dispatch("https://apps.example.test/api/stores/shop", "cors"), undefined);
+  assert.equal(dispatch("https://apps.example.test/uploads/store-design-preview/a/b/med", "no-cors"), undefined);
+  assert.equal(dispatch("https://apps.example.test/uploads/store-design-media/a/b/med", "no-cors"), undefined);
+});
+
 function createForm() {
   const control = {
     name: "description",
@@ -560,7 +586,9 @@ test("main and independent store PWAs register the worker on their own origin", 
   assert.match(updateManager, /resolvePwaRegistrationScope\(/);
   assert.match(updateManager, /handleControllerChange\(\);\s*if \(pendingReload && checked\)/);
   assert.match(updateManager, /shouldReloadForPwaController\(/);
-  assert.match(storeEntry, /main\.jsx/);
+  assert.match(storeEntry, /startPwaUpdateManager\(__SOUQAK_BUILD_ID__\)/);
+  assert.match(storeEntry, /lazy\(\(\) => import\("\.\/StorePwaMarketRoutes\.jsx"\)\)/);
+  assert.doesNotMatch(storeEntry, /main\.jsx/);
   assert.match(storePwa, /apps\.souqak-yem\.com/);
   assert.doesNotMatch(updateManager, /https:\/\/souqak-yem\.com/);
 });

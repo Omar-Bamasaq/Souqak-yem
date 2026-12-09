@@ -105,10 +105,10 @@ test("storefront delegates installation to the dedicated app without mutating th
 
   assert.match(storefront, /buildStorePwaLaunchUrl\(store\._id/);
   assert.match(storefront, /preparedHandoffIsCurrent/);
-  assert.match(storefront, /href=\{storeAppLaunchUrl\}/);
+  assert.match(storefront, /href=\{isAndroid \? storeAppLaunchUrl : storeAppUrl\}/);
   assert.match(storefront, /pwa:store-install-request/);
   assert.match(storefront, /installAttempt:\s*true/);
-  assert.match(storefront, /"طريقة التثبيت"/);
+  assert.match(storefront, /"طريقة تثبيت التطبيق"/);
   assert.match(installPrompt, /canShowStorePwaInstallGuide/);
   assert.match(installPrompt, /params\.get\("pwaInstallAttempt"\)/);
   assert.match(installPrompt, /source:\s*"market-install"/);
@@ -116,7 +116,7 @@ test("storefront delegates installation to the dedicated app without mutating th
   assert.match(installPrompt, /ثبّت تطبيق المتجر/);
   assert.match(installPrompt, /اختر «فتح في Chrome»/);
   assert.doesNotMatch(storefront, /window\.open\("about:blank"/);
-  assert.match(storefront, /store:\$\{data\.store\._id\}/);
+  assert.match(storefront, /store:\$\{store\._id\}/);
   assert.match(storefront, /storePwaAppContext\?\.slug/);
   assert.doesNotMatch(storefront, /applyStoreManifest|restoreGlobalManifest|getStorePwaInstallFallback/);
   assert.match(main, /basename=\{window\.__SOUQAK_STORE_PWA_APP__\?\.basePath\}/);

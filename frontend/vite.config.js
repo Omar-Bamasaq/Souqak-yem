@@ -27,7 +27,7 @@ function versionServiceWorker() {
     configResolved(config) {
       outputDirectory = path.resolve(config.root, config.build.outDir);
     },
-    async closeBundle() {
+    async writeBundle() {
       const serviceWorkerPath = path.join(outputDirectory, "sw.js");
       const source = await fs.readFile(serviceWorkerPath, "utf8");
       const marker = "__SOUQAK_BUILD_ID__";

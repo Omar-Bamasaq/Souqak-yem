@@ -2,18 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import storesRouter from "../src/routes/stores.js";
 import StoreProfile from "../src/models/StoreProfile.js";
+import StoreDesign from "../src/models/StoreDesign.js";
 import StoreSubscription from "../src/models/StoreSubscription.js";
 import Ad from "../src/models/Ad.js";
 import ListingService from "../src/services/listingService.js";
 import { hasStoreFeature } from "../src/utils/storeFeatureUtils.js";
-
-function publicStoreHandlerSource() {
-  const routeLayer = storesRouter.stack.find(
-    (layer) => layer.route?.path === "/:slug" && layer.route.methods.get
-  );
-  assert.ok(routeLayer, "GET /api/stores/:slug route must exist");
-  return routeLayer.route.stack.map((layer) => layer.handle.toString()).join("\n");
-}
 
 function query(value) {
   let skip = 0;
@@ -28,17 +21,18 @@ function query(value) {
   };
 }
 
-async function invokePublicStore({ queryParams = {}, ads = [], planFeatures = ["pwa"], subscriptionEndDate = new Date(Date.now() + 86400000), phones = [], whatsapp = [], activityKey = null, businessActivity = "متجر تجريبي", attributesById = {}, storeType = "store", advancedCustomization = null }) {
+async function invokePublicStore({ queryParams = {}, ads = [], planFeatures = ["pwa"], subscriptionEndDate = new Date(Date.now() + 86400000), phones = [], whatsapp = [], activityKey = null, businessActivity = "متجر تجريبي", attributesById = {}, storeType = "store", advancedCustomization = null, catalogOnly = false, storeExists = true, storeId = "store-id" }) {
   const originals = {
     storeFindOne: StoreProfile.findOne,
     storeFindById: StoreProfile.findById,
+    designFindById: StoreDesign.findById,
     subscriptionFindOne: StoreSubscription.findOne,
     adFind: Ad.find,
     adCount: Ad.countDocuments,
     listingAttributesForListings: ListingService.getListingAttributesForListings
   };
   const store = {
-    _id: "store-id",
+    _id: storeId,
     userId: "owner-id",
     storeName: "متجر تجريبي",
     slug: "test-store",
@@ -50,13 +44,26 @@ async function invokePublicStore({ queryParams = {}, ads = [], planFeatures = ["
     legacyListingsCutoffAt: new Date("2026-09-30T00:00:00.000Z")
   };
   let capturedFilter;
-  StoreProfile.findOne = () => query(store);
-  StoreProfile.findById = () => query({ phones, whatsapp, primaryColor: "#0b89ed", advancedCustomization });
-  StoreSubscription.findOne = () => query({
-    status: "active",
-    endDate: subscriptionEndDate,
-    planId: { type: storeType, features: planFeatures }
-  });
+  let profileFilter;
+  let subscriptionFilter;
+  let detailsReads = 0;
+  StoreProfile.findOne = (filter) => {
+    profileFilter = filter;
+    return query(storeExists ? store : null);
+  };
+  StoreProfile.findById = () => {
+    detailsReads++;
+    return query({ phones, whatsapp, primaryColor: "#0b89ed", advancedCustomization });
+  };
+  StoreDesign.findById = () => query(null);
+  StoreSubscription.findOne = (filter) => {
+    subscriptionFilter = filter;
+    return query({
+      status: "active",
+      endDate: subscriptionEndDate,
+      planId: { type: storeType, features: planFeatures }
+    });
+  };
   Ad.find = (filter) => {
     capturedFilter = filter;
     if (filter._id?.$in) {
@@ -94,18 +101,22 @@ async function invokePublicStore({ queryParams = {}, ads = [], planFeatures = ["
   ListingService.getListingAttributesForListings = async () => attributesById;
 
   try {
-    const route = storesRouter.stack.find((layer) => layer.route?.path === "/:slug" && layer.route.methods.get);
-    const handler = route.route.stack.at(-1).handle;
+    const routePath = catalogOnly ? "/:slug/catalog" : "/:slug";
+    const route = storesRouter.stack.find((layer) => layer.route?.path === routePath && layer.route.methods.get);
+    assert.ok(route, `GET /api/stores${routePath} route must exist`);
+    assert.equal(route.route.stack.length, 1);
+    const handler = route.route.stack[0].handle;
     const result = { statusCode: 200, body: null };
     const res = {
       status(code) { result.statusCode = code; return this; },
       json(body) { result.body = body; return this; }
     };
     await handler({ params: { slug: store.slug }, query: queryParams }, res);
-    return { ...result, filter: capturedFilter };
+    return { ...result, detailsReads, profileFilter, subscriptionFilter, filter: capturedFilter };
   } finally {
     StoreProfile.findOne = originals.storeFindOne;
     StoreProfile.findById = originals.storeFindById;
+    StoreDesign.findById = originals.designFindById;
     StoreSubscription.findOne = originals.subscriptionFindOne;
     Ad.find = originals.adFind;
     Ad.countDocuments = originals.adCount;
@@ -113,30 +124,52 @@ async function invokePublicStore({ queryParams = {}, ads = [], planFeatures = ["
   }
 }
 
-test("public store endpoint is unauthenticated and returns only active stores", () => {
-  const source = publicStoreHandlerSource();
-  assert.doesNotMatch(source, /auth\s*\(/);
-  assert.match(source, /status:\s*["']active["']/);
-  assert.match(source, /expiresAt:\s*\{\s*\$gt/);
-  assert.match(source, /isVisible:\s*\{\s*\$ne:\s*false/);
+test("public reads require an active profile and subscription without a signed-in user", async () => {
+  for (const catalogOnly of [false, true]) {
+    const visible = await invokePublicStore({ catalogOnly });
+    assert.equal(visible.statusCode, 200);
+    assert.deepEqual(visible.profileFilter, { slug: "test-store", status: "active" });
+    assert.deepEqual(visible.subscriptionFilter, { storeId: "store-id" });
+    assert.equal(visible.filter.isVisible.$ne, false);
+    assert.equal(visible.filter.status, "approved");
+    assert.ok(visible.filter.expiresAt.$gt instanceof Date);
+
+    const inactive = await invokePublicStore({ catalogOnly, storeExists: false });
+    assert.equal(inactive.statusCode, 404);
+    assert.equal(inactive.filter, undefined);
+    const expired = await invokePublicStore({ catalogOnly, subscriptionEndDate: new Date(0) });
+    assert.equal(expired.statusCode, 404);
+    assert.equal(expired.filter, undefined);
+  }
 });
 
-test("public store endpoint scopes ads to products linked to the store and paginates", () => {
-  const source = publicStoreHandlerSource();
-  assert.match(source, /storeProfileId:\s*store\._id/);
-  assert.doesNotMatch(source, /legacyListingsCutoffAt|userId:\s*store\.userId/);
-  assert.match(source, /\.skip\(\(page - 1\) \* limit\)/);
-  assert.match(source, /\.limit\(limit\)/);
-  assert.match(source, /Math\.min\(Math\.max\(parseInt\(req\.query\.limit/);
+test("catalog paginates only products linked to the requested family project and omits profile details", async () => {
+  const ads = [
+    { _id: "one", storeProfileId: "family-id", title: "Tea", price: 100 },
+    { _id: "other-shop", storeProfileId: "store-id", title: "Tea", price: 100 },
+    { _id: "marketplace", storeProfileId: null, title: "Tea", price: 100 },
+    { _id: "two", storeProfileId: "family-id", title: "Tea", price: 100 }
+  ];
+  const result = await invokePublicStore({
+    catalogOnly: true, storeType: "family-production", storeId: "family-id", queryParams: { page: 2, limit: 1, q: "Tea" }, ads
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.detailsReads, 0);
+  assert.equal(Object.hasOwn(result.body, "store"), false);
+  assert.deepEqual(result.body.ads.map(ad => ad._id), ["two"]);
+  assert.equal(result.body.total, 2);
+  assert.equal(result.body.pages, 2);
+  assert.equal(result.body.ads[0].isLegacyStoreListing, false);
+  const bounded = await invokePublicStore({ catalogOnly: true, queryParams: { limit: 500 } });
+  assert.equal(bounded.body.limit, 24);
 });
 
-test("public store projection excludes private user data and payment details", () => {
-  const source = publicStoreHandlerSource();
-  assert.match(source, /\.select\("storeName slug storeType activityKey description businessActivity logo cover location selectedCategories status phone email social userId deliveryAvailable"\)/);
-  assert.match(source, /\.select\("_id title description price currency priceOnContact images condition isAvailable isAvailableForDelivery inventoryEnabled stockQuantity discountEnabled discountType discountValue adType categoryId governorateId cityId storeProfileId featured isWelcomePromoted createdAt publishedAt expiresAt"\)/);
-  assert.match(source, /const \{ userId, phone, email, \.\.\.publicStore \} = store/);
-  assert.match(source, /isLegacyStoreListing:\s*!ad\.storeProfileId/);
-  assert.doesNotMatch(source, /paymentReceipt|password|permissions|purchaseRequest/);
+test("public store projection excludes private user data and payment details", async () => {
+  const result = await invokePublicStore({});
+  assert.equal(result.statusCode, 200);
+  for (const key of ["userId", "paymentReceipt", "purchaseRequest", "bankAccounts", "notificationEmail"]) {
+    assert.equal(Object.hasOwn(result.body.store, key), false);
+  }
 });
 
 test("public store response derives a supported activity and falls back for legacy stores", async () => {

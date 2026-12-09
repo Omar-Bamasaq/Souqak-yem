@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useApi } from "../api/axios.js";
 import { useGovernorates } from "../hooks/useGovernorates.js";
 import { uploadsUrl } from "../lib/uploads.js";
-import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useParams, Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "../i18n/index.js";
 import CategorySelect from "../components/CategorySelect.jsx";
 import CategoryAttributeFields from "../components/CategoryAttributeFields.jsx";
@@ -21,7 +21,9 @@ export default function EditAd() {
   const [searchParams] = useSearchParams();
   const storeProductMode = searchParams.get("storeProduct") === "1";
   const storeType = searchParams.get("storeType") === "family-production" ? "family-production" : "store";
-  const storeDashboardPath = storeType === "family-production" ? "/my-family-production" : "/my-store";
+  const ownerListQuery = useLocation().state?.ownerListQuery;
+  const storeDashboardPath = (storeType === "family-production" ? "/my-family-production/products" : "/my-store/products")
+    + (typeof ownerListQuery === "string" && ownerListQuery.startsWith("?") ? ownerListQuery : "");
   const api = useApi();
   const brokerageApi = useBrokerageApi();
   const { enabled: brokerageEnabled } = useBrokerageStatus();

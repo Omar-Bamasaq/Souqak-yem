@@ -68,45 +68,15 @@ function timeAgo(publishedAt, createdAt) {
   return `منذ ${years} سنة`;
 }
 
-export default function ProductCard({ product, to, featured = false, governorateName = "", cityName = "", presentationVariant = null, presentationBadge = null, storefrontCardColors = null, onAddToCart, displayMode = "grid" }) {
+export default function ProductCard({ product, to, featured = false, governorateName = "", cityName = "", displayMode = "grid" }) {
   const { prefetchAdDetails } = useAdsQuery();
-  const isHorizontal = displayMode === "list" && !presentationVariant;
+  const isHorizontal = displayMode === "list";
   const storeProfile = product.storeProfileId?.storeName ? product.storeProfileId : null;
   const hasStoreDiscount = Boolean(storeProfile && product.discountEnabled === true && Number.isFinite(Number(product.unitPrice)));
   const usesStoreInventory = Boolean(storeProfile && product.inventoryEnabled === true);
   const isOutOfStock = usesStoreInventory && Number(product.stockQuantity) === 0;
   const storeAvailabilityLabel = getStoreProductAvailabilityLabel(product);
   const storeAttributeSummary = storeProfile ? getStoreProductAttributeSummary(product) : [];
-  const presentationCardClass = {
-    automotive: "bg-white dark:bg-slate-900 border-emerald-100 dark:border-emerald-950 shadow-sm hover:border-emerald-300",
-    "home-furnishings": "bg-white dark:bg-slate-900 border-amber-100 dark:border-amber-950 shadow-sm hover:border-amber-300",
-    "consumer-electronics": "bg-white dark:bg-slate-900 border-sky-100 dark:border-sky-950 shadow-sm hover:border-sky-300",
-    "family-food": "bg-white dark:bg-slate-900 border-orange-100 dark:border-orange-950 shadow-sm hover:border-orange-300",
-    "family-handicrafts": "bg-white dark:bg-slate-900 border-fuchsia-100 dark:border-fuchsia-950 shadow-sm hover:border-fuchsia-300",
-    "family-tailoring": "bg-white dark:bg-slate-900 border-teal-100 dark:border-teal-950 shadow-sm hover:border-teal-300"
-  }[presentationVariant];
-  const imageAspectClass = presentationVariant === "automotive" ? "aspect-[16/10]" : presentationVariant === "consumer-electronics" ? "aspect-square" : "aspect-[4/3]";
-  const legacyFamilyBadge = presentationVariant === "family-food"
-    ? { icon: "🍲", label: "مأكولات منزلية", className: "border-orange-200 bg-orange-50/95 text-orange-900" }
-    : presentationVariant === "family-handicrafts"
-      ? { icon: "🧵", label: "حرف يدوية", className: "border-fuchsia-200 bg-fuchsia-50/95 text-fuchsia-900" }
-      : presentationVariant === "family-tailoring"
-        ? { icon: "🧥", label: "خياطة", className: "border-teal-200 bg-teal-50/95 text-teal-900" }
-        : null;
-  const familyBadge = presentationBadge || legacyFamilyBadge;
-  const priceTextClass = presentationVariant === "automotive"
-    ? "text-emerald-800 dark:text-emerald-300"
-    : presentationVariant === "home-furnishings"
-    ? "text-amber-900 dark:text-amber-300"
-    : presentationVariant === "consumer-electronics"
-    ? "text-sky-800 dark:text-sky-300"
-    : presentationVariant === "family-food"
-    ? "text-orange-800 dark:text-orange-300"
-    : presentationVariant === "family-handicrafts"
-    ? "text-fuchsia-800 dark:text-fuchsia-300"
-    : presentationVariant === "family-tailoring"
-    ? "text-teal-800 dark:text-teal-300"
-    : "text-blue-700 dark:text-blue-400";
   const expiresAt = useMemo(() => {
     if (product.expiresAt) return product.expiresAt;
     if (product.publishedAt) return new Date(new Date(product.publishedAt).getTime() + 40 * 24 * 60 * 60 * 1000).toISOString();
@@ -133,7 +103,7 @@ export default function ProductCard({ product, to, featured = false, governorate
 
   const isConditionVisible = useMemo(() => {
       if (!product.condition || product.adType === "order" || storeProfile || product.isLegacyStoreListing) return false;
-      
+
       // Get the main category name
       // Case 1: parentCategory field is directly on product
       // Case 2: categoryId is populated and has parentId (subcategory)
@@ -149,16 +119,13 @@ export default function ProductCard({ product, to, featured = false, governorate
 
   return (
     <article
-      className={`group relative flex ${isHorizontal ? "h-auto flex-row-reverse rounded-2xl" : "h-full flex-col rounded-2xl sm:rounded-[32px]"} overflow-hidden transition-all duration-300 ${isHorizontal ? "hover:shadow-md" : presentationVariant ? "hover:-translate-y-1 hover:shadow-lg" : "hover:-translate-y-2 hover:shadow-[0_20px_50px_rgba(245,158,20,0.2)]"} border ${presentationCardClass || (isHorizontal && featured
+      className={`group relative flex ${isHorizontal ? "h-auto flex-row-reverse rounded-2xl" : "h-full flex-col rounded-2xl sm:rounded-[32px]"} overflow-hidden transition-all duration-300 ${isHorizontal ? "hover:shadow-md" : "hover:-translate-y-2 hover:shadow-[0_20px_50px_rgba(245,158,20,0.2)]"} border ${(isHorizontal && featured
           ? "border-amber-300 bg-white shadow-sm dark:border-amber-900 dark:bg-slate-900"
           : featured
           ? `border-amber-400 bg-gradient-to-br from-amber-50 via-amber-100/50 to-amber-50 dark:from-amber-900/40 dark:via-slate-900 dark:to-slate-900 ring-2 ring-amber-400/40 shadow-xl shadow-amber-200/50 ${isHorizontal ? "" : "scale-[1.02]"}`
           : "bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 shadow-sm hover:border-blue-200 dark:hover:border-blue-900"
-      )}${presentationVariant && featured ? " ring-2 ring-amber-400/50" : ""}`}
-      style={storefrontCardColors ? {
-        backgroundColor: storefrontCardColors.backgroundColor,
-        borderColor: `${storefrontCardColors.accentColor}55`
-      } : undefined}
+      )}`}
+
     >
       <Link to={to} onMouseEnter={() => prefetchAdDetails(product._id)} aria-label={`عرض ${product.title}`} className="absolute inset-0 z-0 rounded-[inherit]" />
       <div className={`pointer-events-none relative z-10 flex ${isHorizontal ? "w-full flex-row-reverse items-center" : "h-full flex-col"}`}>
@@ -167,7 +134,7 @@ export default function ProductCard({ product, to, featured = false, governorate
         <div className="absolute inset-0 bg-gradient-to-tr from-amber-200/10 via-transparent to-amber-200/10 pointer-events-none" />
       )}
       {/* Image Container */}
-      <div className={`relative ${isHorizontal ? "aspect-square w-[32%] min-w-[88px] max-w-28 shrink-0 self-center sm:h-28 sm:w-28 lg:h-32 lg:w-32" : `${imageAspectClass} w-full`} overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200`}>
+      <div className={`relative ${isHorizontal ? "aspect-square w-[32%] min-w-[88px] max-w-28 shrink-0 self-center sm:h-28 sm:w-28 lg:h-32 lg:w-32" : "aspect-[4/3] w-full"} overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200`}>
         {product.images?.[0] ? (
           <picture className="block h-full w-full">
             <source media="(max-width: 640px)" srcSet={uploadsUrl(product.images[0], "thumb")} />
@@ -176,7 +143,7 @@ export default function ProductCard({ product, to, featured = false, governorate
               src={uploadsUrl(product.images[0])}
               alt={product.title}
               loading="lazy"
-              className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+              className={`h-full w-full object-cover transition-transform duration-700 group-hover:scale-110`}
             />
           </picture>
         ) : (
@@ -187,14 +154,6 @@ export default function ProductCard({ product, to, featured = false, governorate
           </div>
         )}
 
-        {familyBadge && (
-          <div className="absolute left-2 top-2 z-10">
-            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-black shadow-sm backdrop-blur-sm ${familyBadge.className}`}>
-              <span>{familyBadge.icon}</span>
-              {familyBadge.label}
-            </span>
-          </div>
-        )}
 
         {isHorizontal && product.isAvailableForDelivery === true && (
           <span
@@ -211,7 +170,7 @@ export default function ProductCard({ product, to, featured = false, governorate
         )}
 
         {/* Badges */}
-        {!isHorizontal && <div className="absolute right-2 top-2 flex flex-col gap-1.5 z-10">
+        {!isHorizontal && <div className={`absolute right-2 top-2 flex flex-col gap-1.5 z-10`}>
           {product.isWelcomePromoted && (
             <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 px-3 py-1 text-[10px] font-black text-white shadow-lg ring-2 ring-white/20">
               <span className="animate-bounce">🎁</span> هدية ترحيبية
@@ -242,7 +201,7 @@ export default function ProductCard({ product, to, featured = false, governorate
         </div>}
 
         {!isHorizontal && product.isAvailableForDelivery === true && (
-          <span className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-300/95 px-2.5 py-1 text-[10px] font-black text-amber-950 shadow-md backdrop-blur-sm sm:bottom-3 sm:right-3 sm:px-3 sm:text-xs">
+          <span className={`absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-300/95 px-2.5 py-1 text-[10px] font-black text-amber-950 shadow-md backdrop-blur-sm sm:bottom-3 sm:right-3 sm:px-3 sm:text-xs`}>
             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 6h11v11H3zM14 10h4l3 3v4h-7z" />
               <circle cx="7.5" cy="18" r="1.5" />
@@ -258,7 +217,7 @@ export default function ProductCard({ product, to, featured = false, governorate
         )}
 
         {/* Price Tag Overlay */}
-        {!isHorizontal && <div className={`absolute bottom-2 left-2 sm:bottom-3 sm:left-3 rounded-xl sm:rounded-2xl bg-white/95 dark:bg-slate-900/95 px-2 py-0.5 sm:px-3 sm:py-1.5 text-[11px] sm:text-base font-black ${priceTextClass} backdrop-blur-md shadow-lg sm:shadow-2xl border border-white/30 dark:border-slate-800 z-10`} style={storefrontCardColors ? { backgroundColor: storefrontCardColors.backgroundColor, borderColor: `${storefrontCardColors.accentColor}55`, color: storefrontCardColors.accentColor } : undefined}>
+        {!isHorizontal && <div className={`absolute bottom-2 left-2 sm:bottom-3 sm:left-3 rounded-xl sm:rounded-2xl bg-white/95 dark:bg-slate-900/95 px-2 py-0.5 sm:px-3 sm:py-1.5 text-[11px] sm:text-base font-black text-blue-700 dark:text-blue-400 backdrop-blur-md shadow-lg sm:shadow-2xl border border-white/30 dark:border-slate-800 z-10`}>
           {product.priceOnContact ? (
             "تواصل"
           ) : (
@@ -273,17 +232,17 @@ export default function ProductCard({ product, to, featured = false, governorate
             </div>
           )}
         </div>}
-        {!isHorizontal && <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-60" />}
+        {!isHorizontal && <div className={`pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-60`} />}
       </div>
 
       {/* Content */}
       <div className={`flex min-w-0 flex-1 flex-col ${isHorizontal ? "gap-1.5 p-2 sm:gap-2 sm:p-3" : "space-y-2 p-3 sm:space-y-3 sm:p-5"}`}>
         {isHorizontal ? (
           <div className="flex min-w-0 items-start justify-between gap-2 sm:gap-4">
-            <h3 className="line-clamp-2 min-w-0 flex-1 text-sm font-black leading-5 text-emerald-700 transition-colors group-hover:text-emerald-800 dark:text-emerald-300 dark:group-hover:text-emerald-200 sm:text-lg sm:leading-7" style={storefrontCardColors ? { color: storefrontCardColors.secondaryColor } : undefined}>
+            <h3 className="line-clamp-2 min-w-0 flex-1 text-sm font-black leading-5 text-emerald-700 transition-colors group-hover:text-emerald-800 dark:text-emerald-300 dark:group-hover:text-emerald-200 sm:text-lg sm:leading-7">
               {product.title}
             </h3>
-            <div className={`max-w-[64%] shrink-0 text-left font-black leading-tight sm:max-w-[46%] ${priceTextClass}`}>
+            <div className={`max-w-[64%] shrink-0 text-left font-black leading-tight sm:max-w-[46%] text-blue-700 dark:text-blue-400`}>
               {product.priceOnContact ? (
                 <span className="text-xs sm:text-sm">تواصل</span>
               ) : (
@@ -304,7 +263,7 @@ export default function ProductCard({ product, to, featured = false, governorate
             </div>
           </div>
         ) : (
-          <h3 className="line-clamp-2 text-[12px] font-black leading-tight text-slate-900 transition-colors group-hover:text-blue-600 dark:text-white dark:group-hover:text-blue-400 sm:h-12 sm:text-base sm:leading-relaxed" style={storefrontCardColors ? { color: storefrontCardColors.secondaryColor } : undefined}>
+          <h3 className="line-clamp-2 text-[12px] font-black leading-tight text-slate-900 transition-colors group-hover:text-blue-600 dark:text-white dark:group-hover:text-blue-400 sm:h-12 sm:text-base sm:leading-relaxed">
             {product.title}
           </h3>
         )}
@@ -351,10 +310,9 @@ export default function ProductCard({ product, to, featured = false, governorate
           </div>
         )}
 
-        {presentationVariant && product.categoryId?.name && <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 sm:text-sm">{product.categoryId.name}</p>}
 
         {storeAttributeSummary.length > 0 && (
-          <dl className={isHorizontal ? "flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] sm:text-[10px]" : `grid gap-1.5 ${presentationVariant === "automotive" ? "grid-cols-2" : "grid-cols-1"}`}>
+          <dl className={isHorizontal ? "flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] sm:text-[10px]" : "grid grid-cols-1 gap-1.5"}>
             {storeAttributeSummary.map((attribute) => (
               <div key={attribute.label} className={`flex min-w-0 items-center gap-1 ${isHorizontal ? "max-w-full" : "justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-[11px]"}`}>
                 <dt className="truncate text-slate-500">{attribute.label}</dt>
@@ -365,16 +323,6 @@ export default function ProductCard({ product, to, featured = false, governorate
         )}
 
         <div className={`flex flex-col ${isHorizontal ? "gap-1" : "mt-auto gap-2 border-t border-slate-100 pt-2 dark:border-slate-800 sm:gap-3 sm:pt-3"}`}>
-          {storeProfile && onAddToCart && product.adType !== "order" && product.isAvailable !== false && (
-            <button
-              type="button"
-              disabled={isOutOfStock}
-              onClick={() => onAddToCart(product)}
-              className="pointer-events-auto min-h-10 rounded-xl bg-blue-600 px-3 py-2 text-xs font-black text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-400"
-            >
-              {isOutOfStock ? "نفد المخزون" : "أضف للسلة"}
-            </button>
-          )}
           {storeProfile && (
             <Link to={`/store/${storeProfile.slug}`} className={`pointer-events-auto flex min-w-0 items-center text-emerald-900 transition-colors hover:text-emerald-700 dark:text-emerald-100 dark:hover:text-emerald-300 ${isHorizontal ? "gap-1" : "gap-2 rounded-xl bg-emerald-50 px-2 py-1.5 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70"}`}>
               <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-50 font-black dark:bg-slate-800 ${isHorizontal ? "h-5 w-5 text-[9px]" : "h-7 w-7 rounded-lg text-xs"}`}>
@@ -416,7 +364,7 @@ export default function ProductCard({ product, to, featured = false, governorate
                   </svg>
                 </span>
               )}
-              
+
               {/* Seller Rating Stars */}
               {(product.userId?.sellerRating > 0 || product.userId?.resellerRating > 0) && (
                 <div className={`flex items-center gap-0.5 mr-1 px-1 rounded-md border ${
@@ -490,7 +438,6 @@ export default function ProductCard({ product, to, featured = false, governorate
             </div>
           )}
         </div>
-        {presentationVariant && <span className="mt-1 inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 px-3 text-xs font-black text-slate-700">عرض التفاصيل</span>}
       </div>
       </div>
     </article>

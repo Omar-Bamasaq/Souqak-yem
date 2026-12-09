@@ -8,13 +8,25 @@ const frontendRoot = fs.existsSync(path.join(process.cwd(), "src"))
   : path.join(process.cwd(), "frontend");
 const source = fs.readFileSync(path.join(frontendRoot, "src", "pages", "Storefront.jsx"), "utf8");
 
-test("store cart is opened from a floating button and displays the server item count", () => {
-  assert.match(source, /className="fixed bottom-20 left-5 z-\[60\].*md:bottom-5"/);
-  assert.match(source, /onClick=\{\(\) => navigate\("\/cart"\)\}/);
-  assert.match(source, /aria-label=\{`فتح سلة المتجر/);
+test("store cart opens from the shared header and displays the server item count", () => {
+  const surface = fs.readFileSync(path.join(frontendRoot, "src", "components", "StoreSurface.jsx"), "utf8");
+  assert.match(source, /navigate\("\/cart", \{ state: \{ storeSlug: store\.slug \} \}\)/);
   assert.match(source, /response\.data\?\.itemCount/);
-  assert.match(source, /cartItemCount > 0/);
-  assert.doesNotMatch(source, /className="min-h-11 rounded-xl bg-blue-600 px-4 py-2 text-sm font-black text-white">سلة المتجر/);
+  assert.match(surface, /cartCount > 0/);
+  assert.match(surface, /aria-label=\{`فتح سلة المتجر/);
+  assert.match(surface, /className="shop-icon-button shop-bag"/);
+});
+
+test("store cart continues shopping at the active store product section", () => {
+  const cart = fs.readFileSync(
+    path.join(frontendRoot, "src", "pages", "StoreCart.jsx"),
+    "utf8"
+  );
+  assert.match(cart, /const continueShoppingPath = location\.state\?\.storeSlug[\s\S]*?#products/);
+  assert.ok(cart.indexOf("location.state?.storeSlug") < cart.indexOf("cart.store?.slug"));
+  assert.match(cart, /location\.state\?\.storeSlug/);
+  assert.match(cart, /<Link to=\{continueShoppingPath\}[\s\S]*?>متابعة التسوق<\/Link>/);
+  assert.doesNotMatch(cart, /<Link to="\/"[^>]*>متابعة التسوق<\/Link>/);
 });
 
 test("store checkout shows bank details and converts a proof image to WebP before submission", () => {
@@ -39,12 +51,12 @@ test("store checkout shows bank details and converts a proof image to WebP befor
 test("store owners can inspect payment proof through the protected-file route", () => {
   const orders = fs.readFileSync(path.join(frontendRoot, "src", "pages", "StoreOrders.jsx"), "utf8");
 
-  assert.match(orders, /selectedOrder\.storePaymentDetails/);
-  assert.match(orders, /معاينة سند التحويل/);
+  assert.match(orders, /data\?\.storePaymentDetails/);
+  assert.match(orders, /عرض سند التحويل/);
   assert.match(orders, /useProtectedFiles\(api,\s*\[previewDoc\]\)/);
   assert.match(orders, /normalizeProtectedFilePath\(previewDoc\)/);
-  assert.match(orders, /setPreviewDoc\(selectedOrder\.storePaymentDetails\.receiptImage\)/);
-  assert.doesNotMatch(orders, /uploadsUrl\(selectedOrder\.storePaymentDetails\.receiptImage\)/);
+  assert.match(orders, /setPreviewDoc\(payment\.receiptImage\)/);
+  assert.doesNotMatch(orders, /uploadsUrl\(data\?\.storePaymentDetails\.receiptImage\)/);
   assert.match(orders, /<DocumentPreviewModal/);
-  assert.doesNotMatch(orders, /target="_blank"[\s\S]{0,150}selectedOrder\.storePaymentDetails\.receiptImage/);
+  assert.doesNotMatch(orders, /target="_blank"[\s\S]{0,150}data\?\.storePaymentDetails\.receiptImage/);
 });

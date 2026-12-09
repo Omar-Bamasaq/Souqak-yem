@@ -7,6 +7,7 @@ import { v4 as uuidv4 } from "uuid";
 import { privateMessageUploadsDirectory } from "../config/uploadPaths.js";
 import {
   IMAGE_PROCESSING_LIMITS,
+  PublicImageInputError,
   publicImageVariantNames,
   processPublicImageVariants
 } from "../services/publicImagePipeline.js";
@@ -92,16 +93,7 @@ async function validatePdf(file) {
   }
 }
 
-async function encodeSafeImage(file, outputPath, maxInputPixels, maxInputDimension) {
-  let metadata;
-  try {
-    metadata = await sharp(file.path, {
-      failOn: "warning",
-      limitInputPixels: maxInputPixels
-    }).metadata();
-  } catch {
-    throw uploadError("الصورة تالفة أو غير مدعومة.");
-  }
+async function encodeSafeImage(image, metadata, outputPath, maxInputPixels, maxInputDimension) {
   if (!["jpeg", "png", "webp"].includes(metadata.format)) {
     throw uploadError("محتوى الملف ليس صورة JPG أو PNG أو WebP صالحة.");
   }
@@ -119,7 +111,7 @@ async function encodeSafeImage(file, outputPath, maxInputPixels, maxInputDimensi
   const hasAlpha = Boolean(metadata.hasAlpha);
   const extension = hasAlpha ? ".png" : ".jpg";
   const outputMimeType = hasAlpha ? "image/png" : "image/jpeg";
-  const encoder = sharp(file.path, {
+  const encoder = sharp(image, {
     failOn: "warning",
     limitInputPixels: maxInputPixels
   })
@@ -267,10 +259,13 @@ export function createSafeUpload({
 
             if (mode === "pdf") await validatePdf(file);
 
+            let image = null;
             let imageMetadata = null;
             if (mode === "image") {
               try {
-                imageMetadata = await sharp(file.path, {
+                // Buffer one size-limited upload at a time so libvips cannot retain a staging-file handle.
+                image = await fs.promises.readFile(file.path);
+                if (!createPublicVariants) imageMetadata = await sharp(image, {
                   failOn: "warning",
                   limitInputPixels: maxInputPixels
                 }).metadata();
@@ -300,14 +295,20 @@ export function createSafeUpload({
               generatedPaths.push(...Object.values(variantNames).map((name) => path.join(destination, name)));
               try {
                 variants = await processPublicImageVariants({
-                  sourcePath: file.path,
+                  source: image,
                   destination,
                   baseName,
                   maxInputPixels,
                   maxInputDimension
                 });
               } catch (error) {
-                throw uploadError(error.message || "تعذر تجهيز الصورة بأمان.");
+                if (!(error instanceof PublicImageInputError)) throw error;
+                const messages = {
+                  INVALID_IMAGE: "الصورة تالفة أو غير مدعومة.",
+                  UNSUPPORTED_IMAGE: "محتوى الملف ليس صورة JPG أو PNG أو WebP صالحة.",
+                  IMAGE_DIMENSIONS: "أبعاد الصورة تتجاوز الحد المسموح."
+                };
+                throw uploadError(messages[error.imageCode] || "تعذر تجهيز الصورة بأمان.");
               }
               file.imageVariants = {
                 full: variants.names.full,
@@ -317,7 +318,7 @@ export function createSafeUpload({
               mimeType = "image/webp";
             } else {
               generatedPaths.push(outputPath);
-              const encoded = await encodeSafeImage(file, outputPath, maxInputPixels, maxInputDimension);
+              const encoded = await encodeSafeImage(image, imageMetadata, outputPath, maxInputPixels, maxInputDimension);
               mimeType = encoded.mimeType;
               if (encoded.extension !== extension) {
                 throw uploadError("تعذر تجهيز الصورة بأمان.");
@@ -505,7 +506,10 @@ export const uploadWalletServiceReceipt = createSafeUpload({
 }).single("paymentReceipt");
 
 export const uploadStoreOrderReceipt = createSafeUpload({
-  destinationForFile: () => receiptsDir,
+  destinationForFile: (_file, req) => {
+    const directory = req.app?.get?.("uploadsDirectory");
+    return directory ? path.join(directory, "receipts") : receiptsDir;
+  },
   limits: { fileSize: 4 * 1024 * 1024, files: 1 },
   modeForFile: imageOnlyMode
 }).single("paymentReceipt");
