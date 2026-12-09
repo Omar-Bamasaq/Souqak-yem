@@ -257,7 +257,6 @@ test("template rendering leaves the shared Store PWA and SEO lifecycle in Storef
   assert.doesNotMatch(storefrontSource, /applyStoreManifest|restoreGlobalManifest/);
   assert.match(storefrontSource, /buildStorePwaLaunchUrl\(store\._id/);
   assert.match(storefrontSource, /<SEO[\s\S]*?canonicalUrl=\{storePath/);
-  assert.match(storefrontSource, /new URL\(`\/store\/\$\{store\.slug\}`/);
-  assert.match(storefrontSource, /: `\/store\/\$\{store\.slug\}`\}/);
+  assert.match(storefrontSource, /encodeSeoPathSegment\(store.slug\)/);
   assert.doesNotMatch(rendererSource, /applyStoreManifest|restoreGlobalManifest|buildStoreManifest/);
 });

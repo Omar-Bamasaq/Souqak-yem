@@ -29,7 +29,7 @@ test("store cart continues shopping at the active store product section", () => 
   assert.doesNotMatch(cart, /<Link to="\/"[^>]*>متابعة التسوق<\/Link>/);
 });
 
-test("store checkout shows bank details and converts a proof image to WebP before submission", () => {
+test("store checkout shows bank details and prepares a proof image before submission", () => {
   const cart = fs.readFileSync(
     path.join(frontendRoot, "src", "pages", "StoreCart.jsx"),
     "utf8"
@@ -44,8 +44,7 @@ test("store checkout shows bank details and converts a proof image to WebP befor
   assert.match(cart, /paymentReceipt/);
   assert.match(cart, /prepareReceiptImage\(file\)/);
   assert.match(cart, /ارفع صورة سند التحويل قبل إرسال الطلب/);
-  assert.match(compression, /fileType: "image\/webp"/);
-  assert.match(compression, /converted\.type !== "image\/webp"/);
+  assert.match(compression, /const targetType = supportsWebp\(\) \? "image\/webp" : "image\/jpeg"/);
 });
 
 test("store owners can inspect payment proof through the protected-file route", () => {
