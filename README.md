@@ -29,7 +29,7 @@ new_project/
 ```
 
 ## Setup
-1. Prerequisites: Node.js 18+, npm, MongoDB running locally
+1. Prerequisites: Node.js, npm, and local MongoDB. Store publishing and checkout require a writable replica-set primary. See [the store release runbook](deploy/README.md#storefront-studio-and-owner-administration-release).
 2. Environment:
    - Copy backend/.env.example to backend/.env
    - Set MONGODB_URI, JWT_SECRET, JWT_REFRESH_SECRET, PORT
@@ -40,6 +40,15 @@ new_project/
 4. Run:
    - Start API: `npm run dev` in backend (http://localhost:5000)
    - Start web: `npm run dev` in frontend (http://localhost:5173)
+
+## Stores and family production
+
+The public storefront and dedicated store PWA share the published design renderer.
+Store and family owners use `/my-store` and `/my-family-production` to manage
+products, orders, settings and subscriptions. Souqak Studio is available for
+eligible plans and supports private drafts, publication and release restoration.
+The [release runbook](deploy/README.md#storefront-studio-and-owner-administration-release)
+covers safe local verification, production prerequisites and rollback effects.
 
 ## Authentication
 - Register as Buyer or Seller

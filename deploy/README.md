@@ -298,3 +298,98 @@ Tests use mocks and temporary directories. They do not prove Linux ownership,
 systemd sandbox, Docker daemon, Nginx, or production permissions. Those remain
 one-time VPS acceptance checks. Successful local tests do not approve a
 production deployment.
+
+Vite's PWA build ID is the full release commit SHA. Both preparation and the
+protected activation helper pass that SHA into the isolated build, so rebuilding
+the same release does not create an artificial worker update. The activation
+helper must be manually reviewed and reinstalled at its protected host path
+before a release using the new asset-retention behavior can be activated.
+
+## Storefront, Studio, and owner administration release
+
+Store and family-production accounts share the storefront renderer and owner
+administration. The public routes are `/store/:slug` and the dedicated store PWA.
+The management roots are `/my-store` and `/my-family-production`. Studio drafts,
+release history, and media are accessed from the owner context. Existing
+storefronts keep their current data and render through the compatibility adapter
+until the owner publishes a design. Prices, orders, plans, and permissions
+continue to use the existing commerce and subscription services.
+
+### Local release verification
+
+Use Node.js 22 or newer for the local browser runners. Install both workspaces' locked dependencies, use a locally installed Chrome
+and MongoDB executable, and run these from the repository root on Windows:
+
+```powershell
+$env:SOUQAK_DESIGN_LOCAL_MONGOD = (Get-Command mongod -ErrorAction Stop).Source
+Push-Location backend
+npm test
+Pop-Location
+Push-Location frontend
+npm test
+node scripts/smoke-storefront.mjs
+node scripts/smoke-owner.mjs
+node scripts/smoke-studio.mjs
+Pop-Location
+```
+
+Set `SOUQAK_STUDIO_BROWSER` when the Chrome binary is outside the default
+installation directory. The store integration and browser runners start
+loopback-only, single-member replica sets with isolated databases and synthetic
+records. To preserve previous screenshots, set
+`SOUQAK_RELEASE_EVIDENCE_DIR` separately for each storefront and owner run,
+and `SOUQAK_STUDIO_EVIDENCE_DIR` for Studio. The storefront and owner flows
+compile the production client bundles. For the full production build and SEO
+verification, use the approved local snapshot mode described in
+[the prerender contract](../frontend/scripts/prerender-snapshot-contract.md).
+
+### Release prerequisites and order
+
+1. Record and test restoration of a consistent MongoDB backup and both existing
+   upload volumes. Include legacy banner assets and private receipts.
+2. Confirm the target is a writable MongoDB replica set with transaction support.
+   Studio publication and restoration and inventory changes rely on transactions.
+   A standalone MongoDB server is unsuitable for these flows.
+3. Generate the schema declarations with `npm run prelaunch:indexes:plan` in
+   `backend`. On a populated target, have the database operator compare
+   `listIndexes()` with the following additive specifications and apply only
+   missing, reviewed indexes. Stop on conflicting definitions. The prelaunch
+   apply command is reserved for empty databases and automatic index creation is
+   disabled during ordinary application startup. The fresh-database plan uses
+   text indexing without language stemming for ads because MongoDB rejects
+   an Arabic language declaration. Keep any replacement of an existing
+   text index outside the additive store migration and review it separately.
+   The unique store notification index on `userId, storeProfileId, endpoint`
+   already covers subscriptions whose endpoint is absent. The old redundant
+   partial index definition used a predicate MongoDB rejects. The additive
+   rollout leaves existing indexes in place.
+
+   | Collection | Ordered index keys |
+   | --- | --- |
+   | `storedesigns`, `storedesignreleases` | Built-in unique `{ _id: 1 }` |
+   | `storedesignmedias` | `{ storeId: 1, _id: -1 }` |
+   | `ads` | `{ storeProfileId: 1, userId: 1, createdAt: -1, _id: -1 }` |
+   | `orders` | `{ storeProfileId: 1, orderType: 1, createdAt: -1, _id: -1 }` |
+
+4. Verify the candidate backend UID can write to the mounted
+   `/app/private_uploads` and existing `store-design` directory. New variants
+   are stored in `/app/private_uploads/store-design/<storeId>`. Serve them
+   through the authorized upload routes. Keep that directory outside the static
+   public uploads root. Preserve `Cache-Control: private, no-store` for
+   design media and owner data. The existing `/app/uploads` volume retains
+   receipts and legacy media.
+5. Release the matched backend, frontend, and PWA assets from the same reviewed
+   commit. On the approved staging target verify the old storefront, a new
+   publication and its media, a protected draft, owner order cancellation and
+   stock restoration, and the PWA manifest and shopping flow.
+6. Application rollback restores the previous software release while retaining
+   database records and media. The previous UI can fall back to the legacy
+   design fields. A data restore is a separate decision because it can overwrite
+   orders, designs, and media created after the backup.
+
+There is no mandatory bulk conversion of existing designs. The first Studio
+write creates its draft from the compatible view. Publishing or restoring
+creates a release without rewriting the legacy design. The visible history
+contains the current release and up to five previous releases. Older
+release records and their assets are retained. Indexes and storage are
+deployment prerequisites, not actions performed by a browser acceptance test.
