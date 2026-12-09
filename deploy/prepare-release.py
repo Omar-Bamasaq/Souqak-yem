@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -141,15 +142,6 @@ def run(command, *, cwd, env=None):
     subprocess.run(command, cwd=cwd, env=env, check=True)
 
 
-def run_offline(command, *, cwd, env=None, runner=run):
-    """Run repository code with loopback in a fresh network namespace."""
-    runner([
-        "/usr/bin/unshare", "--user", "--map-root-user", "--net",
-        "/bin/sh", "-ec", '/usr/sbin/ip link set dev lo up; exec "$@"',
-        "souqak-offline", *command,
-    ], cwd=cwd, env=env)
-
-
 def isolated_environment(home, **values):
     environment = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -162,7 +154,7 @@ def isolated_environment(home, **values):
     return environment
 
 
-def prepare(release_id, output_root=None, runner=run, active_release=None):
+def prepare(release_id, output_root=None, runner=run, active_release=None, phase=None):
     if not re.fullmatch(r"[a-f0-9]{40}", release_id or ""):
         raise PrepareError("Provide the full 40-character lowercase commit SHA.")
     if getattr(os, "geteuid", lambda: -1)() == 0:
@@ -184,81 +176,99 @@ def prepare(release_id, output_root=None, runner=run, active_release=None):
         if fcntl is None:
             raise PrepareError("Release preparation requires Ubuntu/Linux file locking.")
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        with tempfile.TemporaryDirectory(prefix=f".{release_id}.", dir=output_root) as temporary:
+        workspace = (
+            tempfile.TemporaryDirectory(prefix=f".{release_id}.", dir=output_root)
+            if phase is None else nullcontext(output_root / ".work")
+        )
+        with workspace as temporary:
             work = Path(temporary)
             source = work / "source"
-            runner(
-                ["git", "clone", "--quiet", "--no-checkout", "--single-branch",
-                 "--branch", BRANCH, REPOSITORY, str(source)],
-                cwd=work,
-            )
-            runner(["git", "checkout", "--quiet", "--detach", release_id], cwd=source)
-            actual = subprocess.check_output(
-                ["git", "rev-parse", "--verify", "HEAD"], cwd=source, text=True
-            ).strip()
-            if actual != release_id:
-                raise PrepareError("The checked-out source does not match the requested SHA.")
-            runner(
-                ["git", "merge-base", "--is-ancestor", release_id, f"origin/{BRANCH}"],
-                cwd=source,
-            )
-            if active_release and re.fullmatch(r"[a-f0-9]{40}", active_release):
-                if active_release == release_id:
-                    raise PrepareError("The requested commit is already the active release.")
-                runner(
-                    ["git", "merge-base", "--is-ancestor", active_release, release_id],
-                    cwd=source,
-                )
-
             backend = source / "backend"
             clean_env = isolated_environment(work)
-            validate_shared_runtime(
-                source / "shared",
-                runner=runner,
-                cwd=source,
-                env=clean_env,
-            )
             frontend_workspace_root = work / "frontend-build"
             frontend = frontend_workspace_root / "frontend"
-            shutil.copytree(
-                source / "frontend",
-                frontend,
-                symlinks=False,
-                ignore=ignore_frontend_build_inputs,
-            )
-            frontend_shared = frontend_workspace_root / "shared"
-            frontend_shared.mkdir(parents=True)
-            for name in SHARED_RUNTIME_FILES:
-                shutil.copy2(source / "shared" / name, frontend_shared / name)
-            copy_frontend_test_backend_files(backend, frontend_workspace_root)
-            runner(
-                ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
-                cwd=backend,
-                env=clean_env,
-            )
-            run_offline(
-                ["npm", "rebuild", "--offline", "--no-audit", "--no-fund"],
-                cwd=backend,
-                env=clean_env,
-                runner=runner,
-            )
-            run_offline(["node", "--test", *BACKEND_TESTS], cwd=backend, env=clean_env, runner=runner)
-            runner(
-                ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
-                cwd=frontend,
-                env=clean_env,
-            )
-            run_offline(
-                ["npm", "rebuild", "--offline", "--no-audit", "--no-fund"],
-                cwd=frontend,
-                env=clean_env,
-                runner=runner,
-            )
-            run_offline(["npm", "test"], cwd=frontend, env=clean_env, runner=runner)
+            snapshot_path = work / "seo" / "seo-snapshot.json"
+            if phase != "offline":
+                if phase == "online":
+                    work.mkdir(mode=0o700)
+                runner(
+                    ["git", "clone", "--quiet", "--no-checkout", "--single-branch",
+                     "--branch", BRANCH, REPOSITORY, str(source)],
+                    cwd=work,
+                )
+                runner(["git", "checkout", "--quiet", "--detach", release_id], cwd=source)
+                actual = subprocess.check_output(
+                    ["git", "rev-parse", "--verify", "HEAD"], cwd=source, text=True
+                ).strip()
+                if actual != release_id:
+                    raise PrepareError("The checked-out source does not match the requested SHA.")
+                runner(
+                    ["git", "merge-base", "--is-ancestor", release_id, f"origin/{BRANCH}"],
+                    cwd=source,
+                )
+                if active_release and re.fullmatch(r"[a-f0-9]{40}", active_release):
+                    if active_release == release_id:
+                        raise PrepareError("The requested commit is already the active release.")
+                    runner(
+                        ["git", "merge-base", "--is-ancestor", active_release, release_id],
+                        cwd=source,
+                    )
 
-            seo_directory = work / "seo"
-            seo_directory.mkdir()
-            snapshot_path = seo_directory / "seo-snapshot.json"
+                validate_shared_runtime(
+                    source / "shared",
+                    runner=runner,
+                    cwd=source,
+                    env=clean_env,
+                )
+                shutil.copytree(
+                    source / "frontend",
+                    frontend,
+                    symlinks=False,
+                    ignore=ignore_frontend_build_inputs,
+                )
+                frontend_shared = frontend_workspace_root / "shared"
+                frontend_shared.mkdir(parents=True)
+                for name in SHARED_RUNTIME_FILES:
+                    shutil.copy2(source / "shared" / name, frontend_shared / name)
+                copy_frontend_test_backend_files(backend, frontend_workspace_root)
+                runner(
+                    ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
+                    cwd=backend,
+                    env=clean_env,
+                )
+                runner(
+                    ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
+                    cwd=frontend,
+                    env=clean_env,
+                )
+                snapshot_path.parent.mkdir()
+                export_env = isolated_environment(
+                    work,
+                    PUBLIC_SITE_URL=PUBLIC_SITE_URL,
+                    SEO_EXPORT_SOURCE_COMMIT=release_id,
+                    SEO_PRERENDER_MAX_AGE_MS=str(MAX_AGE_MS),
+                )
+                runner(
+                    ["node", "scripts/exportPrerenderSnapshot.mjs", "--output", str(snapshot_path)],
+                    cwd=frontend,
+                    env=export_env,
+                )
+            snapshot_binding = snapshot_info(snapshot_path, release_id, 2)
+            if phase == "online":
+                return
+            runner(
+                ["npm", "rebuild", "--offline", "--no-audit", "--no-fund"],
+                cwd=backend,
+                env=clean_env,
+            )
+            runner(["node", "--test", *BACKEND_TESTS], cwd=backend, env=clean_env)
+            runner(
+                ["npm", "rebuild", "--offline", "--no-audit", "--no-fund"],
+                cwd=frontend,
+                env=clean_env,
+            )
+            runner(["npm", "test"], cwd=frontend, env=clean_env)
+
             frontend_env = isolated_environment(
                 work,
                 PUBLIC_SITE_URL=PUBLIC_SITE_URL,
@@ -271,19 +281,7 @@ def prepare(release_id, output_root=None, runner=run, active_release=None):
                 PRERENDER_DISABLED="false",
                 VITE_MAINTENANCE_MODE="false",
             )
-            export_env = isolated_environment(
-                work,
-                PUBLIC_SITE_URL=PUBLIC_SITE_URL,
-                SEO_EXPORT_SOURCE_COMMIT=release_id,
-                SEO_PRERENDER_MAX_AGE_MS=str(MAX_AGE_MS),
-            )
-            runner(
-                ["node", "scripts/exportPrerenderSnapshot.mjs", "--output", str(snapshot_path)],
-                cwd=frontend,
-                env=export_env,
-            )
-            snapshot_binding = snapshot_info(snapshot_path, release_id, 2)
-            run_offline(["npm", "run", "build"], cwd=frontend, env=frontend_env, runner=runner)
+            runner(["npm", "run", "build"], cwd=frontend, env=frontend_env)
 
             dist = frontend / "dist"
             required = (
@@ -359,39 +357,14 @@ def main(argv):
         print(f"Would fetch, test, and build exact commit {argv[1]} from {BRANCH}.")
         print("Would not access Docker, Nginx, production environment files, or services.")
         return 0
-    active_release = None
-    if len(argv) == 4 and argv[0] == "--prepare" and argv[2] == "--after":
-        if not re.fullmatch(r"[a-f0-9]{40}", argv[1]):
-            raise PrepareError("Provide the full 40-character lowercase commit SHA.")
-        active_release = argv[3]
-        if not re.fullmatch(r"[a-f0-9]{40}|legacy-[a-zA-Z0-9-]+", active_release):
+    if (len(argv) == 8 and argv[0] == "--prepare" and argv[2] == "--after"
+            and argv[4] == "--output-root" and argv[6] == "--phase"
+            and argv[7] in {"online", "offline"}):
+        if not re.fullmatch(r"[a-f0-9]{40}|legacy-[a-zA-Z0-9-]+", argv[3]):
             raise PrepareError("Active release identity is invalid.")
-        prepare(argv[1], active_release=active_release)
+        prepare(argv[1], output_root=Path(argv[5]), active_release=argv[3], phase=argv[7])
         return 0
-    if (
-        len(argv) == 6
-        and argv[0] == "--prepare"
-        and argv[2] == "--after"
-        and argv[4] == "--output-root"
-    ):
-        if not re.fullmatch(r"[a-f0-9]{40}", argv[1]):
-            raise PrepareError("Provide the full 40-character lowercase commit SHA.")
-        active_release = argv[3]
-        if not re.fullmatch(r"[a-f0-9]{40}|legacy-[a-zA-Z0-9-]+", active_release):
-            raise PrepareError("Active release identity is invalid.")
-        prepare(argv[1], output_root=Path(argv[5]), active_release=active_release)
-        return 0
-    if len(argv) not in {2, 4} or argv[0] != "--prepare":
-        print("Usage: ./deploy.sh --dry-run <full-commit-sha>", file=sys.stderr)
-        print("       ./deploy.sh --prepare <full-commit-sha> [--output-root <path>]", file=sys.stderr)
-        return 2
-    output_root = None
-    if len(argv) == 4:
-        if argv[2] != "--output-root":
-            raise PrepareError("Expected --output-root after the release SHA.")
-        output_root = Path(argv[3])
-    prepare(argv[1], output_root=output_root)
-    return 0
+    raise PrepareError("Use the protected prepare-update.py entrypoint for release preparation.")
 
 
 if __name__ == "__main__":

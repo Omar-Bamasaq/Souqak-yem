@@ -160,11 +160,13 @@ The prepared bundle includes:
 Preparation does not use Docker, change Nginx, read the production `.env`,
 connect to MongoDB, or alter a production volume. It does use GitHub and the
 public API to retrieve the approved source and public SEO data. The builder
-receives a clean environment and no production credentials. Package downloads without lifecycle scripts and public Snapshot export use
-the network. Dependency rebuilds, tests, and the Snapshot-mode build run
-with only private loopback via Linux user and network namespaces. Preparation
-fails if the build account cannot create those namespaces or enable private
-loopback. Verify support with the deployed systemd sandbox before preparation.
+receives a clean environment and no production credentials. The administrative preparer launches two unprivileged systemd services.
+The first fetches source, downloads packages with lifecycle scripts disabled,
+and exports the public Snapshot. The second uses PrivateNetwork=yes for
+dependency rebuilds, tests, and the local Snapshot build, with private
+loopback for test servers. Any failed stage stops preparation and receipt
+publication. Install prepare-update.py and prepare-release.py as a matching
+pair and keep the host's AppArmor policy enabled.
 Review the exact
 SHA, build/test output, readiness report, Snapshot, manifest and receipts
 before activation. A failed operation does not authorize activation.

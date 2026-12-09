@@ -117,26 +117,30 @@ def run_isolated_preparation(release, active_release, admin, account, workspace)
         f"--property=ReadWritePaths={workspace} {account.pw_dir}",
         f"--property=WorkingDirectory={workspace}",
     ]
-    command = [
-        "systemd-run",
-        *properties,
-        f"--unit=souqak-prepare-{os.getpid()}",
-        "env",
-        "-i",
-        *[f"{key}={value}" for key, value in env.items()],
-        sys.executable,
-        str(PREPARER),
-        "--prepare",
-        release,
-        "--after",
-        active_release,
-        "--output-root",
-        str(output_root),
-    ]
-    try:
-        subprocess.run(command, check=True, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.CalledProcessError) as error:
-        raise PrepareUpdateError("Isolated, unprivileged release preparation failed.") from error
+    for phase in ("online", "offline"):
+        command = [
+            "systemd-run",
+            *properties,
+            f"--unit=souqak-prepare-{os.getpid()}-{phase}",
+            f"--property=PrivateNetwork={'yes' if phase == 'offline' else 'no'}",
+            "env",
+            "-i",
+            *[f"{key}={value}" for key, value in env.items()],
+            sys.executable,
+            str(PREPARER),
+            "--prepare",
+            release,
+            "--after",
+            active_release,
+            "--output-root",
+            str(output_root),
+            "--phase",
+            phase,
+        ]
+        try:
+            subprocess.run(command, check=True, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise PrepareUpdateError(f"Isolated {phase} release preparation failed.") from error
     return output_root
 
 

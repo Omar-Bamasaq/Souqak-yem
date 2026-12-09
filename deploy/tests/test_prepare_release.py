@@ -30,16 +30,6 @@ class PrepareReleaseTests(unittest.TestCase):
         calls = []
 
         def runner(command, *, cwd, env=None):
-            offline = command[0] == "/usr/bin/unshare"
-            if offline:
-                self.assertEqual(command[:5], [
-                    "/usr/bin/unshare", "--user", "--map-root-user", "--net", "/bin/sh"
-                ])
-                command = command[8:]
-            expected_offline = command[:2] in (
-                ["npm", "rebuild"], ["node", "--test"], ["npm", "test"], ["npm", "run"]
-            )
-            self.assertEqual(offline, expected_offline, command)
             calls.append((command, cwd, env))
             if fail_on and command[:2] == fail_on:
                 raise subprocess.CalledProcessError(1, command)
@@ -151,7 +141,18 @@ class PrepareReleaseTests(unittest.TestCase):
                 mock.patch.object(prepare_module, "fcntl", FakeFcntl),
                 mock.patch.object(prepare_module.subprocess, "check_output", return_value=RELEASE + "\n"),
             ):
-                prepare_module.prepare(RELEASE, output, runner=runner)
+                prepare_module.prepare(RELEASE, output, runner=runner, phase="online")
+                self.assertFalse((output / RELEASE).exists())
+                online_end = len(calls)
+                prepare_module.prepare(RELEASE, output, runner=runner, phase="offline")
+            online = [command[:2] for command, _, _ in calls[:online_end]]
+            offline = [command[:2] for command, _, _ in calls[online_end:]]
+            self.assertEqual(online.count(["npm", "ci"]), 2)
+            self.assertIn(["node", "scripts/exportPrerenderSnapshot.mjs"], online)
+            self.assertEqual(offline, [
+                ["npm", "rebuild"], ["node", "--test"], ["npm", "rebuild"],
+                ["npm", "test"], ["npm", "run"],
+            ])
             bundle = output / RELEASE
             self.assertTrue((bundle / "manifest.json").is_file())
             self.assertTrue((bundle / "frontend" / "dist" / "index.html").is_file())
