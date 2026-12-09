@@ -1,0 +1,66 @@
+name: Verify preparer network isolation
+on:
+  push:
+    branches: [fix/preparer-network-isolation]
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify routing of preparation commands
+        run: python3 -m unittest discover -s deploy/tests -p test_prepare_release.py
+      - name: Verify namespace with unprivileged systemd sandbox
+        run: |
+          # The disposable Ubuntu runner may restrict unprivileged user namespaces.
+          if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          sudo install -d -m 0755 /opt/souqak-isolation-proof
+          sudo install -m 0644 deploy/prepare-release.py deploy/snapshot_contract.py /opt/souqak-isolation-proof/
+          python3 - <<'PY'
+          import os, socket, subprocess
+          root = "/opt/souqak-isolation-proof"
+          payload = """
+          import os, socket, sys
+          assert os.readlink('/proc/self/ns/net') != sys.argv[1]
+          with socket.socket() as server:
+              server.bind(('127.0.0.1', 0))
+              server.listen()
+              with socket.create_connection(server.getsockname(), timeout=2):
+                  accepted, _ = server.accept()
+                  accepted.close()
+          try:
+              socket.create_connection(('127.0.0.1', int(sys.argv[2])), timeout=2).close()
+          except OSError:
+              pass
+          else:
+              raise AssertionError('Host loopback was reachable')
+          assert {name for _, name in socket.if_nameindex()} == {'lo'}
+          print('PRIVATE_LOOPBACK_OK')
+          """
+          launcher = """
+          import importlib.util, os, sys
+          assert os.getuid() != 0
+          spec = importlib.util.spec_from_file_location('preparer', 'prepare-release.py')
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          module.run_offline(['/usr/bin/python3', '-c', *sys.argv[1:]], cwd=os.getcwd())
+          """
+          with socket.socket() as host:
+              host.bind(('127.0.0.1', 0))
+              host.listen()
+              subprocess.run([
+                  'sudo', 'systemd-run', '--wait', '--pipe', '--collect', '--uid=nobody',
+                  '-p', 'NoNewPrivileges=yes', '-p', 'CapabilityBoundingSet=',
+                  '-p', 'PrivateTmp=yes', '-p', 'ProtectSystem=strict',
+                  '-p', 'ProtectHome=yes', '-p', 'ProtectProc=invisible',
+                  '-p', 'ProcSubset=pid', '-p', 'RestrictSUIDSGID=yes', '-p',
+                  f'WorkingDirectory={root}', '/usr/bin/python3', '-c', launcher,
+                  payload, os.readlink('/proc/self/ns/net'), str(host.getsockname()[1]),
+              ], check=True)
+          PY
