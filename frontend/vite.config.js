@@ -40,9 +40,32 @@ function versionServiceWorker() {
   };
 }
 
+function createStablePwaCssAlias() {
+  let outputDirectory;
+  return {
+    name: "create-stable-pwa-css-alias",
+    apply: "build",
+    configResolved(config) {
+      outputDirectory = path.resolve(config.root, config.build.outDir);
+    },
+    async writeBundle() {
+      const assetsDirectory = path.join(outputDirectory, "assets");
+      const hashedCssFiles = (await fs.readdir(assetsDirectory))
+        .filter(file => /^store-pwa-[A-Za-z0-9_-]+\.css$/.test(file));
+      if (hashedCssFiles.length !== 1) {
+        throw new Error(`Expected one hashed store PWA stylesheet, found ${hashedCssFiles.length}.`);
+      }
+      await fs.copyFile(
+        path.join(assetsDirectory, hashedCssFiles[0]),
+        path.join(assetsDirectory, "store-pwa.css")
+      );
+    }
+  };
+}
+
 export default defineConfig({
   envDir: process.env.SOUQAK_VITE_ENV_DIR || frontendRoot,
-  plugins: [react(), versionServiceWorker()],
+  plugins: [react(), versionServiceWorker(), createStablePwaCssAlias()],
   define: {
     __SOUQAK_BUILD_ID__: JSON.stringify(buildId),
     "import.meta.env.PUBLIC_SITE_URL": JSON.stringify(
@@ -64,7 +87,7 @@ export default defineConfig({
           ? "assets/store-pwa-entry.js"
           : "assets/[name]-[hash].js",
         assetFileNames: (asset) => asset.name?.endsWith(".css")
-          ? "assets/store-pwa.css"
+          ? "assets/store-pwa-[hash].css"
           : "assets/[name]-[hash][extname]"
       }
     }

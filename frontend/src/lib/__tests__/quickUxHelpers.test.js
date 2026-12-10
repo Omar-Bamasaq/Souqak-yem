@@ -182,7 +182,9 @@ test("the bottom navigation exposes the correct active store destinations beside
   assert.match(bottomNav, /choice\.storeType === "family-production" \? "\/my-family-production" : "\/my-store"/);
   assert.match(bottomNav, /اختر النشاط/);
   assert.match(bottomNav, /hasActiveStore && \(/);
-  assert.match(bottomNav, /grid grid-cols-6/);
+  assert.match(bottomNav, /hasActiveStore \? "grid-cols-6" : "grid-cols-5"/);
+  assert.match(bottomNav, /grid-cols-6/);
+  assert.match(bottomNav, /grid-cols-5/);
 });
 
 test("digital service label is unified without changing real payment text", () => {
