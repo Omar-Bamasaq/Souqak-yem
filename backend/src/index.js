@@ -109,6 +109,7 @@ import Order from "./models/Order.js";
 import Dispute from "./models/Dispute.js";
 import Notification from "./models/Notification.js";
 import StoreSubscription from "./models/StoreSubscription.js";
+import StoreProfile from "./models/StoreProfile.js";
 import { releaseBalance, withFinancialTransaction } from "./services/walletService.js";
 import { createNotification } from "./services/notificationService.js";
 import http from "http";

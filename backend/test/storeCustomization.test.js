@@ -427,7 +427,7 @@ test("the settings page consumes server capabilities and keeps advanced styling 
   assert.match(source, /store\.advancedCustomizationEnabled &&/);
   assert.match(source, /!supportsAdvancedCustomization && <label/);
   assert.match(routes, /const mayReadAdvancedCustomization[\s\S]*?"customization"[\s\S]*?"advancedCustomization"/);
-  assert.match(source, /Souqak Studio/);
+  assert.match(source, /تصميم \{family \? "المشروع" : "المتجر"\}/);
   assert.doesNotMatch(source, /handleAdvancedCustomizationSubmit/);
 });
 

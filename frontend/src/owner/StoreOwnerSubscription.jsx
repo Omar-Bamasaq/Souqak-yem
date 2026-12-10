@@ -69,6 +69,7 @@ export default function StoreOwnerSubscription() {
         params: { storeType },
         headers: { "Content-Type": "multipart/form-data" }
       });
+      window.dispatchEvent(new Event("store:subscription-updated"));
       setRenewalFormOpen(false);
       reload();
     } catch (error) {

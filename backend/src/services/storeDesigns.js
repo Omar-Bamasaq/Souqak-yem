@@ -5,8 +5,7 @@ import StoreSubscription from "../models/StoreSubscription.js";
 import StoreDesign from "../models/StoreDesign.js";
 import StoreDesignRelease from "../models/StoreDesignRelease.js";
 import StoreDesignMedia from "../models/StoreDesignMedia.js";
-import { getSafeAdvancedCustomization } from "../utils/storeAdvancedCustomization.js";
-import { resolveStoreActivity } from "../utils/storeActivityRegistry.js";
+import { getSafeAdvancedCustomization, STORE_ADVANCED_PALETTES } from "../utils/storeAdvancedCustomization.js";
 import { hasStoreFeature } from "../utils/storeFeatureUtils.js";
 import { getStoreProductPricing } from "../utils/storeProductPricing.js";
 import {
@@ -23,6 +22,18 @@ export class StoreDesignError extends Error {
   }
 }
 
+const DEFAULT_STORE_TEMPLATES = ["market", "editorial", "pulse", "hearth"];
+
+export function getDefaultStoreTemplateId(storeId) {
+  const value = String(storeId || "").toLowerCase();
+  if (!value) return DEFAULT_STORE_TEMPLATES[0];
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) {
+    hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  }
+  return DEFAULT_STORE_TEMPLATES[(hash >>> 0) % DEFAULT_STORE_TEMPLATES.length];
+}
+
 export function hasStoreDesignAccess(store, subscription) {
   const context = { status: store.status, subscription };
   return store.status === "active"
@@ -34,7 +45,7 @@ export async function getDesignStore(storeId, { userId, session = null, designPr
   if (!STORE_OBJECT_ID.test(String(storeId || ""))) throw new StoreDesignError(404, "STORE_NOT_FOUND");
   const store = await StoreProfile.findOne({
     _id: storeId, ...(userId ? { userId } : { status: "active" })
-  }).select(designProfile ? "_id status storeType activityKey businessActivity advancedCustomization selectedCategories" : "_id status")
+  }).select(designProfile ? "_id status storeType activityKey businessActivity primaryColor advancedCustomization selectedCategories" : "_id status")
     .session(session).lean();
   if (!store) throw new StoreDesignError(404, "STORE_NOT_FOUND");
   const subscription = await StoreSubscription.findOne({ storeId: store._id })
@@ -55,14 +66,28 @@ function legacyObject(value) {
 
 async function makeSeed(store, session = null) {
   const advanced = getSafeAdvancedCustomization(store.advancedCustomization);
-  const legacyTemplateId = `legacy:${resolveStoreActivity(store).templateKey}`;
+  const templateId = getDefaultStoreTemplateId(store._id);
+  const preservesLegacyTheme = store.advancedCustomization
+    && (advanced.theme !== "classic"
+      || STORE_DESIGN_COLORS.some(key => advanced[key] !== STORE_ADVANCED_PALETTES.classic[key]));
+  const rawPrimaryColor = typeof store.primaryColor === "string" ? store.primaryColor.trim() : "";
+  const primaryColor = /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(rawPrimaryColor)
+    ? rawPrimaryColor.length === 4
+      ? `#${[...rawPrimaryColor.slice(1)].map(digit => digit + digit).join("")}`
+      : rawPrimaryColor
+    : null;
   const legacyMedia = {};
   if (advanced.hero.image) legacyMedia["legacy:hero"] = advanced.hero.image;
   advanced.story.images.forEach((image, index) => { legacyMedia[`legacy:story-${index + 1}`] = image; });
 
-  const oldProducts = await Ad.find({
-    _id: { $in: advanced.featuredProductIds }, storeProfileId: store._id, isDeleted: { $ne: true }
-  }).select("_id").session(session).lean();
+  let oldProducts = [];
+  if (advanced.featuredProductIds.length) {
+    let query = Ad.find({
+      _id: { $in: advanced.featuredProductIds }, storeProfileId: store._id, isDeleted: { $ne: true }
+    }).select("_id");
+    if (session) query = query.session(session);
+    oldProducts = await query.lean();
+  }
   const owned = new Set(oldProducts.map(item => String(item._id)));
   const { image, ...banner } = advanced.hero;
   const sections = {
@@ -74,11 +99,14 @@ async function makeSeed(store, session = null) {
   };
   const order = store.advancedCustomization ? advanced.sectionOrder : ["intro", "products"];
   const draft = storeDesignContract.parse({
-    schemaVersion: STORE_DESIGN_VERSION, templateId: legacyTemplateId,
-    theme: store.advancedCustomization ? Object.fromEntries(STORE_DESIGN_COLORS.map(key => [key, advanced[key]])) : null,
+    schemaVersion: STORE_DESIGN_VERSION, templateId,
+    theme: preservesLegacyTheme
+      ? Object.fromEntries(STORE_DESIGN_COLORS.map(key => [key, advanced[key]]))
+      : primaryColor && primaryColor.toLowerCase() !== STORE_ADVANCED_PALETTES.classic.primaryColor
+        ? { primaryColor } : null,
     sections: order.map(key => ({ ...sections[key], enabled: key === "products" || !advanced.hiddenSections.includes(key) }))
   });
-  return { draft, draftRevision: 0, legacyMedia, legacyTemplateId, visibleReleases: [] };
+  return { draft, draftRevision: 0, legacyMedia, visibleReleases: [] };
 }
 
 function assertRevision(state, expectedRevision) {
@@ -253,6 +281,24 @@ export async function readPublishedStoreDesign(storeId) {
   const release = await StoreDesignRelease.findOne({ _id: key, storeId }).lean();
   if (!release) return null;
   return { design: projectDesign(storeId, release.design, release.legacyMedia), productIds: release.productIds };
+}
+
+export async function readStorefrontDesign(store, {
+  customizationEnabled = false, advancedCustomizationEnabled = false
+} = {}) {
+  const published = advancedCustomizationEnabled ? await readPublishedStoreDesign(store._id) : null;
+  const seed = await makeSeed({
+    ...store,
+    primaryColor: customizationEnabled ? store.primaryColor : null,
+    advancedCustomization: advancedCustomizationEnabled ? store.advancedCustomization : null
+  });
+  const defaultDesign = projectDesign(store._id, seed.draft, seed.legacyMedia);
+  return {
+    defaultDesign,
+    publishedDesign: published?.design || null,
+    design: published?.design || defaultDesign,
+    productIds: published?.productIds || storeDesignReferences(seed.draft, { visibleOnly: true }).productIds
+  };
 }
 
 export async function isPublishedStoreMedia(storeId, assetId) {

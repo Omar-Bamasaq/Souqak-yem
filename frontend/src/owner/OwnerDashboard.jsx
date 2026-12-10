@@ -131,10 +131,10 @@ export function ownerPublicUrl(store) {
   return new URL(`/store/${encodeURIComponent(store.slug)}`, import.meta.env.PUBLIC_SITE_URL || window.location.origin).href;
 }
 
-function DashboardNav({ root }) {
+function DashboardNav({ root, family }) {
   const items = [
     ["home", "", "الرئيسية"], ["orders", "/orders", "الطلبات"], ["products", "/products", "المنتجات"],
-    ["studio", "/studio", "التصميم"], ["more", "/more", "المزيد"]
+    ["studio", "/studio", family ? "تصميم المشروع" : "تصميم المتجر"], ["more", "/more", "المزيد"]
   ];
   const { pathname } = useLocation();
   const secondary = ["/settings", "/subscription", "/analytics", "/app"].some(part => pathname === root + part);
@@ -165,7 +165,7 @@ export default function OwnerDashboard({ storeType = "store" }) {
           {store?.logo ? <img src={uploadsUrl(store.logo, "thumb")} alt="" width="40" height="40" /> : <span className="owner-brand-mark"><OwnerIcon name="products" /></span>}
           <div><span>{family ? "إدارة الأسرة المنتجة" : "إدارة المتجر"}</span><strong>{store?.storeName || (family ? "مشروعي" : "متجري")}</strong></div>
         </div>
-        <DashboardNav root={root} />
+        <DashboardNav root={root} family={family} />
         <div className="owner-workspace-links">
           <Link to={family ? "/my-store" : "/my-family-production"}>{family ? "الانتقال إلى متجري" : "الانتقال إلى مشروع الأسرة"}</Link>
           <Link to="/account">حسابي في سوقك</Link>

@@ -8,7 +8,12 @@ import {
   getAuthorizedActiveStoreChoices,
   getRouteServiceStatus,
   getStoreSetupProgress,
-  isAuthorizedActiveStore
+  isAuthorizedActiveStore,
+  activeStores,
+  activeStoresLoading,
+  activeStoresUserId,
+  subscribeToActiveStores,
+  updateActiveStores
 } from "../quickUxHelpers.js";
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -55,14 +60,38 @@ test("multiple active store destinations require an explicit choice", () => {
   assert.match(readSource("components/BottomNavBar.jsx"), /else setShowStoreChoices\(true\)/);
 });
 
-test("bottom add button waits for fresh store authorization and has no stale user-object dependency", () => {
+test("the navbar shares one fresh active-store lookup with the bottom navigation", () => {
   const bottomNav = readSource("components/BottomNavBar.jsx");
+  const navBar = readSource("components/NavBar.jsx");
+  assert.match(bottomNav, /subscribeToActiveStores/);
+  assert.match(bottomNav, /activeStoresUserId === userId/);
   assert.match(bottomNav, /disabled=\{Boolean\(userId && storeCheckLoading\)\}/);
   assert.match(bottomNav, /aria-busy=\{Boolean\(userId && storeCheckLoading\)\}/);
-  assert.match(bottomNav, /activeStoreOwnerId !== String\(userId\)/);
-  assert.match(bottomNav, /setActiveStoreOwnerId\(String\(userId\)\)/);
-  assert.match(bottomNav, /\[api, userId\]/);
-  assert.doesNotMatch(bottomNav, /\[api, user\]/);
+  assert.doesNotMatch(bottomNav, /api\.get\("\/stores\/me"/);
+  assert.match(navBar, /Promise\.allSettled\(\[/);
+  assert.match(navBar, /updateActiveStores\(getAuthorizedActiveStoreChoices\(storeResult, familyResult\), userId\)/);
+  assert.match(navBar, /\[userId, api\]/);
+  assert.match(navBar, /window\.addEventListener\("focus", refreshOnFocus\)/);
+  assert.match(navBar, /window\.addEventListener\("store:subscription-updated", refreshAfterSubscriptionChange\)/);
+  assert.match(navBar, /item\.subscription\?\.endDate/);
+  assert.match(readSource("owner/StoreOwnerSubscription.jsx"), /dispatchEvent\(new Event\("store:subscription-updated"\)\)/);
+});
+
+test("active store choices are shared with an account-bound loading state", () => {
+  const notifications = [];
+  const unsubscribe = subscribeToActiveStores(() => notifications.push({
+    stores: activeStores, userId: activeStoresUserId, loading: activeStoresLoading
+  }));
+  const choices = [{ storeType: "store", label: "منتج للمتجر" }];
+  updateActiveStores([], "owner-1", true);
+  updateActiveStores(choices, "owner-1");
+  unsubscribe();
+  updateActiveStores([], "");
+
+  assert.deepEqual(notifications, [
+    { stores: [], userId: "owner-1", loading: true },
+    { stores: choices, userId: "owner-1", loading: false }
+  ]);
 });
 
 test("bottom add menu navigates to the personal ad and active store product routes", () => {
@@ -144,6 +173,16 @@ test("store management links to both owner dashboards", () => {
   const accountHub = readSource("pages/AccountHub.jsx");
   assert.match(accountHub, /إدارة وتجهيز متجري/);
   assert.match(accountHub, /إدارة وتجهيز مشروع الأسرة/);
+});
+
+test("the bottom navigation exposes the correct active store destinations beside the account", () => {
+  const bottomNav = readSource("components/BottomNavBar.jsx");
+  assert.match(bottomNav, /aria-label="متجري"/);
+  assert.match(bottomNav, /visibleStoreChoices\[0\]\.storeType === "family-production" \? "\/my-family-production" : "\/my-store"/);
+  assert.match(bottomNav, /choice\.storeType === "family-production" \? "\/my-family-production" : "\/my-store"/);
+  assert.match(bottomNav, /اختر النشاط/);
+  assert.match(bottomNav, /hasActiveStore && \(/);
+  assert.match(bottomNav, /left-1\/2 top-5/);
 });
 
 test("digital service label is unified without changing real payment text", () => {

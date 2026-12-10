@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { loadStoreDesignCollections, loadStoreDesignProducts, readPublishedStoreDesign } from "../services/storeDesigns.js";
+import { loadStoreDesignCollections, loadStoreDesignProducts, readStorefrontDesign } from "../services/storeDesigns.js";
 import mongoose from "mongoose";
 import rateLimit from "express-rate-limit";
 import auth from "../middleware/auth.js";
@@ -1329,6 +1329,10 @@ async function getPublicStore(req, res, { catalogOnly = false } = {}) {
     const customizationEnabled = hasStoreFeature({ status: store.status, subscription }, "customization");
     const advancedCustomizationEnabled = customizationEnabled
       && hasStoreFeature({ status: store.status, subscription }, "advancedCustomization");
+    const storefrontDesign = await readStorefrontDesign(storeWithDetails, {
+      customizationEnabled, advancedCustomizationEnabled
+    });
+    publicStore.defaultDesign = storefrontDesign.defaultDesign;
     const supportsMultipleContacts = hasStoreFeature({ status: store.status, subscription }, "multipleContacts");
     const allContactPhones = Array.isArray(storeWithDetails.phones) ? storeWithDetails.phones.filter((item) => item?.value).map((item) => ({ ...item, value: String(item.value).trim() })) : [];
     const allWhatsappEntries = Array.isArray(storeWithDetails.whatsapp) ? storeWithDetails.whatsapp.filter((item) => item?.value).map((item) => ({ ...item, value: String(item.value).trim() })) : [];
@@ -1376,10 +1380,11 @@ async function getPublicStore(req, res, { catalogOnly = false } = {}) {
     publicStore.notificationsEnabled = hasStoreFeature({ status: store.status, subscription }, "notifications");
 
     if (advancedCustomizationEnabled) {
-      const published = await readPublishedStoreDesign(store._id);
-      if (published) {
-        publicStore.publishedDesign = published.design;
-        const { products, collections } = await loadStoreDesignCollections(store._id, published.design, published.productIds, publicStore);
+      if (storefrontDesign.publishedDesign) {
+        publicStore.publishedDesign = storefrontDesign.publishedDesign;
+        const { products, collections } = await loadStoreDesignCollections(
+          store._id, storefrontDesign.publishedDesign, storefrontDesign.productIds, publicStore
+        );
         publicStore.designProducts = products;
         publicStore.designCollections = collections;
       } else if (advancedCustomization.featuredProductIds.length) {

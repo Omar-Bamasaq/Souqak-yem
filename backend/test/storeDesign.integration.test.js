@@ -21,33 +21,41 @@ test("real local Mongo replica enforces the design lifecycle and protected media
     { createStoreDesignRouters }, { default: publicStores }, { createStorePwaAppRouter },
     { default: StoreProfile }, { default: StoreSubscription }, { default: Plan },
     { default: Ad }, { default: User }, { default: StoreDesign }, { default: StoreDesignRelease },
-    { signAccessToken }, { csrfProtection }
+    { signAccessToken }, { csrfProtection }, { getDefaultStoreTemplateId }
   ] = await Promise.all([
     import("../src/routes/storeDesigns.js"), import("../src/routes/stores.js"), import("../src/routes/storePwaApp.js"),
     import("../src/models/StoreProfile.js"), import("../src/models/StoreSubscription.js"), import("../src/models/Plan.js"),
     import("../src/models/Ad.js"), import("../src/models/User.js"), import("../src/models/StoreDesign.js"),
-    import("../src/models/StoreDesignRelease.js"), import("../src/config/jwt.js"), import("../src/middleware/security.js")
+    import("../src/models/StoreDesignRelease.js"), import("../src/config/jwt.js"), import("../src/middleware/security.js"),
+    import("../src/services/storeDesigns.js")
   ]);
   const id = () => new mongoose.Types.ObjectId();
-  const [owner, outsider, shop, family, shopPlan, familyPlan, product, foreignProduct, category] = Array.from({ length: 9 }, id);
+  const [owner, outsider, shop, family, shopPlan, familyPlan, product, foreignProduct, category,
+    restrictedOwner, restrictedStore, restrictedPlan] = Array.from({ length: 12 }, id);
   const now = new Date();
   const expiry = new Date(now.getTime() + 3600000);
   const features = { customization: true, advancedCustomization: true, pwa: true, discounts: true };
-  await User.collection.insertMany([{ _id: owner, role: "seller" }, { _id: outsider, role: "buyer" }]);
+  await User.collection.insertMany([
+    { _id: owner, role: "seller" }, { _id: outsider, role: "buyer" }, { _id: restrictedOwner, role: "seller" }
+  ]);
   await StoreProfile.collection.insertMany([
     {
       _id: shop, userId: owner, storeType: "store", status: "active", slug: "design-shop", storeName: "Local Shop", businessActivity: "Retail",
-      selectedCategories: [category],
+      selectedCategories: [category], primaryColor: "#123456",
       advancedCustomization: { hero: { title: "Legacy headline", image: "uploads/legacy-hero.webp" } }
     },
-    { _id: family, userId: owner, storeType: "family-production", status: "active", slug: "design-family", storeName: "Local Family", businessActivity: "Food" }
+    { _id: family, userId: owner, storeType: "family-production", status: "active", slug: "design-family", storeName: "Local Family", businessActivity: "Food" },
+    { _id: restrictedStore, userId: restrictedOwner, storeType: "store", status: "active", slug: "design-basic", storeName: "Basic Store", businessActivity: "Retail" }
   ]);
   await Plan.collection.insertMany([
-    { _id: shopPlan, type: "store", features }, { _id: familyPlan, type: "family-production", features }
+    { _id: shopPlan, type: "store", features },
+    { _id: familyPlan, type: "family-production", features },
+    { _id: restrictedPlan, type: "store", features: {} }
   ]);
   await StoreSubscription.collection.insertMany([
     { storeId: shop, userId: owner, planId: shopPlan, status: "active", startDate: now, endDate: expiry, createdAt: now },
-    { storeId: family, userId: owner, planId: familyPlan, status: "active", startDate: now, endDate: expiry, createdAt: now }
+    { storeId: family, userId: owner, planId: familyPlan, status: "active", startDate: now, endDate: expiry, createdAt: now },
+    { storeId: restrictedStore, userId: restrictedOwner, planId: restrictedPlan, status: "active", startDate: now, endDate: expiry, createdAt: now }
   ]);
   await Ad.collection.insertMany([
     { _id: product, storeProfileId: shop, title: "Shop item", price: 500, currency: "YER", status: "approved", expiresAt: expiry, discountEnabled: true, discountType: "percentage", discountValue: 20, adType: "sell" },
@@ -55,6 +63,7 @@ test("real local Mongo replica enforces the design lifecycle and protected media
   ]);
   const token = signAccessToken({ userId: String(owner) });
   const outsiderToken = signAccessToken({ userId: String(outsider) });
+  const restrictedToken = signAccessToken({ userId: String(restrictedOwner) });
   const { owner: ownerRoutes, files } = createStoreDesignRouters({ mediaDirectory: path.join(directory, "media") });
   const app = express();
   app.use(cookieParser(), express.json());
@@ -105,9 +114,23 @@ test("real local Mongo replica enforces the design lifecycle and protected media
   const seed = await request(storePath + "/draft");
   assert.equal(seed.status, 200);
   assert.equal(seed.body.draftRevision, 0);
+  assert.equal(seed.body.draft.templateId, getDefaultStoreTemplateId(String(shop)));
+  assert.equal(seed.body.draft.theme.primaryColor, "#123456");
   assert.equal(seed.body.draft.sections.find(section => section.id === "hero").props.image, "legacy:hero");
   assert.equal(await StoreDesign.countDocuments(), 0);
-  assert.equal((await request(publicPath, { as: null })).body.store.advancedCustomization.hero.image, "uploads/legacy-hero.webp");
+  const publicShop = await request(publicPath, { as: null });
+  assert.equal(publicShop.body.store.advancedCustomization.hero.image, "uploads/legacy-hero.webp");
+  assert.equal(publicShop.body.store.defaultDesign.templateId, seed.body.draft.templateId);
+  assert.equal(publicShop.body.store.defaultDesign.theme.primaryColor, "#123456");
+  assert.equal(publicShop.body.store.defaultDesign.sections.find(section => section.id === "hero").props.title, "Legacy headline");
+  assert.equal(publicShop.body.store.defaultDesign.sections.find(section => section.id === "hero").props.image, "uploads/legacy-hero.webp");
+  assert.equal(publicShop.body.store.publishedDesign, undefined);
+  const familySeed = await request(familyPath + "/draft");
+  assert.equal(familySeed.body.draft.templateId, getDefaultStoreTemplateId(String(family)));
+  const basicStorefront = await request("/api/stores/design-basic", { as: null });
+  assert.equal(basicStorefront.body.store.defaultDesign.templateId, getDefaultStoreTemplateId(String(restrictedStore)));
+  assert.equal((await request(`/api/store-designs/${restrictedStore}/draft`, { as: restrictedToken })).status, 403);
+  assert.equal(await StoreDesign.countDocuments(), 0);
   assert.equal((await request(storePath + "/media", { method: "POST", body: uploadForm("<svg/>", "image/svg+xml", "invalid.svg") })).status, 400);
 
   const png = await sharp({ create: { width: 20, height: 15, channels: 3, background: "#345678" } }).png().toBuffer();

@@ -20,7 +20,7 @@ export default function MyStore() {
     {can.customization ? profile.data && <StoreProfileSettings key={store._id} initialStore={profile.data} /> :
       <OwnerState title="تعديل بيانات النشاط غير متاح في الباقة الحالية"><Link className="owner-button" to={root + "/subscription"}>عرض الباقة</Link></OwnerState>}
     {can.notifications && <StoreNotificationSettings store={store} />}
-    {store.advancedCustomizationEnabled && <Link to={root + "/studio"} className="owner-button">تصميم {family ? "المشروع" : "المتجر"} في Souqak Studio</Link>}
+    {store.advancedCustomizationEnabled && <Link to={root + "/studio"} className="owner-button">تصميم {family ? "المشروع" : "المتجر"}</Link>}
   </>;
 }
 

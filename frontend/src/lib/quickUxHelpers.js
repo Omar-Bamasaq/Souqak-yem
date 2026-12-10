@@ -1,3 +1,21 @@
+export let activeStores = [];
+export let activeStoresUserId = "";
+export let activeStoresLoading = false;
+
+const activeStoreListeners = new Set();
+
+export function updateActiveStores(stores, userId, loading = false) {
+  activeStores = stores;
+  activeStoresUserId = userId ? String(userId) : "";
+  activeStoresLoading = loading;
+  activeStoreListeners.forEach(listener => listener());
+}
+
+export function subscribeToActiveStores(listener) {
+  activeStoreListeners.add(listener);
+  return () => activeStoreListeners.delete(listener);
+}
+
 export function isAuthorizedActiveStore(store) {
   return Boolean(store && store.status === "active" && store.subscriptionStatus === "active");
 }

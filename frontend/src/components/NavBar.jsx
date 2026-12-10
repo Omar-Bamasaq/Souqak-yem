@@ -15,9 +15,14 @@ import { useBrokerageStatus } from "../store/BrokerageStatusContext";
 import { uploadsUrl } from "../lib/uploads.js";
 import { useGovernorates } from "../hooks/useGovernorates.js";
 import { getNotificationRequest } from "../api/notificationRequests.js";
+import {
+  getAuthorizedActiveStoreChoices,
+  updateActiveStores
+} from "../lib/quickUxHelpers.js";
 
 export default function NavBar() {
   const { user, logout } = useAuth();
+  const userId = user?._id || user?.id || "";
   const isAdminAccount = ["admin", "supervisor"].includes(user?.role);
   const { unread } = useChat();
   const { enabled: brokerageEnabled } = useBrokerageStatus();
@@ -125,22 +130,80 @@ export default function NavBar() {
   }, [showMobileSearchSuggestions]);
 
   useEffect(() => {
-    if (!user) {
+    let cancelled = false;
+    let expirationTimeout = null;
+    let pendingRenewalTimeout = null;
+    let lastFocusRefreshAt = 0;
+    const clearRefreshTimeouts = () => {
+      if (expirationTimeout) window.clearTimeout(expirationTimeout);
+      if (pendingRenewalTimeout) window.clearTimeout(pendingRenewalTimeout);
+      expirationTimeout = null;
+      pendingRenewalTimeout = null;
+    };
+
+    if (!userId) {
       setMyStore(null);
       setMyFamilyProduction(null);
-      return;
+      updateActiveStores([], "");
+      return () => { cancelled = true; };
     }
-    let cancelled = false;
-    Promise.all([
-      api.get("/stores/me", { params: { storeType: "store" } }).catch(() => null),
-      api.get("/stores/me", { params: { storeType: "family-production" } }).catch(() => null)
-    ]).then(([storeRes, familyRes]) => {
+
+    setMyStore(null);
+    setMyFamilyProduction(null);
+    updateActiveStores([], userId, true);
+
+    const refreshStores = async () => {
+      clearRefreshTimeouts();
+      const [storeResult, familyResult] = await Promise.allSettled([
+        api.get("/stores/me", { params: { storeType: "store" } }),
+        api.get("/stores/me", { params: { storeType: "family-production" } })
+      ]);
       if (cancelled) return;
-      setMyStore(storeRes?.data || null);
-      setMyFamilyProduction(familyRes?.data || null);
-    });
-    return () => { cancelled = true; };
-  }, [user, api]);
+
+      if (storeResult.status === "rejected") {
+        console.error("Store navigation status load failed (store):", storeResult.reason);
+      }
+      if (familyResult.status === "rejected") {
+        console.error("Store navigation status load failed (family-production):", familyResult.reason);
+      }
+      const store = storeResult.status === "fulfilled" ? storeResult.value?.data || null : null;
+      const familyProduction = familyResult.status === "fulfilled" ? familyResult.value?.data || null : null;
+      const stores = [store, familyProduction].filter(Boolean);
+      setMyStore(store);
+      setMyFamilyProduction(familyProduction);
+      updateActiveStores(getAuthorizedActiveStoreChoices(storeResult, familyResult), userId);
+
+      const now = Date.now();
+      const nextExpiry = stores
+        .map(item => Date.parse(item.subscription?.endDate))
+        .filter(time => Number.isFinite(time) && time > now)
+        .sort((a, b) => a - b)[0];
+      if (nextExpiry) {
+        expirationTimeout = window.setTimeout(
+          refreshStores, Math.min(2147480000, nextExpiry - now + 1000)
+        );
+      }
+      if (stores.some(item => item.pendingRenewal)) {
+        pendingRenewalTimeout = window.setTimeout(refreshStores, 60_000);
+      }
+    };
+    const refreshOnFocus = () => {
+      if (Date.now() - lastFocusRefreshAt < 15_000) return;
+      lastFocusRefreshAt = Date.now();
+      void refreshStores();
+    };
+    const refreshAfterSubscriptionChange = () => { void refreshStores(); };
+    void refreshStores();
+    window.addEventListener("focus", refreshOnFocus);
+    window.addEventListener("store:subscription-updated", refreshAfterSubscriptionChange);
+
+    return () => {
+      cancelled = true;
+      clearRefreshTimeouts();
+      window.removeEventListener("focus", refreshOnFocus);
+      window.removeEventListener("store:subscription-updated", refreshAfterSubscriptionChange);
+    };
+  }, [userId, api]);
 
   useEffect(() => {
     (async () => {

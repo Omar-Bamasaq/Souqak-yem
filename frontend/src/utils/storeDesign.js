@@ -25,6 +25,7 @@ export const STORE_DESIGN_TEMPLATES = Object.freeze({
 });
 
 const LEGACY_TEMPLATE_PREFIX = "legacy:";
+const DEFAULT_STORE_TEMPLATES = ["market", "editorial", "pulse", "hearth"];
 const HTML_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const PRODUCT_ID = /^[\da-f]{24}$/i;
 const COLOR = /^#(?:[\da-f]{3}|[\da-f]{6})$/i;
@@ -124,6 +125,16 @@ export function getStoreDesignPresentation(templateId) {
   return STORE_DESIGN_TEMPLATES.market;
 }
 
+export function getDefaultStoreTemplateId(storeId) {
+  const value = typeof storeId === "string" ? storeId.toLowerCase() : "";
+  if (!value) return DEFAULT_STORE_TEMPLATES[0];
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) {
+    hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  }
+  return DEFAULT_STORE_TEMPLATES[(hash >>> 0) % DEFAULT_STORE_TEMPLATES.length];
+}
+
 export function normalizeStoreDesign(input, { allowLegacyUrls = false } = {}) {
   if (input?.schemaVersion !== STORE_DESIGN_VERSION || !Array.isArray(input.sections)) return null;
   const templateId = typeof input.templateId === "string"
@@ -198,7 +209,10 @@ export function resolveStorefrontDesign(store) {
   const published = store?.customizationEnabled === true && store?.advancedCustomizationEnabled === true
     ? normalizeStoreDesign(store.publishedDesign, { allowLegacyUrls: true })
     : null;
-  return published || adaptLegacyStoreDesign(store);
+  const defaultDesign = normalizeStoreDesign(store?.defaultDesign, { allowLegacyUrls: true });
+  if (published) return published;
+  if (defaultDesign) return defaultDesign;
+  return { ...adaptLegacyStoreDesign(store), templateId: getDefaultStoreTemplateId(store?._id) };
 }
 
 export function getStoreDesignColors(design, store) {

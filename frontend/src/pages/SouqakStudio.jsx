@@ -23,11 +23,11 @@ const useMobileStudio = () => {
   return mobile;
 };
 
-function LoadingStudio({ back, text, retry }) {
+function LoadingStudio({ back, title, text, retry }) {
   return <main className="studio studio-gate" dir="rtl">
     <Link to={back} className="studio-button studio-light"><StudioIcon name="right" />الرجوع</Link>
     <div className="studio-gate-card"><span className="studio-brand-icon"><StudioIcon name="logo" size={24} /></span>
-      <h1>Souqak Studio</h1><p role="status">{text}</p>
+      <h1>{title}</h1><p role="status">{text}</p>
       {retry && <button type="button" className="studio-button studio-primary" onClick={retry}>إعادة المحاولة</button>}
     </div>
   </main>;
@@ -36,6 +36,7 @@ function LoadingStudio({ back, text, retry }) {
 export default function SouqakStudio({ storeType }) {
   const api = useApi();
   const { user } = useAuth();
+  const title = storeType === "family-production" ? "تصميم المشروع" : "تصميم المتجر";
   const [owner, setOwner] = useState(undefined);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -56,14 +57,14 @@ export default function SouqakStudio({ storeType }) {
     return () => controller.abort();
   }, [api, attempt, storeType, user?._id, user?.id]);
 
-  if (!owner?._id) return <LoadingStudio back={back}
+  if (!owner?._id) return <LoadingStudio back={back} title={title}
     text={failed ? "تعذّر العثور على بيانات المتجر." : owner === null ? "لا يوجد متجر مرتبط بهذا الحساب في هذا المسار." : "جارٍ فتح الاستوديو…"}
     retry={failed ? () => setAttempt(current => current + 1) : undefined} />;
   const key = recoveryKey(user?._id || user?.id, owner._id);
-  return <Editor key={key} api={api} owner={owner} back={back} recovery={key} />;
+  return <Editor key={key} api={api} owner={owner} back={back} recovery={key} title={title} />;
 }
 
-function Editor({ api, owner, back, recovery }) {
+function Editor({ api, owner, back, recovery, title }) {
   const base = `/store-designs/${owner._id}`;
   const draft = useStudioDraft(api, base, recovery);
   const mobile = useMobileStudio();
@@ -89,7 +90,7 @@ function Editor({ api, owner, back, recovery }) {
   })), [store.selectedCategories]);
   const discounts = store.discountsEnabled === true
     || hasStorePlanFeature(owner.subscription?.plan || owner.subscription?.planId, "discounts");
-  if (!draft.state) return <LoadingStudio back={back} text={draft.notice || "جارٍ تحميل المسودة…"}
+  if (!draft.state) return <LoadingStudio back={back} title={title} text={draft.notice || "جارٍ تحميل المسودة…"}
     retry={draft.status === "failed" ? () => draft.load() : undefined} />;
 
   const { design, past, future, pending, conflict, releases, publishedReleaseId } = draft.state;
@@ -162,7 +163,7 @@ function Editor({ api, owner, back, recovery }) {
       <div className="studio-header-identity">
         <Link to={back} className="studio-icon studio-back" aria-label="الرجوع للمتجر"><StudioIcon name="right" /></Link>
         <span className="studio-brand-icon"><StudioIcon name="logo" /></span>
-        <div className="studio-brand"><h1>Souqak Studio</h1><p>{owner.storeName}</p></div>
+        <div className="studio-brand"><h1>استوديو التصميم</h1><p>{owner.storeName}</p></div>
       </div>
       <div className="studio-header-tools">
         <span className={`studio-status ${draft.online && !conflict ? "" : "is-warning"}`} role="status"><i />{statusLabel}</span>

@@ -236,7 +236,7 @@ test("advanced store themes provide three fixed palettes and a six-color custom 
   const myStoreSource = fs.readFileSync(path.join(root, "src", "pages", "MyStore.jsx"), "utf8");
   for (const key of Object.keys(STORE_ADVANCED_PALETTES.calm)) assert.match(inspector, new RegExp(key));
   assert.match(myStoreSource, /store\.advancedCustomizationEnabled &&/);
-  assert.match(myStoreSource, /Souqak Studio/);
+  assert.match(myStoreSource, /تصميم \{family \? "المشروع" : "المتجر"\}/);
   assert.match(myStoreSource, /!supportsAdvancedCustomization && <label/);
   assert.doesNotMatch(myStoreSource, /handleAdvancedCustomizationSubmit/);
 });
@@ -253,8 +253,11 @@ test("Store Product pickers filter supported activities but preserve legacy sele
 
 test("template rendering leaves the shared Store PWA and SEO lifecycle in Storefront", () => {
   const storefrontSource = fs.readFileSync(path.join(root, "src", "pages", "Storefront.jsx"), "utf8");
+  const pwaEntrySource = fs.readFileSync(path.join(root, "src", "storePwaEntry.jsx"), "utf8");
   const rendererSource = fs.readFileSync(path.join(root, "src", "components", "StoreTemplateRenderer.jsx"), "utf8");
   assert.doesNotMatch(storefrontSource, /applyStoreManifest|restoreGlobalManifest/);
+  assert.match(storefrontSource, /resolveStorefrontDesign\(store\)/);
+  assert.match(pwaEntrySource, /import Storefront from "\.\/pages\/Storefront\.jsx"/);
   assert.match(storefrontSource, /buildStorePwaLaunchUrl\(store\._id/);
   assert.match(storefrontSource, /<SEO[\s\S]*?canonicalUrl=\{storePath/);
   assert.match(storefrontSource, /encodeSeoPathSegment\(store.slug\)/);

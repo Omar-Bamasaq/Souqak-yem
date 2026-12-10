@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  adaptLegacyStoreDesign, getStoreDesignColors, safeStoreWebLink, getStoreDesignPresentation,
+  adaptLegacyStoreDesign, getDefaultStoreTemplateId, getStoreDesignColors, safeStoreWebLink, getStoreDesignPresentation,
   normalizeStoreDesign, resolveStorefrontDesign, STORE_DESIGN_VERSION
 } from "../src/utils/storeDesign.js";
 
@@ -54,9 +54,37 @@ test("a published visual template is independent of activity, but respects the c
   assert.equal(design.sections[0].props.text, "محتوى منشور");
   assert.equal(design.sections[1].type, "catalog");
   for (const feature of ["customizationEnabled", "advancedCustomizationEnabled"]) {
-    assert.equal(resolveStorefrontDesign({ ...store, [feature]: false }).templateId, "legacy:family-handicrafts");
+    assert.equal(resolveStorefrontDesign({ ...store, _id: "store-1", [feature]: false }).templateId,
+      getDefaultStoreTemplateId("store-1"));
   }
-  assert.equal(resolveStorefrontDesign({ ...store, publishedDesign: { schemaVersion: 2 } }).templateId, "legacy:family-handicrafts");
+  assert.equal(resolveStorefrontDesign({ ...store, _id: "store-1", publishedDesign: { schemaVersion: 2 } }).templateId,
+    getDefaultStoreTemplateId("store-1"));
+});
+
+test("default storefront design is deterministic, uses all four templates, and never overrides a published design", () => {
+  const ids = Array.from({ length: 128 }, (_, index) => index.toString(16).padStart(24, "0"));
+  const templates = ids.map(getDefaultStoreTemplateId);
+  assert.deepEqual(new Set(templates), new Set(["market", "editorial", "pulse", "hearth"]));
+  assert.deepEqual(ids.map(getDefaultStoreTemplateId), templates);
+
+  const defaultDesign = {
+    schemaVersion: STORE_DESIGN_VERSION,
+    templateId: "hearth",
+    theme: { primaryColor: "#984d36" },
+    sections: [{ id: "products", type: "catalog", props: {} }]
+  };
+  const store = { _id: "store-default", defaultDesign };
+  assert.equal(resolveStorefrontDesign(store).templateId, "hearth");
+  assert.equal(resolveStorefrontDesign({ ...store, customizationEnabled: false }).templateId, "hearth");
+  assert.equal(resolveStorefrontDesign({
+    ...store,
+    customizationEnabled: true,
+    advancedCustomizationEnabled: true,
+    publishedDesign: {
+      ...defaultDesign,
+      templateId: "editorial"
+    }
+  }).templateId, "editorial");
 });
 
 test("section normalization supports repeated types and bounds slides, targets, and media references", () => {
