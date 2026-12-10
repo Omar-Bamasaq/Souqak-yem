@@ -87,7 +87,7 @@ export default function BottomNavBar() {
   return (
     <>
     <nav aria-label="التنقل الرئيسي" className="app-bottom-nav fixed bottom-0 left-0 right-0 z-50 block border-t border-blue-100 bg-white/95 md:hidden">
-      <div className={`mx-auto flex h-16 max-w-2xl items-center gap-1 px-2 ${hasActiveStore ? "relative justify-between" : "justify-around"}`}>
+      <div className={`mx-auto h-16 max-w-2xl items-center gap-1 px-2 ${hasActiveStore ? "grid grid-cols-6" : "flex justify-around"}`}>
         <NavLink
           to="/"
           className={({ isActive }) =>
@@ -112,23 +112,19 @@ export default function BottomNavBar() {
           <span className="text-[10px] font-medium">بحث</span>
         </NavLink>
 
-        {hasActiveStore ? (
-          <div aria-hidden="true" className="flex min-h-11 min-w-11 flex-1" />
-        ) : (
-          <button
-            type="button"
-            onClick={openAddMenu}
-            disabled={Boolean(userId && storeCheckLoading)}
-            aria-busy={Boolean(userId && storeCheckLoading)}
-            aria-label="إضافة إعلان"
-            title="إضافة إعلان"
-            className="relative -top-3 flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-md ring-4 ring-white transition-transform duration-150 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-          >
-            <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={openAddMenu}
+          disabled={Boolean(userId && storeCheckLoading)}
+          aria-busy={Boolean(userId && storeCheckLoading)}
+          aria-label="إضافة إعلان"
+          title="إضافة إعلان"
+          className={`relative -top-3 flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-md ring-4 ring-white transition-transform duration-150 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${hasActiveStore ? "justify-self-center" : ""}`}
+        >
+          <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+          </svg>
+        </button>
 
         <NavLink
           to="/messages"
@@ -149,48 +145,47 @@ export default function BottomNavBar() {
           <span className="text-[10px] font-medium">رسائلي</span>
         </NavLink>
 
+        {hasActiveStore && (
+          <button
+            type="button"
+            aria-label="متجري"
+            aria-haspopup={visibleStoreChoices.length > 1 ? "dialog" : undefined}
+            aria-expanded={visibleStoreChoices.length > 1 ? storePickerOpen : undefined}
+            onClick={openStoreChoice}
+            className={`flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 active:scale-[0.97] active:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 ${inactiveClass}`}
+          >
+            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9l1.5-5h15L21 9M5 9v11h14V9M3 9a2 2 0 004 0 2 2 0 004 0 2 2 0 004 0 2 2 0 004 0M9 20v-6h6v6" />
+            </svg>
+            <span className="whitespace-nowrap text-[10px] font-medium">متجري</span>
+          </button>
+        )}
+
         {user ? (
-          <>
-            <button
-              type="button"
-              aria-label="فتح قائمة الحساب"
-              aria-haspopup="dialog"
-              onClick={() => window.dispatchEvent(new Event("account-menu:open"))}
-              className={`flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 active:scale-[0.97] active:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 ${inactiveClass}`}
-            >
-              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 text-[10px] font-bold text-blue-700 overflow-hidden border border-blue-200">
-                {user.avatar ? (
-                  <img 
-                    src={uploadsUrl(user.avatar, "thumb")} 
-                    alt="" 
-                    className="w-full h-full object-cover" 
-                    onError={(e) => {
-                      e.target.onerror = null;
-                      e.target.src = uploadsUrl(user.avatar, "full");
-                    }}
-                  />
-                ) : (
-                  user.name?.charAt(0) || 'U'
-                )}
-              </div>
-              <span className="text-[10px] font-medium">حسابي</span>
-            </button>
-            {hasActiveStore && (
-              <button
-                type="button"
-                aria-label="متجري"
-                aria-haspopup={visibleStoreChoices.length > 1 ? "dialog" : undefined}
-                aria-expanded={visibleStoreChoices.length > 1 ? storePickerOpen : undefined}
-                onClick={openStoreChoice}
-                className={`flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 active:scale-[0.97] active:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 ${inactiveClass}`}
-              >
-                <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9l1.5-5h15L21 9M5 9v11h14V9M3 9a2 2 0 004 0 2 2 0 004 0 2 2 0 004 0 2 2 0 004 0M9 20v-6h6v6" />
-                </svg>
-                <span className="whitespace-nowrap text-[10px] font-medium">متجري</span>
-              </button>
-            )}
-          </>
+          <button
+            type="button"
+            aria-label="فتح قائمة الحساب"
+            aria-haspopup="dialog"
+            onClick={() => window.dispatchEvent(new Event("account-menu:open"))}
+            className={`flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 active:scale-[0.97] active:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 ${inactiveClass}`}
+          >
+            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 text-[10px] font-bold text-blue-700 overflow-hidden border border-blue-200">
+              {user.avatar ? (
+                <img
+                  src={uploadsUrl(user.avatar, "thumb")}
+                  alt=""
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = uploadsUrl(user.avatar, "full");
+                  }}
+                />
+              ) : (
+                user.name?.charAt(0) || 'U'
+              )}
+            </div>
+            <span className="text-[10px] font-medium">حسابي</span>
+          </button>
         ) : (
           <NavLink
             to="/login"
@@ -203,21 +198,6 @@ export default function BottomNavBar() {
             </svg>
             <span className="text-[10px] font-medium">دخول</span>
           </NavLink>
-        )}
-        {hasActiveStore && (
-          <button
-            type="button"
-            onClick={openAddMenu}
-            disabled={Boolean(userId && storeCheckLoading)}
-            aria-busy={Boolean(userId && storeCheckLoading)}
-            aria-label="إضافة إعلان"
-            title="إضافة إعلان"
-            className="absolute left-1/2 top-5 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-md ring-4 ring-white transition-transform duration-150 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-          >
-            <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-          </button>
         )}
       </div>
     </nav>
