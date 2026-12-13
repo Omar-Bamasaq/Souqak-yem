@@ -43,6 +43,7 @@ jobs:
             sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
           sudo apt-get update
           sudo apt-get install -y mongodb-org-server
+          sudo systemctl start mongod
       - run: npm ci --no-audit --no-fund
       - run: npm test -- --test-concurrency=4
 
@@ -56,7 +57,6 @@ jobs:
     env:
       SEO_PRERENDER_DATA_SOURCE: local
       SEO_PRERENDER_TEST_MODE: "true"
-      SEO_PRERENDER_SNAPSHOT_PATH: ${{ runner.temp }}/souqak-ci-snapshot.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,6 +70,8 @@ jobs:
       - run: npm test
       - name: Generate synthetic public snapshot
         run: |
+          export SEO_PRERENDER_SNAPSHOT_PATH="$RUNNER_TEMP/souqak-ci-snapshot.json"
+          printf 'SEO_PRERENDER_SNAPSHOT_PATH=%s\n' "$SEO_PRERENDER_SNAPSHOT_PATH" >> "$GITHUB_ENV"
           node --input-type=module <<'NODE'
           import { writeFile } from "node:fs/promises";
           import {
