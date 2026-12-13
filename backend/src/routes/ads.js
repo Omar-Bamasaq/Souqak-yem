@@ -4,7 +4,6 @@ import Ad from "../models/Ad.js";
 import SoldListing from "../models/SoldListing.js";
 import Category from "../models/Category.js";
 import CategoryAttribute from "../models/CategoryAttribute.js";
-import ListingAttributeValue from "../models/ListingAttributeValue.js";
 import AdComment from "../models/AdComment.js";
 import AdReport from "../models/AdReport.js";
 import auth from "../middleware/auth.js";
@@ -32,6 +31,8 @@ import { validateBody, validateParams, validateQuery } from "../middleware/valid
 import processImages, { validateProcessedImages } from "../middleware/processImages.js";
 import ListingService from "../services/listingService.js";
 import SmartSearchService from "../services/smartSearchService.js";
+import { getPlacementPriority } from "../services/placementPriority.js";
+import { applyAdditionalAdSearchFilters } from "../services/adSearchFilters.js";
 import Favorite from "../models/Favorite.js";
 import { logActivity } from "../services/activityLogService.js";
 import { protectSensitiveFields } from "../middleware/protectSensitiveFields.js";
@@ -177,6 +178,8 @@ const adsSearchQuerySchema = Joi.object({
   subCategoryId: Joi.string().length(24).hex().optional(),
   userLat: Joi.number().optional(),
   userLng: Joi.number().optional(),
+  placementPriority: Joi.boolean().optional(),
+  placementRevision: Joi.string().length(64).hex().optional(),
   status: Joi.string().valid("pending", "approved", "rejected", "sold").optional()
 }).pattern(/^attr_/, Joi.string().max(200));
 
@@ -189,22 +192,17 @@ router.get("/",
       q,
       governorateId,
       cityId,
-      cities,
       categoryId,
+      subCategoryId,
       minPrice,
       maxPrice,
       conditions,
       verifiedOnly,
       featuredOnly,
-      lat,
-      lng,
-      radiusKm,
       page,
       limit,
       sort,
-      adType,
-      currency,
-      isResellEnabled
+      adType
     } = req.query;
 
     // 1. Mandatory Pagination & Limit Enforcement
@@ -227,16 +225,11 @@ router.get("/",
     };
     filter = applyPublicStoreFilter(filter, await getPublicStoreProfileIds());
     if (adType) filter.adType = adType;
-    if (currency) filter.currency = currency;
-
-    // Strict Marketable Ads Filter
-    if (isResellEnabled === "true" || isResellEnabled === true) {
-      filter.isResellEnabled = true;
-    }
-
     if (governorateId) filter.governorateId = governorateId;
     if (cityId) filter.cityId = cityId;
-    if (categoryId) {
+    if (subCategoryId) {
+      filter.categoryId = new mongoose.Types.ObjectId(subCategoryId);
+    } else if (categoryId) {
       // Get the category and its children to include subcategory ads
       const Category = (await import("../models/Category.js")).default;
       const category = await Category.findById(categoryId).lean();
@@ -257,10 +250,6 @@ router.get("/",
         filter.categoryId = new mongoose.Types.ObjectId(categoryId);
       }
     }
-    if (cities) {
-      const arr = String(cities).split(",").map((s) => s.trim()).filter(Boolean);
-      if (arr.length) filter.cityId = { $in: arr };
-    }
     if (minPrice || maxPrice) {
       filter.price = {};
       if (minPrice) filter.price.$gte = Number(minPrice);
@@ -272,72 +261,17 @@ router.get("/",
       if (condValues.length) filter.condition = { $in: condValues };
     }
     if (featuredOnly === "true") filter.featured = true;
-    const hasGeo = typeof lat !== "undefined" && typeof lng !== "undefined" && typeof radiusKm !== "undefined";
-    if (hasGeo) {
-      const la = Number(lat);
-      const ln = Number(lng);
-      const r = Number(radiusKm);
-      if (Number.isFinite(la) && Number.isFinite(ln) && Number.isFinite(r) && r > 0) {
-        const rad = r / 6378.1;
-        filter.location = { $geoWithin: { $centerSphere: [[ln, la], rad] } };
-      }
-    }
-
-    // Advanced search: filter by dynamic category attributes (attr_<attributeId>=value)
-    const attributeQueryEntries = Object.entries(req.query || {}).filter(
-      ([key, value]) => key.startsWith("attr_") && typeof value !== "undefined" && String(value).trim() !== ""
-    );
-
-    if (attributeQueryEntries.length > 0) {
-      const idSets = [];
-
-      for (const [key, rawVal] of attributeQueryEntries) {
-        const attributeId = key.slice("attr_".length);
-        const values = String(rawVal)
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-
-        if (!attributeId || values.length === 0) continue;
-
-        const valueFilter = values.length === 1 ? values[0] : { $in: values };
-
-        const rows = await ListingAttributeValue.find({
-          attributeId,
-          value: valueFilter
-        })
-          .select("listingId")
-          .lean();
-
-        const ids = rows.map((r) => String(r.listingId));
-        idSets.push(new Set(ids));
-      }
-
-      if (idSets.length > 0) {
-        let common = idSets[0];
-        for (let i = 1; i < idSets.length; i++) {
-          const next = idSets[i];
-          common = new Set([...common].filter((id) => next.has(id)));
-          if (!common.size) break;
-        }
-
-        // If no listing matches all attribute filters, force an empty result
-        if (!common.size) {
-          filter._id = { $in: [] };
-        } else {
-          filter._id = {
-            $in: [...common].map((id) => new mongoose.Types.ObjectId(id))
-          };
-        }
-      }
-    }
+    await applyAdditionalAdSearchFilters(filter, req.query);
     let sortSpec = { publishedAt: -1, createdAt: -1 };
     if (sort === "featured") sortSpec = { featured: -1, publishedAt: -1, createdAt: -1 };
     else if (sort === "price_asc" || sort === "cheap") sortSpec = { price: 1, publishedAt: -1, createdAt: -1 };
     else if (sort === "price_desc" || sort === "expensive") sortSpec = { price: -1, publishedAt: -1, createdAt: -1 };
     else if (sort === "old") sortSpec = { publishedAt: 1, createdAt: 1 };
     else if (sort === "views") sortSpec = { viewCount: -1, publishedAt: -1, createdAt: -1 };
-    const p = Math.max(parseInt(page, 10) || 1, 1);
+    const placement = req.query.placementPriority ? await getPlacementPriority() : null;
+    const revisionChanged = Boolean(placement && req.query.placementRevision
+      && req.query.placementRevision !== placement.revision);
+    const p = revisionChanged ? 1 : page;
     const l = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
 
     // If verifiedOnly, we need to join with User collection
@@ -351,7 +285,7 @@ router.get("/",
       filter.userId = { $in: verifiedUserIds };
     }
 
-    baseQuery = Ad.find(filter)
+    const findPage = (queryFilter, offset, size) => Ad.find(queryFilter)
       .select("_id title price currency priceOnContact images condition isAvailable isAvailableForDelivery inventoryEnabled stockQuantity discountEnabled discountType discountValue adType categoryId governorateId cityId userId storeProfileId featured isWelcomePromoted viewCount views contactsCount createdAt publishedAt expiresAt")
       .populate("governorateId", "name")
       .populate("cityId", "name")
@@ -365,15 +299,34 @@ router.get("/",
       })
       .populate("userId", "name avatar verificationStatus role isVerifiedSeller isTrustedReseller sellerRating resellerRating sellerReviewsCount")
       .populate("storeProfileId", "storeName slug logo businessActivity storeType status")
-      .sort(sortSpec)
-      .skip((p - 1) * l)
-      .limit(l)
+      .sort(placement ? { ...sortSpec, _id: -1 } : sortSpec)
+      .skip(offset)
+      .limit(size)
       .lean();
     countQuery = Ad.countDocuments(filter);
-
+    const offset = (p - 1) * l;
+    if (placement?.ids.length) {
+      const pinned = { _id: { $in: placement.ids }, "images.0": { $exists: true } };
+      const pinnedFilter = { $and: [filter, pinned] };
+      const normalFilter = { $and: [filter, { $nor: [pinned] }] };
+      baseQuery = (async () => {
+        const pinnedCount = await Ad.countDocuments(pinnedFilter);
+        const pinnedSize = Math.min(l, Math.max(0, pinnedCount - offset));
+        const [first, second] = await Promise.all([
+          pinnedSize ? findPage(pinnedFilter, offset, pinnedSize) : [],
+          pinnedSize < l ? findPage(normalFilter, Math.max(0, offset - pinnedCount), l - pinnedSize) : []
+        ]);
+        return [...first, ...second];
+      })();
+    } else {
+      baseQuery = findPage(filter, offset, l);
+    }
     const [rawList, total] = await Promise.all([baseQuery, countQuery]);
     const list = await applyStorePlanFeatures(rawList);
-    res.json({ items: list, page: p, limit: l, total, pages: Math.ceil(total / l) });
+    res.json({
+      items: list, page: p, limit: l, total, pages: Math.ceil(total / l),
+      ...(placement && { placementRevision: placement.revision, placementRefreshInMs: placement.refreshInMs })
+    });
   } catch (error) {
     console.error("Ads GET error:", error);
     res.status(500).json({ error: error.message || "Server error" });
@@ -442,6 +395,9 @@ router.get("/smart-search",
 
     const userId = req.user?.id || null;
 
+    const placement = req.query.placementPriority ? await getPlacementPriority() : null;
+    const revisionChanged = Boolean(placement && req.query.placementRevision
+      && req.query.placementRevision !== placement.revision);
     const result = await SmartSearchService.search({
       query: q,
       categoryId,
@@ -458,9 +414,11 @@ router.get("/smart-search",
       userId,
       adType,
       isResellEnabled,
-      page: parseInt(page, 10) || 1,
+      page: revisionChanged ? 1 : parseInt(page, 10) || 1,
       limit: parseInt(limit, 10) || 20,
-      sort: sort || "new"
+      sort: sort || "new",
+      placement,
+      additionalFilters: req.query
     });
 
     if (q) {
@@ -468,7 +426,10 @@ router.get("/smart-search",
     }
 
     if (Array.isArray(result.items)) result.items = await applyStorePlanFeatures(result.items);
-    res.json(result);
+    res.json({
+      ...result,
+      ...(placement && { placementRevision: placement.revision, placementRefreshInMs: placement.refreshInMs })
+    });
   } catch (error) {
     console.error("Smart search error:", error);
     res.status(500).json({ error: "Search failed", message: error.message });

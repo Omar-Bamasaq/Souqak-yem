@@ -29,7 +29,7 @@ import {
   normalizeStoreAdvancedCustomization
 } from "../utils/storeAdvancedCustomization.js";
 import { getStoreProductPricing, isValidStoreDiscount } from "../utils/storeProductPricing.js";
-import { getPublicStoreProfileIds } from "../utils/storePublicVisibility.js";
+import { getPublicStoreProfileIds, getVerifiedPublicStores } from "../utils/storePublicVisibility.js";
 import { findDraftActionResult, getIncompleteDraftForSubmission, markDraftCompleted } from "../services/draftActions.js";
 import { draftActionWritePauseMiddleware } from "../services/draftActionWritePause.js";
 import {
@@ -427,6 +427,21 @@ function ownerStoreFilter(userId, storeType) {
 router.get("/activities", (req, res) => {
   if (req.query.type === "family-production") return res.json(listFamilyProductionActivities());
   return res.json(listStoreActivities());
+});
+
+router.get("/discovery/verified", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { cursor } = req.query;
+  if (cursor !== undefined && (typeof cursor !== "string" || !/^[a-f\d]{24}$/i.test(cursor))) {
+    return res.status(400).json({ error: "Invalid store cursor" });
+  }
+
+  try {
+    return res.json(await getVerifiedPublicStores(cursor ? new mongoose.Types.ObjectId(cursor) : undefined));
+  } catch (err) {
+    console.error("Failed to load verified stores:", err);
+    return res.status(500).json({ error: "Failed to load verified stores" });
+  }
 });
 
 router.get("/directory", async (req, res) => {
