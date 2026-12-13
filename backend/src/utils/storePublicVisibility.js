@@ -1,6 +1,7 @@
 import StoreProfile from "../models/StoreProfile.js";
 import StoreSubscription from "../models/StoreSubscription.js";
 import { applySeoQueryTimeout } from "../services/seoCache.js";
+import User from "../models/User.js";
 
 export function isPublicStoreEligible(storeProfile, subscription, now = new Date()) {
   return Boolean(
@@ -36,6 +37,66 @@ export async function getPublicStoreProfileIds(now = new Date(), { maxTimeMS } =
   return stores
     .filter((store) => isPublicStoreEligible(store, latestByStore.get(String(store._id)), now))
     .map((store) => store._id);
+}
+
+export async function getVerifiedPublicStores(beforeId, now = new Date()) {
+  const pageSize = 12;
+  const filter = { status: "active" };
+  if (beforeId) filter._id = { $lt: beforeId };
+
+  const stores = await StoreProfile.aggregate([
+    { $match: filter },
+    { $sort: { _id: -1 } },
+    { $project: { userId: 1, storeName: 1, slug: 1, logo: 1, cover: 1 } },
+    {
+      $lookup: {
+        from: User.collection.name,
+        localField: "userId",
+        foreignField: "_id",
+        pipeline: [
+          {
+            $match: {
+              verificationStatus: "verified",
+              verificationExpiryDate: { $gt: now },
+              isDisabled: { $ne: true },
+              isDeleted: { $ne: true }
+            }
+          },
+          { $project: { _id: 1 } }
+        ],
+        as: "verifiedOwner"
+      }
+    },
+    { $match: { "verifiedOwner.0": { $exists: true } } },
+    {
+      $lookup: {
+        from: StoreSubscription.collection.name,
+        localField: "_id",
+        foreignField: "storeId",
+        pipeline: [
+          { $sort: { createdAt: -1, _id: -1 } },
+          { $limit: 1 },
+          { $match: { status: "active", $or: [{ endDate: null }, { endDate: { $gt: now } }] } },
+          { $project: { _id: 1 } }
+        ],
+        as: "publicSubscription"
+      }
+    },
+    { $match: { "publicSubscription.0": { $exists: true } } },
+    { $limit: pageSize + 1 },
+    {
+      $project: {
+        storeName: 1,
+        slug: 1,
+        image: { $ifNull: [{ $cond: ["$logo", "$logo", null] }, "$cover", null] }
+      }
+    }
+  ]);
+  const items = stores.slice(0, pageSize);
+  return {
+    items,
+    nextCursor: stores.length > pageSize ? String(items.at(-1)._id) : null
+  };
 }
 
 export function applyPublicStoreFilter(filter, storeProfileIds) {

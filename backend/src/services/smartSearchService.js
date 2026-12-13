@@ -1,6 +1,7 @@
 import Ad from "../models/Ad.js";
 import { applyPublicStoreFilter, getPublicStoreProfileIds } from "../utils/storePublicVisibility.js";
 import mongoose from "mongoose";
+import { applyAdditionalAdSearchFilters } from "./adSearchFilters.js";
 
 /**
  * Arabic spelling dictionary for common words and corrections
@@ -545,7 +546,9 @@ class SmartSearchService {
     adType = null,
     page = 1,
     limit = 20,
-    sort = "new"
+    sort = "new",
+    placement = null,
+    additionalFilters = {}
   }) {
     const startTime = Date.now();
 
@@ -574,7 +577,11 @@ class SmartSearchService {
       originalQuery, categoryId, subCategoryId, governorateId, cityId,
       minPrice, maxPrice, conditions: finalCondition, page, limit, sort: finalSort,
       verifiedOnly, featuredOnly, userLat, userLng, userId, adType: finalAdType,
-      publicStoreProfileIds: publicStoreProfileIds.map(String).sort()
+      publicStoreProfileIds: publicStoreProfileIds.map(String).sort(),
+      placementRevision: placement?.revision,
+      extraFilters: Object.entries(additionalFilters).filter(([key]) =>
+        ["cities", "currency", "isResellEnabled", "lat", "lng", "radiusKm"].includes(key) || key.startsWith("attr_")
+      ).sort()
     };
     const cacheKey = this.getCacheKey(cacheParams);
     const cachedResult = this.getCachedResult(cacheKey);
@@ -595,6 +602,7 @@ class SmartSearchService {
       expiresAt: { $gt: new Date() },
       isArchived: { $ne: true },
       sold: { $ne: true },
+      isVisible: { $ne: false },
       isDeleted: { $ne: true }
     };
     filter = applyPublicStoreFilter(filter, publicStoreProfileIds);
@@ -707,9 +715,11 @@ class SmartSearchService {
       filter.featured = true;
     }
 
-    if (adType) {
-      filter.adType = adType;
+    if (adType || finalAdType) {
+      filter.adType = adType || finalAdType;
     }
+
+    await applyAdditionalAdSearchFilters(filter, additionalFilters);
 
     // Execute search
     let ads = await Ad.find(filter)
@@ -784,7 +794,17 @@ class SmartSearchService {
       ads = ads.filter(a => a?.featured === true);
     }
 
-    ads = this.sortAds(ads, finalSort);
+    ads = this.sortAds(ads, finalSort, Boolean(placement));
+    if (placement?.ids.length) {
+      const pinnedIds = new Set(placement.ids.map(String));
+      const pinned = [];
+      const normal = [];
+      for (const ad of ads) {
+        const group = pinnedIds.has(String(ad._id)) && ad.images?.length ? pinned : normal;
+        group.push(ad);
+      }
+      ads = [...pinned, ...normal];
+    }
 
     // Apply pagination
     const total = ads.length;
@@ -810,14 +830,15 @@ class SmartSearchService {
     return result;
   }
 
-  static sortAds(ads, sort) {
+  static sortAds(ads, sort, stablePagination = false) {
     const s = String(sort || "new").toLowerCase();
     const copy = [...ads];
 
     const compareByDate = (a, b, direction = "desc") => {
       const aDate = new Date(a.publishedAt || a.createdAt || 0).getTime();
       const bDate = new Date(b.publishedAt || b.createdAt || 0).getTime();
-      return direction === "asc" ? aDate - bDate : bDate - aDate;
+      const dateOrder = direction === "asc" ? aDate - bDate : bDate - aDate;
+      return dateOrder || (stablePagination ? String(b._id).localeCompare(String(a._id)) : 0);
     };
 
     const featuredComparator = (a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured));

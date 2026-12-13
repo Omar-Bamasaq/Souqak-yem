@@ -24,10 +24,17 @@ if (!fs.existsSync(viteEntry)) {
 await runAtomicPrerender({
   distDirectory,
   generate: async (stagingDirectory) => {
-    execFileSync(process.execPath, [viteEntry, "build", "--mode", viteMode, "--outDir", stagingDirectory], {
-      cwd: frontendDirectory,
-      env: process.env,
-      stdio: "inherit"
+    // Load the native ESM config without the config bundler traversing outside the workspace.
+    const [{ build }, { default: config }] = await Promise.all([
+      import("vite"),
+      import("../vite.config.js")
+    ]);
+    await build({
+      ...config,
+      configFile: false,
+      root: frontendDirectory,
+      mode: viteMode,
+      build: { ...config.build, outDir: stagingDirectory }
     });
     const builtTemplatePath = path.join(stagingDirectory, "index.html");
     const builtTemplate = await fs.promises.readFile(builtTemplatePath, "utf8");

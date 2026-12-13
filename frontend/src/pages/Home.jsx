@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../store/AuthContext.jsx";
@@ -15,6 +15,8 @@ import { isTrackingQueryParameter } from "../lib/siteUrl.js";
 import IncompleteActions from "../components/IncompleteActions.jsx";
 import ServiceFeatureCarousel from "../components/ServiceFeatureCarousel.jsx";
 import ExpiringAuctions from "../components/ExpiringAuctions.jsx";
+import VerifiedStores from "../components/VerifiedStores.jsx";
+import { usePlacementRefresh } from "../hooks/usePlacementRefresh.js";
 
 const EMPTY_GOVERNORATES = [];
 
@@ -65,6 +67,9 @@ export default function Home() {
   const [cities, setCities] = useState([]);
   const [popularTags, setPopularTags] = useState([]);
   const [loading, setLoading] = useState(false);
+  const placementRevision = useRef(null);
+  const [placementDeadline, setPlacementDeadline] = useState(null);
+  const [placementRefresh, setPlacementRefresh] = useState(0);
   const [pages, setPages] = useState(1);
   const [showAdvancedModal, setShowAdvancedModal] = useState(false);
   const [recentlyViewed, setRecentlyViewed] = useState([]);
@@ -119,8 +124,13 @@ export default function Home() {
     navigate(`/search?${params.toString()}`);
   };
 
-  const load = useCallback(async () => {
-    if (loading) return;
+  const refreshPlacement = useCallback(() => {
+    if (page > 1) updateFilters({ page: 1 });
+    else setPlacementRefresh((previous) => previous + 1);
+  }, [page, updateFilters]);
+  usePlacementRefresh(placementDeadline, refreshPlacement);
+
+  const load = useCallback(async (signal) => {
     setLoading(true);
     try {
       const currentLimit = 20;
@@ -133,13 +143,19 @@ export default function Home() {
         maxPrice: maxPrice || undefined,
         page: isInitialRestore ? 1 : page,
         limit: isInitialRestore ? page * currentLimit : currentLimit,
-        sort
+        sort,
+        placementPriority: true,
+        placementRevision: page > 1 ? placementRevision.current ?? undefined : undefined
       };
 
-      const res = await api.get("/ads", { params });
+      const res = await api.get("/ads", { params, signal });
+      if (signal.aborted) return;
       const data = res.data && res.data.items ? res.data : { items: res.data, page: 1, pages: 1 };
+      placementRevision.current = data.placementRevision;
+      setPlacementDeadline(data.placementRefreshInMs == null ? null : Date.now() + data.placementRefreshInMs);
+      if (params.page > 1 && data.page === 1) updateFilters({ page: 1 });
       
-      if (page === 1 || isInitialRestore) {
+      if (page === 1 || data.page === 1 || isInitialRestore) {
         setProducts(data.items || []);
       } else {
         setProducts((prev) => [...prev, ...(data.items || [])]);
@@ -153,17 +169,20 @@ export default function Home() {
         prefetchNextPage(params, page, totalPages);
       }
     } catch (err) {
+      if (signal.aborted) return;
       console.error("Error loading ads:", err);
       setProducts([]);
       setPages(1);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [q, governorateId, minPrice, maxPrice, page, sort]);
+  }, [q, governorateId, minPrice, maxPrice, page, sort, updateFilters]);
 
   useEffect(() => {
-    load();
-  }, [load, q, governorateId, minPrice, maxPrice, page, sort]);
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load, placementRefresh]);
 
   useEffect(() => {
     setGovernorates(governoratesData);
@@ -406,6 +425,8 @@ export default function Home() {
             })}
           </div>
         </section>
+
+        <VerifiedStores />
 
         {/* Recently Viewed Section */}
         {recentlyViewed.length > 0 && (

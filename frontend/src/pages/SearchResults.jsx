@@ -4,6 +4,7 @@ import { useApi } from "../api/axios.js";
 import ProductCard from "../components/ProductCard.jsx";
 import SponsoredAdSlot from "../components/SponsoredAdSlot.jsx";
 import AdvancedSearchModal from "../components/AdvancedSearchModal.jsx";
+import { usePlacementRefresh } from "../hooks/usePlacementRefresh.js";
 
 export default function SearchResults() {
   const [searchParams] = useSearchParams();
@@ -25,6 +26,9 @@ export default function SearchResults() {
   const [showAdvancedModal, setShowAdvancedModal] = useState(false);
   const [searchInput, setSearchInput] = useState(searchParams.get("q") || "");
   const sentinelRef = useRef(null);
+  const placementRevision = useRef(null);
+  const [placementDeadline, setPlacementDeadline] = useState(null);
+  const [placementRefresh, setPlacementRefresh] = useState(0);
 
   // Update local search input when URL param changes
   useEffect(() => {
@@ -43,86 +47,65 @@ export default function SearchResults() {
     navigate(`/search?${newParams.toString()}`);
   };
 
-  const loadResults = useCallback(async () => {
-    // If loading is true, don't start a new request, unless it's the initial load
-    // but we check it inside to avoid double loading.
+  const refreshPlacement = useCallback(() => {
+    if (page > 1) setPage(1);
+    else setPlacementRefresh((previous) => previous + 1);
+  }, [page]);
+  usePlacementRefresh(placementDeadline, refreshPlacement);
+
+  const loadResults = useCallback(async (signal) => {
     setLoading(true);
+    const limit = 20;
+    const allowedParams = ["q", "categoryId", "governorateId", "cityId", "cities", "minPrice", "maxPrice", "conditions", "verifiedOnly", "featuredOnly", "lat", "lng", "radiusKm", "sort", "adType", "currency", "isResellEnabled", "subCategoryId", "userLat", "userLng", "status"];
+    const params = {
+      page,
+      limit,
+      placementPriority: true,
+      placementRevision: page > 1 ? placementRevision.current ?? undefined : undefined
+    };
+    for (const [key, value] of searchParams.entries()) {
+      if (allowedParams.includes(key) || key.startsWith("attr_")) params[key] = value;
+    }
+
     try {
-      const currentLimit = 20;
-      const isInitialRestore = page > 1 && ads.length === 0;
-
-      const allowedParams = ["q", "page", "limit", "categoryId", "governorateId", "cityId", "cities", "minPrice", "maxPrice", "conditions", "verifiedOnly", "featuredOnly", "lat", "lng", "radiusKm", "sort", "adType", "currency", "isResellEnabled", "subCategoryId", "userLat", "userLng", "status"];
-      const params = {
-        page: isInitialRestore ? 1 : page,
-        limit: isInitialRestore ? page * currentLimit : currentLimit
-      };
-
-      for (const [key, value] of searchParams.entries()) {
-        if ((allowedParams.includes(key) || key.startsWith("attr_")) && key !== "page" && key !== "limit") {
-          params[key] = value;
-        }
+      let response;
+      try {
+        response = await api.get("/ads/smart-search", { params, signal });
+      } catch (error) {
+        if (signal.aborted) return;
+        console.error("Smart search failed:", error);
+        response = await api.get("/ads", { params, signal });
       }
-
-      // Use smart search endpoint
-      const response = await api.get("/ads/smart-search", { params });
+      if (signal.aborted) return;
       const data = response.data;
-      
+      placementRevision.current = data.placementRevision;
+      setPlacementDeadline(data.placementRefreshInMs == null ? null : Date.now() + data.placementRefreshInMs);
+
       const newItems = data.items || [];
-      if (page === 1 || isInitialRestore) setAds(newItems);
-      else setAds(prev => [...prev, ...newItems]);
-      
-      const totalCount = data.total || 0;
-      setTotalPages(Math.ceil(totalCount / currentLimit) || 1);
-      setTotal(totalCount);
-      
-      // Smart search metadata
+      if (page === 1 || data.page === 1) setAds(newItems);
+      else setAds((previous) => [...previous, ...newItems]);
+      if (page > 1 && data.page === 1) setPage(1);
+      setTotalPages(data.pages || 1);
+      setTotal(data.total || 0);
       setSpellingSuggestion(data.spellingSuggestion);
       setOriginalQuery(data.originalQuery || "");
       setAutoFilters(data.autoFilters || {});
       setSearchTime(data.searchTime || 0);
       setFromCache(data.fromCache || false);
     } catch (error) {
+      if (signal.aborted) return;
       console.error("Error loading search results:", error);
-      // Fallback to regular search if smart search fails
-      try {
-        const currentLimit = 20;
-        const isInitialRestore = page > 1 && ads.length === 0;
-        const allowedParams = ["q", "page", "limit", "categoryId", "governorateId", "cityId", "cities", "minPrice", "maxPrice", "conditions", "verifiedOnly", "featuredOnly", "lat", "lng", "radiusKm", "sort", "adType", "currency", "isResellEnabled", "subCategoryId", "userLat", "userLng", "status"];
-        const params = { 
-          page: isInitialRestore ? 1 : page, 
-          limit: isInitialRestore ? page * currentLimit : currentLimit 
-        };
-        for (const [key, value] of searchParams.entries()) {
-          if ((allowedParams.includes(key) || key.startsWith("attr_")) && key !== "page" && key !== "limit") {
-            params[key] = value;
-          }
-        }
-        const response = await api.get("/ads", { params });
-        const data = response.data;
-        const newItems = data.items || [];
-        if (page === 1 || isInitialRestore) setAds(newItems);
-        else setAds(prev => [...prev, ...newItems]);
-        
-        const totalCount = data.total || 0;
-        setTotalPages(Math.ceil(totalCount / currentLimit) || 1);
-        setTotal(totalCount);
-        // Reset smart search states on fallback
-        setSpellingSuggestion(null);
-        setOriginalQuery("");
-        setSearchTime(0);
-        setFromCache(false);
-      } catch (fallbackError) {
-        console.error("Fallback search also failed:", fallbackError);
-        setAds([]);
-      }
+      setAds([]);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [searchParams, page, api]); // removed ads.length to avoid loop
+  }, [searchParams, page, api]);
 
   useEffect(() => {
-    loadResults();
-  }, [loadResults]);
+    const controller = new AbortController();
+    void loadResults(controller.signal);
+    return () => controller.abort();
+  }, [loadResults, placementRefresh]);
 
   // Infinite Scroll Observer
   useEffect(() => {
