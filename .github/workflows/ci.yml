@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      JWT_ACCESS_SECRET: ci-test-access-key-not-for-production
+      JWT_REFRESH_SECRET: ci-test-refresh-key-not-for-production
+      SOUQAK_DESIGN_LOCAL_MONGOD: /usr/bin/mongod
+      RUN_IMPORT_DRY_RUN_MONGO_INTEGRATION: "YES"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install MongoDB for isolated integration tests
+        run: |
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc |
+            sudo gpg --dearmor --output /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo 'deb [signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse' |
+            sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+          sudo apt-get update
+          sudo apt-get install -y mongodb-org-server
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -- --test-concurrency=4
+
+  frontend:
+    name: Frontend tests and production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      SEO_PRERENDER_DATA_SOURCE: local
+      SEO_PRERENDER_TEST_MODE: "true"
+      SEO_PRERENDER_SNAPSHOT_PATH: ${{ runner.temp }}/souqak-ci-snapshot.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Generate synthetic public snapshot
+        run: |
+          node --input-type=module <<'NODE'
+          import { writeFile } from "node:fs/promises";
+          import {
+            PRERENDER_SNAPSHOT_SCHEMA_VERSION,
+            validatePrerenderSnapshot
+          } from "./scripts/validatePrerenderSnapshot.mjs";
+
+          const category = {
+            _id: "111111111111111111111111",
+            slug: "ci-category",
+            name: "CI category",
+            description: "Synthetic public category for CI",
+            status: "active",
+            parentId: null,
+            image: null,
+            children: []
+          };
+          const ad = {
+            _id: "222222222222222222222222",
+            slug: "ci-listing",
+            title: "CI listing",
+            description: "Synthetic public listing for CI",
+            status: "approved",
+            isDeleted: false,
+            isVisible: true,
+            isArchived: false,
+            sold: false,
+            expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+            adType: "sell",
+            price: 100,
+            currency: "YER",
+            priceOnContact: false,
+            images: [],
+            categoryId: { _id: category._id, slug: category.slug, name: category.name }
+          };
+          const snapshot = {
+            metadata: {
+              source: "authorized-local-export",
+              sourceDatabase: "authorized-local-database-export",
+              schemaVersion: PRERENDER_SNAPSHOT_SCHEMA_VERSION,
+              exportedAt: new Date().toISOString()
+            },
+            categories: [category],
+            ads: [ad],
+            categorySsgDataBySlug: {
+              [category.slug]: { category, breadcrumbs: [], subcategories: [], ads: [ad] }
+            }
+          };
+          validatePrerenderSnapshot(snapshot);
+          await writeFile(process.env.SEO_PRERENDER_SNAPSHOT_PATH, JSON.stringify(snapshot));
+          NODE
+      - run: npm run build
+      - name: Verify generated routes and sitemap
+        run: |
+          node scripts/prerenderBuild.mjs --validate dist
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFile } from "node:fs/promises";
+          const manifest = JSON.parse(await readFile("dist/prerender-manifest.json", "utf8"));
+          assert.ok(manifest.staticPaths.includes("/"));
+          assert.ok(manifest.categoryPaths.includes("/category/ci-category"));
+          assert.ok(manifest.adPaths.includes("/ad/222222222222222222222222/ci-listing"));
+          NODE
