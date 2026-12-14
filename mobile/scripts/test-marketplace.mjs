@@ -1,0 +1,78 @@
+﻿import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { decodeAds, decodeAuctions, decodeCampaigns, decodeVerified } from '../src/api/marketplace.ts';
+import { collapsePages, publicImage } from '../src/features/marketplace/presentation.ts';
+
+const origin = 'http://127.0.0.1:5000';
+const uri = 'mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true';
+const require = createRequire(new URL('../../backend/package.json', import.meta.url));
+const { MongoClient } = require('mongoose').mongo;
+async function get(path) {
+  const response = await fetch(origin + path, { credentials: 'omit', signal: AbortSignal.timeout(8000), redirect: 'error' });
+  assert.equal(response.status, 200, path);
+  return response.json();
+}
+const readAds = async (suffix = '') => decodeAds(await get('/api/ads?limit=20&placementPriority=true' + suffix));
+
+test('marketplace reads concrete Express and MongoDB data without modifying commercial rules', async (t) => {
+  const client = await MongoClient.connect(uri);
+  t.after(() => client.close());
+  const db = client.db();
+  const index = await db.collection('ads').findOne({ nat005Fixture: 0 });
+  assert.ok(index, 'Start the isolated API with --market-fixtures');
+  const first = await readAds();
+  assert.equal(first.items.length, 20);
+  assert.ok(first.pages >= 18);
+  assert.equal(first.items[0].id, String(index._id));
+  assert.equal(first.items[0].originalPrice, 52000);
+  assert.equal(first.items[0].price, 44200);
+  assert.ok(first.items[0].sponsoredUntil > Date.now());
+  assert.equal(first.items[0].location, 'عدن · كريتر');
+  assert.ok(first.items.some((ad) => ad.onContact));
+  assert.ok(first.items.some((ad) => ad.images.length === 0));
+  assert.ok(['YER_ADEN','YER_SANAA','SAR','USD'].every((value) => first.items.some((ad) => ad.currency === value)));
+  const next = await readAds('&page=2&placementRevision=' + first.revision);
+  assert.equal(next.page, 2);
+  assert.equal(collapsePages([first, next]).length, 40);
+  const picture = await fetch(publicImage(origin, first.items[0].images[0]));
+  assert.equal(picture.status, 200);
+  assert.match(picture.headers.get('content-type'), /image\/webp/);
+  await picture.arrayBuffer();
+  const detail = await get('/api/ads/' + first.items[0].id);
+  assert.equal(detail.title, first.items[0].title);
+  assert.ok((await get('/api/categories/main')).some((item) => item.slug === 'nat005-phones'));
+
+  const verified = decodeVerified(await get('/api/stores/discovery/verified'));
+  assert.equal(verified.items.length, 12);
+  assert.ok(verified.nextCursor);
+  const more = decodeVerified(await get('/api/stores/discovery/verified?cursor=' + verified.nextCursor));
+  assert.equal(more.items.length, 2);
+  assert.equal(new Set([...verified.items, ...more.items].map(({ id }) => id)).size, 14);
+  assert.ok([...verified.items, ...more.items].every(({ slug }) => !/-(14|15)$/.test(slug)));
+  assert.equal((await get('/api/stores/' + verified.items[0].slug)).store.slug, verified.items[0].slug);
+
+  const auctions = decodeAuctions(await get('/api/auctions?status=live&sort=endingSoon&page=1&pageSize=50'));
+  assert.ok(auctions.length >= 3, 'Eligible synthetic auctions must reach the public response');
+  assert.equal(auctions.filter(({ endAt }) => endAt - Date.now() < 86_400_000).length, 2);
+  assert.ok((await get('/api/auctions/' + auctions[0].id)).auction);
+
+  const query = '/api/purchase-requests/campaigns?position=';
+  for (const position of ['home', 'between_ads', 'category']) {
+    const slots = decodeCampaigns(await get(query + position));
+    assert.equal(slots.length, 2);
+    assert.ok(slots.every(({ endsAt }) => endsAt > Date.now()));
+  }
+  const campaign = await db.collection('purchaserequests').findOne({ nat005Placement: 78 });
+  const old = campaign.campaign.startsAt;
+  try {
+    await db.collection('purchaserequests').updateOne({ _id: campaign._id },
+      { $set: { 'campaign.startsAt': new Date(Date.now() - 1000) } });
+    const restart = await readAds('&page=2&placementRevision=' + first.revision);
+    assert.equal(restart.page, 1);
+    assert.notEqual(restart.revision, first.revision);
+    assert.equal(decodeCampaigns(await get(query + 'home')).length, 3);
+  } finally {
+    await db.collection('purchaserequests').updateOne({ _id: campaign._id }, { $set: { 'campaign.startsAt': old } });
+  }
+});

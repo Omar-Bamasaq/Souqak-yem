@@ -1,0 +1,114 @@
+﻿import { asRecord } from './contracts.ts';
+
+const identifier = /^[a-f\d]{24}$/i;
+export function isPublicId(value: unknown): value is string {
+  return typeof value === 'string' && identifier.test(value);
+}
+export function isPublicSlug(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 160 && /^[\p{L}\p{N}_-]+$/u.test(value);
+}
+const str = (value: unknown, max = 256) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+const date = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? Date.parse(value) : null;
+const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+const pictures = (value: unknown) => Array.isArray(value) ? value.slice(0, 10).map((item) => str(item, 600)).filter(Boolean) : [];
+const named = (value: unknown) => str(asRecord(value)?.name);
+const currencies = ['YER', 'YER_ADEN', 'YER_SANAA', 'SAR', 'USD'] as const;
+export type Currency = typeof currencies[number];
+const currency = (value: unknown) => currencies.find((item) => item === value) ?? null;
+function list<T>(value: unknown, decode: (item: unknown) => T, maximum: number) {
+  if (!Array.isArray(value) || value.length > maximum) throw new Error('Invalid marketplace list');
+  return value.map(decode);
+}
+
+export function decodeAd(value: unknown) {
+  const data = asRecord(value);
+  const title = str(data?.title);
+  if (!isPublicId(data?._id) || !title) throw new Error('Invalid ad');
+  const price = number(data.price);
+  const originalPrice = number(data.originalPrice);
+  const unitPrice = number(data.unitPrice);
+  const discount = data.discountEnabled === true && originalPrice !== null && unitPrice !== null && unitPrice < originalPrice;
+  const user = asRecord(data.userId);
+  return {
+    id: data._id, title, images: pictures(data.images), description: str(data.description, 12000),
+    currency: currency(data.currency), price: discount ? unitPrice : price,
+    originalPrice: discount ? originalPrice : null, onContact: data.priceOnContact === true,
+    featured: data.featured === true, welcome: data.isWelcomePromoted === true,
+    sellerVerified: user?.isVerifiedSeller === true && user.verificationStatus === 'verified',
+    condition: str(data.condition), adType: data.adType === 'order' ? 'order' : 'sell',
+    location: [named(data.governorateId), named(data.cityId)].filter(Boolean).join(' · '),
+    available: typeof data.isAvailable === 'boolean' ? data.isAvailable : null,
+    delivery: data.isAvailableForDelivery === true,
+    stock: data.inventoryEnabled === true ? number(data.stockQuantity) : null,
+    expiresAt: date(data.expiresAt),
+    sponsoredUntil: date(data.placementSponsoredUntil),
+  };
+}
+export type Ad = ReturnType<typeof decodeAd>;
+export function decodeAds(value: unknown) {
+  const data = asRecord(value);
+  const page = number(data?.page);
+  const pages = number(data?.pages);
+  const revision = data?.placementRevision;
+  if (!page || !Number.isInteger(page) || pages === null || !Number.isInteger(pages) ||
+      typeof revision !== 'string' || !/^[a-f\d]{64}$/i.test(revision)) throw new Error('Invalid ads pagination');
+  return { page, pages, revision, receivedAt: 0, refreshInMs: number(data?.placementRefreshInMs), items: list(data?.items, decodeAd, 100) };
+}
+export type AdsPage = ReturnType<typeof decodeAds>;
+
+function decodeStore(value: unknown) {
+  const data = asRecord(value);
+  const name = str(data?.storeName);
+  if (!isPublicId(data?._id) || !isPublicSlug(data.slug) || !name) throw new Error('Invalid store');
+  return { id: data._id, slug: data.slug, name, image: str(data.image || data.logo || data.cover, 600),
+    description: str(data.description, 3000), activity: str(data.businessActivity) };
+}
+export type Store = ReturnType<typeof decodeStore>;
+export function decodeVerified(value: unknown) {
+  const data = asRecord(value);
+  const cursor = data?.nextCursor;
+  if (cursor !== null && !isPublicId(cursor)) throw new Error('Invalid store cursor');
+  return { items: list(data?.items, decodeStore, 12), nextCursor: cursor };
+}
+export function decodeStoreDetail(value: unknown) {
+  const data = asRecord(value);
+  return { store: decodeStore(data?.store), items: list(data?.products ?? data?.ads ?? [], decodeAd, 100) };
+}
+
+function decodeAuction(value: unknown) {
+  const data = asRecord(value);
+  const title = str(data?.title);
+  const endAt = date(data?.endAt);
+  const amount = typeof data?.currentPrice === 'string' && /^\d{1,18}(\.\d{1,8})?$/.test(data.currentPrice)
+    ? data.currentPrice : number(data?.currentPrice);
+  if (!isPublicId(data?.id) || !title || endAt === null || !['live', 'scheduled', 'ended'].includes(String(data.status))) {
+    throw new Error('Invalid auction');
+  }
+  return { id: data.id, title, endAt, amount, currency: currency(data.currency), images: pictures(data.images),
+    status: String(data.status), description: str(data.description, 12000),
+    location: [named(data.governorate), named(data.city)].filter(Boolean).join(' · ') };
+}
+export type Auction = ReturnType<typeof decodeAuction>;
+export function decodeAuctions(value: unknown) {
+  return list(asRecord(value)?.items, decodeAuction, 50);
+}
+export function decodeAuctionDetail(value: unknown) {
+  return decodeAuction(asRecord(value)?.auction);
+}
+
+export function decodeCampaigns(value: unknown) {
+  return list(value, (item) => {
+    const data = asRecord(item);
+    const product = asRecord(data?.product);
+    const endsAt = date(data?.endsAt);
+    const title = str(product?.title);
+    if (!isPublicId(data?._id) || !isPublicId(product?._id) || !title || endsAt === null || data.serviceType !== 'placement') {
+      throw new Error('Invalid campaign');
+    }
+    const seconds = number(data.rotationIntervalSeconds);
+    return { id: data._id, adId: product._id, image: str(product.image, 600), title, endsAt,
+      delay: (seconds && Number.isInteger(seconds) && seconds <= 60 ? seconds : 5) * 1000 };
+  }, 10);
+}
+export type Campaign = ReturnType<typeof decodeCampaigns>;
+export type CampaignPosition = 'home' | 'between_ads' | 'category';

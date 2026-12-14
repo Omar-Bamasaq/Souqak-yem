@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { localSecrets, seedAuthFixtures } from './local-auth-fixtures.mjs';
+import { seedMarketplace } from './local-market-fixtures.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const mobile = path.resolve(path.dirname(script), '..');
@@ -61,7 +62,7 @@ async function assertPortFree(port) {
 
 async function supervise() {
   for (const port of [mongoPort, apiPort]) await assertPortFree(port);
-  const { MongoClient, ObjectId } = require('mongoose').mongo;
+  const { MongoClient, ObjectId, Decimal128 } = require('mongoose').mongo;
   const dbPath = path.join(local, 'mongo');
   mkdirSync(dbPath, { recursive: true });
   mkdirSync(work, { recursive: true });
@@ -118,6 +119,11 @@ async function supervise() {
             $setOnInsert: { singletonKey: 'global', referralProgram: { programEnabled: true } },
           }, { upsert: true });
           await seedAuthFixtures(client.db(), { bcrypt: require('bcryptjs'), ObjectId, password: secrets.password });
+        }
+        if (process.argv.includes('--market-fixtures')) {
+          await seedMarketplace(client.db(), {
+            sharp: require('sharp'), uploads: path.join(backend, 'uploads'), Decimal128,
+          });
         }
         connected = true;
       } catch (error) {

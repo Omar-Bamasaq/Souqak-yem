@@ -1,6 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 
-type PublicFile = 'nat003-appearance' | 'nat003-categories';
+type PublicFile = 'nat003-appearance' | 'nat003-categories' | 'nat005-home';
 
 export async function readPublicFile(key: PublicFile): Promise<unknown> {
   try {

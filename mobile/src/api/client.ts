@@ -2,6 +2,10 @@ import { resolveApiOrigin } from './config.ts';
 import { asRecord, decodeCategories, decodeLiveness, decodeReadiness } from './contracts.ts';
 import { ApiError, kindForStatus } from './errors.ts';
 import { retryAfterMs } from './retry.ts';
+import {
+  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeStoreDetail, decodeVerified,
+  isPublicId, isPublicSlug, type CampaignPosition,
+} from './marketplace.ts';
 
 type Transport = (url: string, options: RequestInit) => Promise<Pick<Response, 'ok' | 'status' | 'headers' | 'json'>>;
 
@@ -83,6 +87,29 @@ export function createApiClient({
 
   return {
     origin,
+    ads: ({ page = 1, revision, category, search, featured }: {
+      page?: number; revision?: string; category?: string; search?: string; featured?: boolean;
+    } = {}, signal?: AbortSignal) => {
+      const params = new URLSearchParams({ page: String(page), limit: '20', placementPriority: 'true' });
+      if (revision) params.set('placementRevision', revision);
+      if (isPublicId(category)) params.set('categoryId', category);
+      if (featured) params.set('featuredOnly', 'true');
+      if (search) params.set('q', search.slice(0, 50).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      return read(`/api/ads?${params}`, decodeAds, signal).then((page) => ({ ...page, receivedAt: Date.now() }));
+    },
+    ad: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/ads/${id}`, decodeAd, signal) : Promise.reject(new ApiError('missing')),
+    verifiedStores: (cursor?: string, signal?: AbortSignal) =>
+      read(`/api/stores/discovery/verified${isPublicId(cursor) ? `?cursor=${cursor}` : ''}`, decodeVerified, signal),
+    store: (slug: string, signal?: AbortSignal) => isPublicSlug(slug)
+      ? read(`/api/stores/${encodeURIComponent(slug)}?limit=20`, decodeStoreDetail, signal)
+      : Promise.reject(new ApiError('missing')),
+    auctions: (signal?: AbortSignal) =>
+      read('/api/auctions?status=live&sort=endingSoon&page=1&pageSize=50', decodeAuctions, signal),
+    auction: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auctions/${id}`, decodeAuctionDetail, signal) : Promise.reject(new ApiError('missing')),
+    campaigns: (position: CampaignPosition, signal?: AbortSignal) =>
+      read(`/api/purchase-requests/campaigns?position=${position}`, decodeCampaigns, signal),
     categories: (signal?: AbortSignal) => read('/api/categories/main', decodeCategories, signal),
     liveness: (signal?: AbortSignal) => read('/api/health/liveness', decodeLiveness, signal),
     readiness: (signal?: AbortSignal) => read('/api/health/readiness', decodeReadiness, signal, true),

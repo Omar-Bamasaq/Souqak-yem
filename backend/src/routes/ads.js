@@ -324,7 +324,11 @@ router.get("/",
     const [rawList, total] = await Promise.all([baseQuery, countQuery]);
     const list = await applyStorePlanFeatures(rawList);
     res.json({
-      items: list, page: p, limit: l, total, pages: Math.ceil(total / l),
+      items: placement ? list.map((ad) => {
+        const endsAt = placement.sponsoredUntil.get(String(ad._id));
+        return endsAt && ad.images?.length ? { ...ad, placementSponsoredUntil: new Date(endsAt) } : ad;
+      }) : list,
+      page: p, limit: l, total, pages: Math.ceil(total / l),
       ...(placement && { placementRevision: placement.revision, placementRefreshInMs: placement.refreshInMs })
     });
   } catch (error) {

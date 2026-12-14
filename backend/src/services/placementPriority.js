@@ -13,6 +13,7 @@ export async function getPlacementPriority(now = new Date()) {
     .lean();
 
   const active = new Map();
+  const sponsoredUntil = new Map();
   let nextChange = Infinity;
   for (const { product, plan, campaign } of campaigns) {
     if (!product || !plan || !campaign.startsAt) continue;
@@ -20,11 +21,16 @@ export async function getPlacementPriority(now = new Date()) {
     const end = campaign.endsAt.getTime();
     if (start >= end) continue;
     nextChange = Math.min(nextChange, start > now ? start : end);
-    if (start <= now) active.set(String(product), product);
+    if (start <= now) {
+      const id = String(product);
+      active.set(id, product);
+      sponsoredUntil.set(id, Math.max(sponsoredUntil.get(id) ?? 0, end));
+    }
   }
 
   return {
     ids: [...active.values()],
+    sponsoredUntil,
     revision: createHash("sha256").update([...active.keys()].sort().join(",")).digest("hex"),
     refreshInMs: Number.isFinite(nextChange) ? Math.max(0, nextChange - Date.now()) : null
   };
