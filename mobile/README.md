@@ -1,6 +1,16 @@
 # سوقك لأندرويد
 
-شاشة تأسيسية عربية لتطبيق React Native باستخدام Expo SDK 58 وTypeScript وExpo Router. معرف نسخة التطوير هو `com.souqak.yem.dev`. يعتمد التطبيق على حزم `mobile/package-lock.json` ويستخدم شعار سوقك الموجود في `frontend/public/pwa/icon-512x512.png` عبر نسخة محلية ضمن `assets/`.
+تطبيق React Native عربي باستخدام Expo SDK 58 وTypeScript وExpo Router. معرف نسخة التطوير هو `com.souqak.yem.dev`. يعتمد التطبيق على حزم `mobile/package-lock.json` ويستخدم شعار سوقك الموجود في `frontend/public/pwa/icon-512x512.png` عبر نسخة محلية ضمن `assets/`.
+
+## بنية التطبيق
+
+- `app/` لمسارات Expo Router، مع Native Stack في الجذر وTabs في `app/(tabs)/`.
+- `src/design/` لألوان المظهر ودلالات الحالات والمسافات والخطوط والحواف والظلال. يحمّل Expo Font وزني IBM Plex Sans Arabic المحليين من `assets/fonts/` مع ترخيص SIL OFL. [مصدر أصول الخط](https://github.com/google/fonts/tree/702964cf46bd1bf33d0745d24bbaac33edf8b8af/ofl/ibmplexsansarabic)
+- `src/components/` للمكونات المشتركة وحالات التحميل والفراغ والخطأ، و`src/features/foundation/` لمحتوى الشاشات التأسيسية.
+- `src/navigation/` لعقد حالة الزائر والمستخدم وأهلية المتجر، ونموذج تبويبات التنقل. تُحفظ حالة التبويب خلال تغير الوجهة، ويتبع زر الرجوع سجل التبويبات.
+- `tests/` لاختبارات نموذج التنقل وحالات المظهر والأزرار باستخدام مشغل Node. ستضاف عقود الشبكة وخدماتها ضمن NAT-003.
+
+يتبع المظهر إعداد النظام افتراضيًا. يتيح زر المظهر في رأس الشاشة اختيار فاتح أو داكن خلال جلسة التطبيق الحالية. الأهلية الممثلة محليًا تخص إظهار الواجهة، ويبدأ التطبيق كزائر إلى أن يتوفر مصدر معتمد للهوية والأهلية.
 
 ## بيئة التطوير
 
@@ -20,6 +30,7 @@ npm.cmd ci
 npx.cmd expo install --check
 npx.cmd expo-doctor
 npm.cmd run typecheck
+npm.cmd test
 adb devices -l
 adb reverse tcp:8081 tcp:8081
 npm.cmd run android

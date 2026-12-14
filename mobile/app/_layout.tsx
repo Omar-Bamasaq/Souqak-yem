@@ -1,10 +1,33 @@
-import { Slot } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppFontProvider, bundledFonts } from '../src/design/fonts';
+import { AppThemeProvider, useAppTheme } from '../src/design/theme';
+
+function Navigation() {
+  const { colors, scheme } = useAppTheme();
+  return (
+    <>
+      <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+    </>
+  );
+}
+
+const fonts = { ...bundledFonts, ...Ionicons.font };
 
 export default function RootLayout() {
+  const [loaded, error] = useFonts(fonts);
+  if (!loaded && !error) return null;
   return (
     <SafeAreaProvider>
-      <Slot />
+      <AppThemeProvider>
+        <AppFontProvider ready={loaded}>
+          <Navigation />
+        </AppFontProvider>
+      </AppThemeProvider>
     </SafeAreaProvider>
   );
 }

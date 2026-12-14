@@ -1,0 +1,44 @@
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { useAppTheme } from '../design/theme';
+import { radius, size, space } from '../design/tokens';
+import { AppIcon, type IconName } from './AppIcon';
+import { AppText } from './AppText';
+import { actionState } from './action-state';
+
+type Props = {
+  label: string;
+  onPress: () => void;
+  icon?: IconName;
+  tone?: 'primary' | 'secondary';
+  disabled?: boolean;
+  loading?: boolean;
+};
+
+export function AppButton({ label, onPress, icon, tone = 'primary', disabled, loading }: Props) {
+  const { colors } = useAppTheme();
+  const state = actionState(disabled, loading);
+  const primary = tone === 'primary';
+  const foreground = primary ? colors.onPrimary : colors.selected;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={state}
+      disabled={state.disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: primary ? colors.primary : (pressed ? colors.pressed : colors.tint) },
+        { opacity: state.disabled ? 0.55 : (pressed && primary ? 0.83 : 1) },
+      ]}
+    >
+      {loading ? <ActivityIndicator color={foreground} /> : icon && <AppIcon name={icon} size={19} color={foreground} />}
+      <AppText variant="label" color={foreground} style={styles.label}>{label}</AppText>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: { minHeight: size.touch, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.control, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  label: { textAlign: 'center', flexShrink: 1 },
+});
