@@ -16,13 +16,15 @@ export class ApiError extends Error {
   readonly kind: keyof typeof messages;
   readonly status?: number;
   readonly retryAt?: number;
+  readonly code?: string;
 
-  constructor(kind: keyof typeof messages, status?: number, retryAt?: number) {
+  constructor(kind: keyof typeof messages, status?: number, retryAt?: number, code?: string) {
     super(messages[kind]);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
     this.retryAt = retryAt;
+    this.code = code;
   }
 }
 

@@ -40,6 +40,7 @@ import rateLimit from "./middleware/rateLimit.js";
 import publicUploads from "./middleware/publicUploads.js";
 import { legacyMessageAttachmentGuard, privateMessageAttachmentsRouter } from "./routes/privateMessageAttachments.js";
 import authRoutes from "./routes/auth.js";
+import nativeAuthRoutes from "./routes/nativeAuth.js";
 import { expiredVerificationFields, getExpiredVerificationFilter } from "./services/userVerification.js";
 import adminRoutes from "./routes/admin.js";
 import messageRoutes from "./routes/messages.js";
@@ -186,6 +187,7 @@ app.use((req, _res, next) => {
 
 app.use(compression());
 app.use(cookieParser());
+app.use("/api/auth/native", nativeAuthRoutes);
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 

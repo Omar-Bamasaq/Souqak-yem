@@ -1,5 +1,5 @@
 import { resolveApiOrigin } from './config.ts';
-import { decodeCategories, decodeLiveness, decodeReadiness } from './contracts.ts';
+import { asRecord, decodeCategories, decodeLiveness, decodeReadiness } from './contracts.ts';
 import { ApiError, kindForStatus } from './errors.ts';
 import { retryAfterMs } from './retry.ts';
 
@@ -17,10 +17,11 @@ export function createApiClient({
   let rateLimitedUntil = 0;
 
   async function read<T>(
-    path: '/api/categories/main' | '/api/health/liveness' | '/api/health/readiness',
+    path: string,
     decode: (value: unknown) => T,
     signal?: AbortSignal,
     acceptUnready = false,
+    request?: { body?: object; bearer?: string },
   ): Promise<T> {
     if (signal?.aborted) throw new ApiError('cancelled');
     if (!origin) throw new ApiError('configuration');
@@ -33,22 +34,30 @@ export function createApiClient({
     const timer = setTimeout(() => { timedOut = true; cancel(); }, timeout);
     try {
       const response = await transport(origin + path, {
-        method: 'GET',
+        method: request?.body ? 'POST' : 'GET',
         credentials: 'omit',
         redirect: 'error',
-        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+        headers: {
+          Accept: 'application/json', 'Cache-Control': request ? 'no-store' : 'no-cache',
+          ...(request?.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(request?.bearer ? { Authorization: `Bearer ${request.bearer}` } : {}),
+        },
+        body: request?.body ? JSON.stringify(request.body) : undefined,
         signal: controller.signal,
       });
       if (!response.ok && !(acceptUnready && response.status === 503)) {
         const header = response.headers.get('Retry-After');
         const limited = response.status === 429;
-        const body = limited ? await response.json().catch(() => undefined) : undefined;
+        const body = limited || request ? await response.json().catch(() => undefined) : undefined;
         const wait = retryAfterMs(header, body) ?? (limited ? 5000 : undefined);
         const retryAt = wait === undefined ? undefined : Date.now() + wait;
         if (limited && retryAt !== undefined) rateLimitedUntil = Math.max(rateLimitedUntil, retryAt);
-        throw new ApiError(kindForStatus(response.status), response.status, retryAt);
+        const code = asRecord(body)?.code;
+        throw new ApiError(kindForStatus(response.status), response.status, retryAt,
+          typeof code === 'string' && /^[A-Z_]{1,48}$/.test(code) ? code : undefined);
       }
       try {
+        if (response.status === 204) return decode(undefined);
         const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
         if (contentType !== 'application/json') throw new Error('Expected JSON');
         const decoded = decode(await response.json());
@@ -73,5 +82,38 @@ export function createApiClient({
     categories: (signal?: AbortSignal) => read('/api/categories/main', decodeCategories, signal),
     liveness: (signal?: AbortSignal) => read('/api/health/liveness', decodeLiveness, signal),
     readiness: (signal?: AbortSignal) => read('/api/health/readiness', decodeReadiness, signal, true),
+    nativeLogin: (body: { mode: 'email' | 'identifier'; identifier: string; password: string }, signal?: AbortSignal) =>
+      read('/api/auth/native/login', decodeTokens, signal, false, { body }),
+    nativeRefresh: (refreshToken: string, signal?: AbortSignal) =>
+      read('/api/auth/native/refresh', decodeTokens, signal, false, { body: { refreshToken } }),
+    nativeMe: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/me', decodeUser, signal, false, { bearer }),
+    nativeLogout: (refreshToken: string) =>
+      read('/api/auth/native/logout', (value) => {
+        if (value !== undefined) throw new Error('Expected no content');
+      }, undefined, false, { body: { refreshToken } }),
+    nativeStore: (type: 'store' | 'family-production', bearer: string, signal?: AbortSignal) =>
+      read(`/api/stores/me?storeType=${type}&view=summary`, decodeStore, signal, false, { bearer }),
   };
+}
+
+export function decodeTokens(value: unknown) {
+  const data = asRecord(value);
+  if (typeof data?.accessToken !== 'string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(data.accessToken) ||
+      typeof data.refreshToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.refreshToken)) throw new Error('Invalid tokens');
+  return { accessToken: data.accessToken, refreshToken: data.refreshToken };
+}
+
+function decodeUser(value: unknown) {
+  const user = asRecord(asRecord(value)?.user);
+  if (typeof user?.id !== 'string' || !/^[a-f\d]{24}$/i.test(user.id) || typeof user.name !== 'string' ||
+      typeof user.email !== 'string' || (user.phone !== null && typeof user.phone !== 'string')) throw new Error('Invalid profile');
+  return { id: user.id, name: user.name, email: user.email, phone: user.phone };
+}
+
+function decodeStore(value: unknown) {
+  if (value === null) return false;
+  const store = asRecord(value);
+  if (typeof store?.status !== 'string' || typeof store.subscriptionStatus !== 'string') throw new Error('Invalid store');
+  return store.status === 'active' && store.subscriptionStatus === 'active';
 }

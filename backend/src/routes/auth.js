@@ -45,6 +45,8 @@ import {
   recordInvalidPasswordResetOtpAttempt
 } from "../services/passwordResetOtp.js";
 
+import { canUseEmailAccountRecovery, findLoginAccount, recordFailedLogin, verifyLoginPassword } from "../services/loginCredentials.js";
+
 const router = Router();
 const rateLimitedAuthPaths = new Set([
   "/register-email",
@@ -86,10 +88,6 @@ const accountRecoveryLimit = expressRateLimit({
   standardHeaders: true,
   legacyHeaders: false
 });
-
-function canUseEmailAccountRecovery(user) {
-  return ["admin", "supervisor"].includes(user.role) || Boolean(user.managedAccount?.createdByAdmin);
-}
 
 function getStorePwaOrigin() {
   try {
@@ -744,11 +742,7 @@ router.post("/login", async (req, res) => {
   try {
     const { email, password, deviceType, fingerprint, adminLogin } = req.body;
     const input = String(email || "").trim();
-    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    
-    const user =
-      (await User.findOne({ email: input })) ||
-      (await User.findOne({ email: new RegExp(`^${esc(input)}$`, "i") }));
+    const user = await findLoginAccount(input, "email");
 
     if (!user) {
       logSecurityEvent("Login failed: user not found", req, { email: input });
@@ -773,17 +767,8 @@ router.post("/login", async (req, res) => {
       return res.status(403).json({ error: "هذا الحساب محظور أو محذوف." });
     }
 
-    const ok = await bcrypt.compare(password, user.password);
-    
-    if (!ok) {
-      // 2. Handle Login Failure & Increment Attempts
-      user.loginAttempts = (user.loginAttempts || 0) + 1;
-      if (user.loginAttempts >= 5) {
-        user.lockUntil = Date.now() + 15 * 60 * 1000; // Lock for 15 mins
-        user.loginAttempts = 0;
-      }
-      await user.save();
-      
+    if (!(await verifyLoginPassword(user, password))) {
+      await recordFailedLogin(user);
       logSecurityEvent("Login failed: wrong password", req, { userId: user._id, attempts: user.loginAttempts });
       return res.status(400).json({ error: "بيانات الدخول غير صحيحة." });
     }
@@ -926,7 +911,6 @@ router.get("/phone-status/:phone", async (req, res) => {
 router.post("/phone-login", phoneLoginLimit, async (req, res) => {
   try {
     const { identifier, password, deviceType } = req.body || {};
-    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const input = String(identifier || "").trim();
     const rawPassword = String(password || "");
 
@@ -934,13 +918,7 @@ router.post("/phone-login", phoneLoginLimit, async (req, res) => {
       return res.status(400).json({ error: "اسم المستخدم أو رقم الهاتف وكلمة المرور مطلوبان." });
     }
 
-    const phoneQuery = phoneNumberQuery(input);
-    const byPhone = phoneQuery ? await User.findOne(phoneQuery) : null;
-    const byName =
-      (await User.findOne({ name: input })) ||
-      (await User.findOne({ name: new RegExp(`^${esc(input)}$`, "i") }));
-
-    const user = byPhone || byName;
+    const user = await findLoginAccount(input, "identifier");
     if (!user) {
       return res.status(404).json({ error: "بيانات الدخول غير صحيحة أو الحساب غير موجود." });
     }
@@ -962,18 +940,8 @@ router.post("/phone-login", phoneLoginLimit, async (req, res) => {
       await user.save();
     }
 
-    const passwordMatches = await bcrypt.compare(rawPassword, user.password);
-    const temporaryMatches = !!user.temporaryPassword
-      && user.temporaryPassword === rawPassword
-      && (!user.temporaryPasswordExpiresAt || user.temporaryPasswordExpiresAt > new Date());
-
-    if (!passwordMatches && !temporaryMatches) {
-      user.loginAttempts = (user.loginAttempts || 0) + 1;
-      if (user.loginAttempts >= 5) {
-        user.lockUntil = Date.now() + 15 * 60 * 1000;
-        user.loginAttempts = 0;
-      }
-      await user.save();
+    if (!(await verifyLoginPassword(user, rawPassword, true))) {
+      await recordFailedLogin(user);
       return res.status(401).json({ error: "كلمة المرور غير صحيحة." });
     }
 

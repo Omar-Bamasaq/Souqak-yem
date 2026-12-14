@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { localSecrets, seedAuthFixtures } from './local-auth-fixtures.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const mobile = path.resolve(path.dirname(script), '..');
@@ -60,10 +60,11 @@ async function assertPortFree(port) {
 
 async function supervise() {
   for (const port of [mongoPort, apiPort]) await assertPortFree(port);
-  const { MongoClient } = require('mongoose').mongo;
+  const { MongoClient, ObjectId } = require('mongoose').mongo;
   const dbPath = path.join(local, 'mongo');
   mkdirSync(dbPath, { recursive: true });
   mkdirSync(work, { recursive: true });
+  const secrets = localSecrets(path.join(local, 'auth-local.json'));
   const system = Object.fromEntries(['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP'].flatMap(
     (name) => process.env[name] ? [[name, process.env[name]]] : [],
   ));
@@ -93,6 +94,9 @@ async function supervise() {
             name, slug, sortOrder, status: 'active', parentId: null, adCount: 0,
           } }, upsert: true } };
         }));
+        if (process.argv.includes('--auth-fixtures')) {
+          await seedAuthFixtures(client.db(), { bcrypt: require('bcryptjs'), ObjectId, password: secrets.password });
+        }
         connected = true;
       } catch (error) {
         if (error.name !== 'MongoServerSelectionError' || attempt === 29) throw error;
@@ -105,7 +109,7 @@ async function supervise() {
       cwd: work,
       env: {
         ...system, NODE_ENV: 'development', PORT: String(apiPort), MONGODB_URI: uri,
-        JWT_SECRET: randomBytes(32).toString('hex'), JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
+        JWT_SECRET: secrets.access, JWT_REFRESH_SECRET: secrets.refresh,
         FRONTEND_ORIGIN: 'http://localhost:8081', FRONTEND_URL: 'http://localhost:8081',
         BACKEND_URL: `http://${host}:${apiPort}`, SEO_RENDER_CACHE_ENABLED: 'false',
       },

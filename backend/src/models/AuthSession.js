@@ -5,7 +5,7 @@ const authSessionSchema = new mongoose.Schema(
     sessionId: { type: String, required: true, unique: true },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     authVersion: { type: Number, default: 0 },
-    appType: { type: String, enum: ["main", "store-pwa"], required: true },
+    appType: { type: String, enum: ["main", "store-pwa", "native"], required: true },
     storeProfileId: { type: mongoose.Schema.Types.ObjectId, ref: "StoreProfile", default: null },
     initialRefreshTokenHash: { type: String, required: true, unique: true },
     currentRefreshTokenHash: { type: String, required: true, index: true },

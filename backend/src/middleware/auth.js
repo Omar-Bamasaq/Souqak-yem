@@ -31,7 +31,15 @@ async function auth(req, res, next) {
   }
 
   try {
-    const payload = verifyAccessToken(token);
+    const payload = verifyAccessToken(token, { allowNative: true });
+    if (payload.appType === "native") {
+      if (!payload.sid || source !== "header" || req.headers.cookie !== undefined || req.headers.origin !== undefined ||
+          (process.env.NODE_ENV === "production" && !req.secure) ||
+          req.method !== "GET" || req.baseUrl !== "/api/stores" || req.path !== "/me" || req.query.view !== "summary") {
+        return res.status(403).json({ code: "NATIVE_SCOPE_REQUIRED" });
+      }
+      res.setHeader("Cache-Control", "no-store");
+    }
     const claims = inspectJwtClaimsOnly(token);
     const alg = claims?.header?.alg || "?";
 
@@ -46,6 +54,10 @@ async function auth(req, res, next) {
         );
       }
       return res.status(401).json({ error: "Unauthorized: User not found" });
+    }
+
+    if (payload.appType === "native" && user.mustResetPassword) {
+      return res.status(403).json({ code: "PASSWORD_RESET_REQUIRED" });
     }
 
     if (payload.sid && !(await isAuthSessionActive(payload.sid, user._id))) {
@@ -96,7 +108,7 @@ async function auth(req, res, next) {
     req.authSessionId = payload.sid || null;
     req.authToken = token;
 
-    if (shouldLogRequest) {
+    if (shouldLogRequest && payload.appType !== "native") {
       console.log(
         `[Auth][${req.method} ${req.path}] OK (source=${source} alg=${alg}) uid=${user._id} role=${user.role}`
       );

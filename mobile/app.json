@@ -31,9 +31,12 @@
           "image": "./assets/souqak.png",
           "imageWidth": 96,
           "backgroundColor": "#f7f8fb",
-          "dark": { "backgroundColor": "#101724" }
+          "dark": {
+            "backgroundColor": "#101724"
+          }
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }

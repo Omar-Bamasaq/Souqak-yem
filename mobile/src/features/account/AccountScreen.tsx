@@ -1,0 +1,104 @@
+import { useState } from 'react';
+import { Keyboard, StyleSheet, View } from 'react-native';
+import { ApiError } from '../../api/errors';
+import { useAuth } from '../../auth/AuthProvider';
+import type { Login } from '../../auth/session';
+import { AppButton } from '../../components/AppButton';
+import { AppCard } from '../../components/AppCard';
+import { AppInput } from '../../components/AppInput';
+import { AppScreen } from '../../components/AppScreen';
+import { AppText } from '../../components/AppText';
+import { ErrorState, LoadingState } from '../../components/ScreenStates';
+import { useAppTheme } from '../../design/theme';
+import { space } from '../../design/tokens';
+
+const messages: Record<string, string> = {
+  INVALID_CREDENTIALS: 'بيانات الدخول غير صحيحة.',
+  INVALID_INPUT: 'تحقق من بيانات الدخول وأعد المحاولة.',
+  ACCOUNT_UNAVAILABLE: 'هذا الحساب محظور أو محذوف.',
+  ACCOUNT_LOCKED: 'الحساب مقفل مؤقتًا بسبب محاولات متكررة.',
+  USE_PHONE_OR_USERNAME: 'سجّل الدخول باستخدام اسم المستخدم أو رقم الهاتف.',
+  PASSWORD_RESET_REQUIRED: 'يجب تغيير كلمة المرور من موقع سوقك قبل الدخول إلى التطبيق.',
+};
+
+export function AccountScreen() {
+  const { state, session } = useAuth();
+  const { colors } = useAppTheme();
+  const [mode, setMode] = useState<Login['mode']>('email');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState('');
+
+  const signIn = async () => {
+    if (waiting || !identifier.trim() || !password) return;
+    setWaiting(true);
+    setError('');
+    Keyboard.dismiss();
+    try {
+      await session.login({ mode, identifier: identifier.trim(), password });
+    } catch (failure) {
+      setError(failure instanceof ApiError ? (messages[failure.code ?? ''] ?? failure.message) : 'تعذّر بدء الجلسة. حاول مرة أخرى.');
+    } finally {
+      setPassword('');
+      setVisible(false);
+      setWaiting(false);
+    }
+  };
+  const signOut = () => {
+    setIdentifier('');
+    setError('');
+    void session.logout().catch(() => setError('أُغلق الحساب على الشاشة، وتعذّر تحديث التخزين الآمن.'));
+  };
+  const verify = async () => {
+    setWaiting(true);
+    await session.restore();
+    setWaiting(false);
+  };
+
+  if (state.kind === 'checking') return <AppScreen><LoadingState label="جارٍ التحقق من الجلسة" /></AppScreen>;
+  if (state.kind === 'authenticated') return (
+    <AppScreen>
+      <AppText variant="title" accessibilityRole="header">حسابي</AppText>
+      <AppCard>
+        <AppText variant="subtitle">{state.user.name}</AppText>
+        <AppText color={colors.muted}>{state.user.email}</AppText>
+        {state.user.phone && <AppText color={colors.muted}>{state.user.phone}</AppText>}
+      </AppCard>
+      <AppButton label="تسجيل الخروج" onPress={signOut} tone="secondary" />
+    </AppScreen>
+  );
+  if (state.kind === 'unavailable') return (
+    <AppScreen>
+      <ErrorState title="تعذّر التحقق من الجلسة" description="تحقق من الاتصال ثم أعد المحاولة." />
+      <AppButton label="إعادة المحاولة" onPress={() => void verify()} loading={waiting} />
+      <AppButton label="تسجيل الخروج من هذا الجهاز" onPress={signOut} tone="secondary" />
+    </AppScreen>
+  );
+  return (
+    <AppScreen>
+      <AppText variant="title" accessibilityRole="header">تسجيل الدخول</AppText>
+      {state.kind === 'expired' && <AppText accessibilityRole="alert">انتهت الجلسة. سجّل الدخول من جديد.</AppText>}
+      <AppCard style={styles.form}>
+        <View style={styles.choices}>
+          <AppButton label="البريد الإلكتروني" tone={mode === 'email' ? 'primary' : 'secondary'} disabled={waiting} onPress={() => { setMode('email'); setIdentifier(''); setError(''); }} />
+          <AppButton label="الهاتف أو اسم المستخدم" tone={mode === 'identifier' ? 'primary' : 'secondary'} disabled={waiting} onPress={() => { setMode('identifier'); setIdentifier(''); setError(''); }} />
+        </View>
+        <AppInput label={mode === 'email' ? 'عنوان البريد الإلكتروني' : 'رقم الهاتف أو اسم المستخدم'}
+          value={identifier} onChangeText={setIdentifier} autoCapitalize="none" autoCorrect={false}
+          keyboardType={mode === 'email' ? 'email-address' : 'default'} maxLength={254} editable={!waiting} />
+        <AppInput label="كلمة المرور" value={password} onChangeText={setPassword} secureTextEntry={!visible}
+          autoCapitalize="none" maxLength={256} editable={!waiting} returnKeyType="done" onSubmitEditing={() => void signIn()} />
+        <AppButton label={visible ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'} tone="secondary" disabled={waiting} onPress={() => setVisible(!visible)} />
+        {error ? <AppText accessibilityRole="alert" color={colors.danger}>{error}</AppText> : null}
+        <AppButton label="دخول" onPress={() => void signIn()} loading={waiting} disabled={!identifier.trim() || !password} />
+      </AppCard>
+    </AppScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  form: { gap: space.md },
+  choices: { gap: space.sm },
+});

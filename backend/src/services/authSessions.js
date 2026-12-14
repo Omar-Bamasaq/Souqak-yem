@@ -149,8 +149,9 @@ export async function createAuthSession({
   const accessToken = signAccessToken({
     id: String(user._id),
     role: user.role,
-    sid: sessionId
-  });
+    sid: sessionId,
+    ...(context.appType === "native" ? { appType: "native" } : {})
+  }, context.appType === "native" ? "15m" : undefined);
   return { session, accessToken, refreshToken, expiresAt };
 }
 
@@ -309,7 +310,7 @@ export async function rotateRefreshSession(refreshToken, context, now = new Date
   }
 
   const user = await User.findById(session.userId);
-  if (!user || user.isDisabled || user.isDeleted) {
+  if (!user || user.isDisabled || user.isDeleted || (context.appType === "native" && user.mustResetPassword)) {
     await revokeAuthSession(session.sessionId, "account_unavailable", now);
     return { status: "invalid" };
   }
@@ -354,8 +355,9 @@ export async function rotateRefreshSession(refreshToken, context, now = new Date
     accessToken: signAccessToken({
       id: String(user._id),
       role: user.role,
-      sid: updated.sessionId
-    }),
+      sid: updated.sessionId,
+      ...(context.appType === "native" ? { appType: "native" } : {})
+    }, context.appType === "native" ? "15m" : undefined),
     refreshToken: nextRefreshToken,
     expiresAt: nextExpiresAt
   };
@@ -414,6 +416,16 @@ export async function revokeAuthSession(sessionId, reason = "logout", now = new 
     )
   ]);
   return [...new Set([sessionId, ...childSessionIds])];
+}
+
+export async function revokeNativeRefreshSession(refreshToken) {
+  const hash = hashAuthToken(refreshToken);
+  const session = await AuthSession.findOne({
+    appType: "native",
+    revokedAt: null,
+    $or: [{ currentRefreshTokenHash: hash }, { usedRefreshTokenHashes: hash }],
+  }).select("sessionId").lean();
+  return session ? revokeAuthSession(session.sessionId, "native_logout") : [];
 }
 
 export async function revokeSessionsForSourceAccessToken(accessToken, reason = "source_logout", now = new Date()) {

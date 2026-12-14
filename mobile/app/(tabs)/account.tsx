@@ -1,1 +1,1 @@
-export { AccountScreen as default } from '../../src/features/foundation/PreviewScreens';
+export { AccountScreen as default } from '../../src/features/account/AccountScreen';

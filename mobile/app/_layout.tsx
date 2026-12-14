@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppFontProvider, bundledFonts } from '../src/design/fonts';
 import { AppThemeProvider, useAppTheme } from '../src/design/theme';
 import { DataProvider } from '../src/data/DataProvider';
+import { AuthProvider } from '../src/auth/AuthProvider';
 
 function Navigation() {
   const { colors, scheme } = useAppTheme();
@@ -27,7 +28,9 @@ export default function RootLayout() {
       <AppThemeProvider>
         <AppFontProvider ready={loaded}>
           <DataProvider>
-            <Navigation />
+            <AuthProvider>
+              <Navigation />
+            </AuthProvider>
           </DataProvider>
         </AppFontProvider>
       </AppThemeProvider>

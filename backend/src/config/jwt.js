@@ -81,10 +81,10 @@ export function getRefreshSecretFingerprint() {
   };
 }
 
-export function signAccessToken(payload) {
+export function signAccessToken(payload, expiresIn = ACCESS_TOKEN_EXPIRES_IN) {
   return jwt_sign(payload, getAccessTokenSecret(), {
     algorithm: JWT_ALGORITHM,
-    expiresIn: ACCESS_TOKEN_EXPIRES_IN,
+    expiresIn,
   });
 }
 
@@ -95,10 +95,14 @@ export function signRefreshToken(payload) {
   });
 }
 
-export function verifyAccessToken(token) {
-  return jwt_verify(token, getAccessTokenSecret(), {
+export function verifyAccessToken(token, { allowNative = false } = {}) {
+  const claims = jwt_verify(token, getAccessTokenSecret(), {
     algorithms: [JWT_ALGORITHM],
   });
+  if (claims.appType === "native" && !allowNative) {
+    throw new jwt.JsonWebTokenError("Native access token is outside its scope");
+  }
+  return claims;
 }
 
 export function verifyRefreshToken(token) {
