@@ -663,9 +663,19 @@ export const finishEmailRecovery = (native = false) => async (req, res) => {
       _id: otp._id, consumedAt: null, codeExpiresAt: { $gt: now },
       $or: [{ attempts: { $lt: PASSWORD_RESET_OTP_MAX_ATTEMPTS } }, { attempts: { $exists: false } }],
     }, { $set: { consumedAt: now } });
-    if (!consumed.modifiedCount || !await replaceAccountPassword(req, user, password, {
-      mustResetPassword: false, temporaryPassword: null, temporaryPasswordExpiresAt: null,
-    })) return res.status(400).json({ error: "رمز التحقق غير صالح أو منتهي الصلاحية." });
+    if (!consumed.modifiedCount) return res.status(400).json({ error: "رمز التحقق غير صالح أو منتهي الصلاحية." });
+    const requestNewCode = () => res.status(409).json({
+      code: "RESET_CODE_REISSUE",
+      error: "تعذّر تأكيد تغيير كلمة المرور. حاول الدخول بكلمة المرور الجديدة أو اطلب رمزًا جديدًا.",
+    });
+    try {
+      if (!await replaceAccountPassword(req, user, password, {
+        mustResetPassword: false, temporaryPassword: null, temporaryPasswordExpiresAt: null,
+      })) return requestNewCode();
+    } catch {
+      // A consumed code stays spent even when the outcome of the password write is unknown.
+      return requestNewCode();
+    }
 
     res.json({ message: "تم تغيير كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول." });
   } catch (err) {
@@ -739,7 +749,6 @@ router.post("/register", (_req, res) => {
 });
 
 import { logSecurityEvent } from "../utils/logger.js";
-import useragent from "useragent";
 
 router.post("/login", async (req, res) => {
   try {

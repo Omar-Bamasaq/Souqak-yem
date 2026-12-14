@@ -804,13 +804,16 @@ const main = async () => generateFromPrerenderData({
   generate: generatePages
 });
 
-runAtomicPrerender({
+const operation = process.argv.includes('--existing-build-stage') && process.env.PRERENDER_DIST_DIR
+  ? main()
+  : runAtomicPrerender({
   distDirectory: distDir,
   generate: async (stagingDirectory) => {
     distDir = stagingDirectory;
     await main();
   }
-}).catch((error) => {
+});
+operation.catch((error) => {
   console.error('Prerender failed:', error);
   process.exit(1);
 });

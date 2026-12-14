@@ -90,34 +90,15 @@ BrokerageAuditLogSchema.index({ actorId: 1, createdAt: -1 });
 BrokerageAuditLogSchema.index({ action: 1, createdAt: -1 });
 BrokerageAuditLogSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 
-BrokerageAuditLogSchema.pre("save", function(next) {
-  // Immutable
-  if (!this.isNew) {
-    const err = new Error("Cannot update or delete existing audit log entries");
-    next(err);
-  } else {
-    next();
-  }
-});
+function rejectAuditMutation() {
+  throw new Error("Cannot update or delete existing audit log entries");
+}
 
-BrokerageAuditLogSchema.pre("findOneAndUpdate", function(next) {
-  const err = new Error("Cannot update or delete existing audit log entries");
-  next(err);
+BrokerageAuditLogSchema.pre("save", function () {
+  if (!this.isNew) rejectAuditMutation();
 });
-
-BrokerageAuditLogSchema.pre("findOneAndDelete", function(next) {
-  const err = new Error("Cannot update or delete existing audit log entries");
-  next(err);
-});
-
-BrokerageAuditLogSchema.pre("deleteOne", function(next) {
-  const err = new Error("Cannot update or delete existing audit log entries");
-  next(err);
-});
-
-BrokerageAuditLogSchema.pre("deleteMany", function(next) {
-  const err = new Error("Cannot update or delete existing audit log entries");
-  next(err);
-});
+for (const operation of ["findOneAndUpdate", "findOneAndDelete", "deleteOne", "deleteMany"]) {
+  BrokerageAuditLogSchema.pre(operation, rejectAuditMutation);
+}
 
 export default mongoose.models.BrokerageAuditLog || mongoose.model("BrokerageAuditLog", BrokerageAuditLogSchema);

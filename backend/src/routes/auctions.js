@@ -225,14 +225,18 @@ async function removeAuctionUploads(files = []) {
   for (const filename of filenames) {
     const filePath = path.resolve(uploadRoot, filename);
     if (path.dirname(filePath) !== uploadRoot) continue;
-    try {
-      await fs.unlink(filePath);
-    } catch (error) {
-      if (error.code !== "ENOENT") {
-        console.error("[Auction API] Failed to clean an unlinked upload.", {
-          filename,
-          error
-        });
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await fs.unlink(filePath);
+        break;
+      } catch (error) {
+        if (error.code === "ENOENT") break;
+        if (attempt < 5 && ["EBUSY", "EPERM"].includes(error.code)) {
+          await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+          continue;
+        }
+        console.error("[Auction API] Failed to clean an unlinked upload.", { filename, code: error.code });
+        break;
       }
     }
   }
@@ -241,7 +245,7 @@ async function removeAuctionUploads(files = []) {
 function uploadAuctionImages(req, res, next) {
   uploadImages.array("images", 10)(req, res, (error) => {
     if (!error) return next();
-    const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    const status = error.status || (error.code === "LIMIT_FILE_SIZE" ? 413 : 400);
     return res.status(status).json({
       error: error.code === "LIMIT_FILE_SIZE"
         ? "حجم الصورة يتجاوز الحد المسموح."

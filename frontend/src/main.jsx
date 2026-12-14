@@ -34,7 +34,6 @@ const queryClient = new QueryClient({
 const appTree = (
   <BrowserRouter
     basename={window.__SOUQAK_STORE_PWA_APP__?.basePath}
-    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
   >
     <HelmetProvider>
       <QueryClientProvider client={queryClient}>

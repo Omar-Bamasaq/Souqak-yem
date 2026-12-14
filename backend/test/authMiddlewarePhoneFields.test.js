@@ -323,6 +323,7 @@ test("legacy refresh migration can recover after a session is created before the
 test("password changes unset legacy refresh tokens for query and document updates", async () => {
   const originals = {
     find: User.find,
+    collectionUpdate: User.collection.updateOne,
     updateMany: AuthSession.updateMany,
     handoffUpdateMany: StorePwaHandoff.updateMany
   };
@@ -330,6 +331,12 @@ test("password changes unset legacy refresh tokens for query and document update
     select: () => ({ lean: async () => [{ _id: "64d3d93a1a2b3c4d5e6f7788" }] })
   });
   let sessionsRevoked = false;
+  const updates = [];
+  User.collection.updateOne = async (_filter, update) => {
+    assert.equal(sessionsRevoked, false);
+    updates.push(update);
+    return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
+  };
   AuthSession.updateMany = async () => {
     sessionsRevoked = true;
     return { modifiedCount: 0 };
@@ -337,26 +344,12 @@ test("password changes unset legacy refresh tokens for query and document update
   StorePwaHandoff.updateMany = async () => ({ modifiedCount: 0 });
 
   try {
-    const query = User.updateOne(
+    await User.updateOne(
       { _id: "64d3d93a1a2b3c4d5e6f7788" },
       { $set: { password: "new-password-hash" } }
     );
-    await new Promise((resolve, reject) => {
-      User.schema.s.hooks.execPre("updateOne", query, (error) => (
-        error ? reject(error) : resolve()
-      ));
-    });
-    assert.equal(query.getUpdate().$unset.refreshToken, 1);
-    assert.equal(query.getUpdate().$inc.authVersion, 1);
-    assert.equal(sessionsRevoked, false);
-    await new Promise((resolve, reject) => {
-      User.schema.s.hooks.execPost(
-        "updateOne",
-        query,
-        [{ matchedCount: 1 }],
-        (error) => (error ? reject(error) : resolve())
-      );
-    });
+    assert.equal(updates[0].$unset.refreshToken, 1);
+    assert.equal(updates[0].$inc.authVersion, 1);
     assert.equal(sessionsRevoked, true);
 
     const user = new User({
@@ -367,23 +360,13 @@ test("password changes unset legacy refresh tokens for query and document update
     });
     user.$isNew = false;
     sessionsRevoked = false;
-    await new Promise((resolve, reject) => {
-      User.schema.s.hooks.execPre("save", user, (error) => (
-        error ? reject(error) : resolve()
-      ));
-    });
+    await user.save();
     assert.equal(user.refreshToken, undefined);
-    const [, saveUpdate] = user.$__delta();
-    assert.equal(saveUpdate.$inc.authVersion, 1);
-    assert.equal(sessionsRevoked, false);
-    await new Promise((resolve, reject) => {
-      User.schema.s.hooks.execPost("save", user, [user], (error) => (
-        error ? reject(error) : resolve()
-      ));
-    });
+    assert.equal(updates[1].$inc.authVersion, 1);
     assert.equal(sessionsRevoked, true);
   } finally {
     User.find = originals.find;
+    User.collection.updateOne = originals.collectionUpdate;
     AuthSession.updateMany = originals.updateMany;
     StorePwaHandoff.updateMany = originals.handoffUpdateMany;
   }

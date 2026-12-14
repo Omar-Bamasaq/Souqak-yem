@@ -71,8 +71,8 @@ storeProfileSchema.index(
   { unique: true, partialFilterExpression: { draftActionId: { $type: "objectId" } } }
 );
 
-storeProfileSchema.pre("validate", async function (next) {
-  if (this.slug || !this.storeName) return next();
+storeProfileSchema.pre("validate", async function () {
+  if (this.slug || !this.storeName) return;
   const base = normalizeStoreSlug(this.storeName);
   let candidate = base;
   let counter = 2;
@@ -81,7 +81,6 @@ storeProfileSchema.pre("validate", async function (next) {
     counter += 1;
   }
   this.slug = candidate;
-  next();
 });
 
 export default mongoose.models.StoreProfile || mongoose.model("StoreProfile", storeProfileSchema);

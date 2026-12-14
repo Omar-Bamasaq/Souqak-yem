@@ -33,7 +33,7 @@ import mongoSanitize from "express-mongo-sanitize";
 import xss from "xss-clean";
 import hpp from "hpp";
 import requestIp from "request-ip";
-import addRequestId from "express-request-id";
+import { randomUUID } from "node:crypto";
 import { securityHeaders, csrfProtection, botDetection } from "./middleware/security.js";
 import { logSecurityEvent } from "./utils/logger.js";
 import rateLimit from "./middleware/rateLimit.js";
@@ -171,7 +171,12 @@ const minimumPublicAdsForSubcategory = resolveMinimumPublicAdsForSubcategory(
   process.env.SEO_MIN_PUBLIC_ADS_FOR_SUBCATEGORY
 );
 
-app.use(addRequestId());
+app.use((req, res, next) => {
+  const incoming = req.get("X-Request-Id");
+  req.id = /^[A-Za-z0-9._-]{1,128}$/.test(incoming ?? "") ? incoming : randomUUID();
+  res.set("X-Request-Id", req.id);
+  next();
+});
 app.use(requestIp.mw());
 app.use((req, _res, next) => {
   const requestPath = req.path;

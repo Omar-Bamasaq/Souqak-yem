@@ -13,6 +13,7 @@ import ReferralProfile from "../src/models/ReferralProfile.js";
 import ReferralRelationship from "../src/models/ReferralRelationship.js";
 import ReferralCommission from "../src/models/ReferralCommission.js";
 import ReferralEngine from "../src/engines/ReferralEngine.js";
+import SystemSettings from "../src/models/SystemSettings.js";
 import { creditReferralReward, reserveReferralCommissions, reverseReferralCommission, createReferralWithdrawalFinancials } from "../src/services/referralService.js";
 import { signAccessToken } from "../src/config/jwt.js";
 import {
@@ -26,8 +27,18 @@ const port = 5518;
 const baseUrl = `http://127.0.0.1:${port}`;
 const backendEntry = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/index.js");
 
+function fetch(url, options = {}) {
+  const headers = new Headers(options.headers);
+  if (options.method && !["GET", "HEAD"].includes(options.method)) {
+    const csrf = "synthetic-referral-integration";
+    headers.set("X-CSRF-Token", csrf);
+    headers.set("Cookie", [headers.get("Cookie"), `csrfToken=${csrf}`].filter(Boolean).join("; "));
+  }
+  return globalThis.fetch(url, { ...options, headers });
+}
+
 async function waitForServer(child) {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
     try {
       const response = await fetch(`${baseUrl}/api/health/liveness`);
       if (response.ok) return;
@@ -51,7 +62,7 @@ async function createUser(name, role = "user") {
 async function visit(code) {
   const response = await fetch(`${baseUrl}/api/referrals/visit/${code}`);
   assert.equal(response.status, 200);
-  return response.headers.get("set-cookie").split(";")[0];
+  return response.headers.getSetCookie().find((cookie) => cookie.startsWith("souqak_referral=")).split(";")[0];
 }
 
 async function claim(user, cookie, body = {}) {
@@ -63,10 +74,10 @@ async function claim(user, cookie, body = {}) {
 }
 
 async function registerWithReferral(name, cookie) {
-  return fetch(`${baseUrl}/api/auth/register`, {
+  return fetch(`${baseUrl}/api/auth/phone-register`, {
     method: "POST",
     headers: { Cookie: cookie, "Content-Type": "application/json" },
-    body: JSON.stringify({ name, email: `${name}@http-integration.test`, password: "ValidPassword123" })
+    body: JSON.stringify({ name, phone: "711234590", password: "ValidPassword123" })
   });
 }
 
@@ -98,6 +109,7 @@ test("Referral Engine integration on explicitly isolated local Mongo Replica Set
     await mongoose.connect(target.uri, { directConnection: true, serverSelectionTimeoutMS: 5000 });
     await markReferralTestDatabaseOwned(mongoose.connection, target);
     databaseOwned = true;
+    await SystemSettings.create({ singletonKey: "global" });
     child = spawn(process.execPath, [backendEntry], {
       cwd: os.tmpdir(),
       windowsHide: true,
@@ -122,9 +134,9 @@ test("Referral Engine integration on explicitly isolated local Mongo Replica Set
     const registeredResponse = await registerWithReferral("integration-http-registered", cookieB);
     assert.equal(registeredResponse.status, 201);
     const registeredBody = await registeredResponse.json();
-    const registeredRelationship = await ReferralRelationship.findOne({ referredUserId: registeredBody.id });
+    const registeredRelationship = await ReferralRelationship.findOne({ referredUserId: registeredBody.user.id });
     assert.equal(String(registeredRelationship.referrerUserId), String(ambassadorB._id));
-    assert.equal(await ReferralProfile.countDocuments({ userId: registeredBody.id }), 1);
+    assert.equal(await ReferralProfile.countDocuments({ userId: registeredBody.user.id }), 1);
     const [claimOne, claimTwo] = await Promise.all([claim(referred, cookieB, { referrerUserId: String(ambassadorA._id) }), claim(referred, cookieB)]);
     assert.equal(claimOne.status, 410);
     assert.equal(claimTwo.status, 410);

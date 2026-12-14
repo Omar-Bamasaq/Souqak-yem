@@ -36,24 +36,22 @@ async function ensureUniqueSlug(model, base, excludeId) {
   return candidate;
 }
 
-GovernorateSchema.pre("validate", async function (next) {
-  if (!this.isModified("name") && this.slug) return next();
+GovernorateSchema.pre("validate", async function () {
+  if (!this.isModified("name") && this.slug) return;
   const base = baseSlugify(this.name);
   this.slug = await ensureUniqueSlug(this.constructor, base, this._id);
-  next();
 });
 
-GovernorateSchema.pre("findOneAndUpdate", async function (next) {
+GovernorateSchema.pre("findOneAndUpdate", async function () {
   const update = this.getUpdate() || {};
   const name = update.name;
-  if (!name) return next();
+  if (!name) return;
   const base = baseSlugify(name);
   const model = this.model;
   const id = this.getQuery()?._id;
   const unique = await ensureUniqueSlug(model, base, id);
   update.slug = unique;
   this.setUpdate(update);
-  next();
 });
 
 export default mongoose.models.Governorate || mongoose.model("Governorate", GovernorateSchema);

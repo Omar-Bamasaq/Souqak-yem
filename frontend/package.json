@@ -22,9 +22,8 @@
     "react-dom": "^18.2.0",
     "react-helmet-async": "^3.0.0",
     "react-leaflet": "^4.2.1",
-    "react-router-dom": "^6.22.3",
+    "react-router-dom": "7.18.7",
     "recharts": "^3.8.1",
-    "service-worker-loader": "^4.0.2",
     "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
@@ -33,6 +32,6 @@
     "playwright": "^1.65.1",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.9",
-    "vite": "^5.1.4"
+    "vite": "7.3.8"
   }
 }

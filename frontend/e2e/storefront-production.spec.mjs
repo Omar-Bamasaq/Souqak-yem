@@ -391,7 +391,7 @@ test("production Storefront works in main and standalone store/family PWA routes
 
   await t.test("main store renders products, canonical, robots, and JSON-LD", async () => {
     const { page, runtimeErrors } = await visit("/store/fkhr-alaasma");
-    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     await page.getByRole("heading", { name: "Regression Product" }).first().waitFor();
     await page.waitForFunction(() => Array.from(
       document.querySelectorAll('link[rel="canonical"]')
@@ -411,7 +411,7 @@ test("production Storefront works in main and standalone store/family PWA routes
 
   await t.test("standalone Store PWA entry renders and stays noindex", async () => {
     const { page, runtimeErrors } = await visit("/__pwa/store/");
-    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     const canonical = await page.locator('link[rel="canonical"]').evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute("href"))
     );
@@ -441,7 +441,7 @@ test("production Storefront works in main and standalone store/family PWA routes
 
   await t.test("description expands at five mobile lines and eight desktop lines without horizontal overflow", async () => {
     const { page, runtimeErrors } = await visit("/store/long-description");
-    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     const description = page.locator("p.whitespace-pre-wrap");
     await description.waitFor();
     assert.equal(await description.count(), 1);
@@ -475,7 +475,7 @@ test("production Storefront works in main and standalone store/family PWA routes
 
   await t.test("short descriptions do not show expand controls and PWA uses the same description renderer", async () => {
     const shortPage = await visit("/store/short-description");
-    await shortPage.page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await shortPage.page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     await shortPage.page.getByText("وصف قصير").waitFor();
     assert.equal(await shortPage.page.getByRole("button", { name: "عرض المزيد" }).count(), 0);
 
@@ -540,13 +540,13 @@ test("production Storefront works in main and standalone store/family PWA routes
   await t.test("loading data shows the loading state and then renders", async () => {
     const { page, runtimeErrors } = await visit("/store/loading-store");
     await page.locator('main[aria-busy="true"]').waitFor();
-    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     assertNoStorefrontRuntimeFailure(runtimeErrors);
   });
 
   await t.test("empty store renders the empty catalog state", async () => {
     const { page, runtimeErrors } = await visit("/store/empty-store");
-    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     await page.getByText(/لا توجد.*منتجات/).waitFor();
     assertNoStorefrontRuntimeFailure(runtimeErrors);
   });
@@ -562,7 +562,7 @@ test("production Storefront works in main and standalone store/family PWA routes
       requestPath === "/api/auth/me"
     ).length;
     const { page, runtimeErrors } = await visit("/store/fkhr-alaasma");
-    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     assert.equal(apiRequests.filter(({ path: requestPath }) =>
       requestPath === "/api/auth/me"
     ).length, authRequestCount);
@@ -571,7 +571,7 @@ test("production Storefront works in main and standalone store/family PWA routes
 
   await t.test("local authenticated session resolves owner controls and cart flow", async () => {
     const { page, runtimeErrors } = await visit("/store/fkhr-alaasma", { authenticated: true });
-    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     await page.getByRole("link", { name: "إدارة متجري" }).waitFor();
     await page.getByRole("button", { name: "أضف للسلة" }).first().click();
     await page.getByText("تمت إضافة المنتج إلى السلة.").waitFor();
@@ -594,7 +594,7 @@ test("production Storefront works in main and standalone store/family PWA routes
 
   await t.test("store template renders without changing product navigation", async () => {
     const { page, runtimeErrors } = await visit("/store/furniture-template");
-    await page.getByRole("heading", { name: "Test Store" }).waitFor();
+    await page.getByRole("heading", { name: "Test Store", level: 1, exact: true }).waitFor();
     await page.getByText("اختَر ما يناسب منزلك").waitFor();
     await page.getByRole("link", { name: "عرض Regression Product" }).waitFor();
     assertNoStorefrontRuntimeFailure(runtimeErrors);

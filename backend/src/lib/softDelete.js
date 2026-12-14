@@ -6,13 +6,12 @@ export const softDeletePlugin = (schema) => {
   // Common fields already added to models manually as per request for better control
   
   // Middleware to filter out deleted items by default
-  const excludeDeletedItems = function (next) {
+  const excludeDeletedItems = function () {
     // If the query explicitly asks for deleted items, don't override
     const filter = this.getFilter();
     if (filter.isDeleted === undefined) {
       this.where({ isDeleted: { $ne: true } });
     }
-    next();
   };
 
   schema.pre("find", excludeDeletedItems);

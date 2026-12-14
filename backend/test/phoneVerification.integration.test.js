@@ -12,8 +12,10 @@ const localEnvPath = path.join(backendDirectory, ".env.local");
 let localUri = null;
 let localUriError = "backend/.env.local does not contain a local MongoDB URI.";
 
-if (fs.existsSync(localEnvPath)) {
-  const localConfig = dotenv.parse(fs.readFileSync(localEnvPath, "utf8"));
+if (process.env.SOUQAK_TEST_MONGO_URI || fs.existsSync(localEnvPath)) {
+  const localConfig = process.env.SOUQAK_TEST_MONGO_URI
+    ? { MONGODB_URI: process.env.SOUQAK_TEST_MONGO_URI }
+    : dotenv.parse(fs.readFileSync(localEnvPath, "utf8"));
   for (const [key, value] of Object.entries(localConfig)) {
     if (process.env[key] === undefined) process.env[key] = value;
   }

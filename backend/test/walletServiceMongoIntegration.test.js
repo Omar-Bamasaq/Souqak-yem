@@ -23,8 +23,10 @@ let databaseName = null;
 let isolatedUri = null;
 let connectionError = "backend/.env.local has no local MongoDB URI.";
 
-if (fs.existsSync(envPath)) {
-  const config = dotenv.parse(fs.readFileSync(envPath, "utf8"));
+if (process.env.SOUQAK_TEST_MONGO_URI || fs.existsSync(envPath)) {
+  const config = process.env.SOUQAK_TEST_MONGO_URI
+    ? { MONGODB_URI: process.env.SOUQAK_TEST_MONGO_URI }
+    : dotenv.parse(fs.readFileSync(envPath, "utf8"));
   try {
     const uri = new URL(config.MONGODB_URI);
     if (!["127.0.0.1", "localhost", "::1"].includes(uri.hostname)) {

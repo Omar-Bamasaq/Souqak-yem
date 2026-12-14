@@ -46,8 +46,7 @@ function StorePwa() {
 }
 
 createRoot(document.getElementById("root")).render(
-  <BrowserRouter basename={window.__SOUQAK_STORE_PWA_APP__?.basePath}
-    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  <BrowserRouter basename={window.__SOUQAK_STORE_PWA_APP__?.basePath}>
     <HelmetProvider>
       <ThemeProvider>
         <AuthProvider><StorePwa /></AuthProvider>

@@ -43,7 +43,7 @@ await runAtomicPrerender({
       createDynamicAdRendererTemplate(builtTemplate),
       "utf8"
     );
-    execFileSync(process.execPath, [prerenderEntry], {
+    execFileSync(process.execPath, [prerenderEntry, "--existing-build-stage"], {
       cwd: frontendDirectory,
       env: { ...process.env, PRERENDER_DIST_DIR: stagingDirectory },
       stdio: "inherit"

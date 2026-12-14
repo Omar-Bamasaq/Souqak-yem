@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import bcrypt from "bcryptjs";
+import User from "../src/models/User.js";
+import OtpCode from "../src/models/OtpCode.js";
 import {
   hasReachedPasswordResetOtpAttemptLimit,
   isPasswordResetOtpLocked,
@@ -8,6 +11,40 @@ import {
   PASSWORD_RESET_OTP_MAX_ATTEMPTS,
   recordInvalidPasswordResetOtpAttempt
 } from "../src/services/passwordResetOtp.js";
+
+test("failed password write leaves the consumed reset code spent and asks for a fresh code", async (t) => {
+  const { finishEmailRecovery } = await import("../src/routes/auth.js");
+  const code = "614730";
+  const otp = {
+    _id: "synthetic-otp", code: await bcrypt.hash(code, 4),
+    codeExpiresAt: new Date(Date.now() + 60_000), consumedAt: null,
+  };
+  t.mock.method(User, "findOne", async () => ({ role: "admin", _id: "synthetic-user", password: "old-hash" }));
+  t.mock.method(OtpCode, "findOne", () => ({ sort: async () => otp }));
+  t.mock.method(OtpCode, "aggregate", async () => []);
+  t.mock.method(OtpCode, "updateOne", async (filter, update) => {
+    assert.equal(filter.consumedAt, null);
+    otp.consumedAt = update.$set.consumedAt;
+    return { modifiedCount: 1 };
+  });
+  const write = t.mock.method(User, "updateOne", async () => { throw new Error("synthetic write failure"); });
+  const submit = async () => {
+    const response = {
+      statusCode: 200, payload: null,
+      status(value) { this.statusCode = value; return this; },
+      json(payload) { this.payload = payload; return this; },
+    };
+    await finishEmailRecovery(true)({
+      body: { email: "test@example.invalid", code, newPassword: "SyntheticPass9" },
+    }, response);
+    return response;
+  };
+  const failed = await submit();
+  assert.equal(failed.statusCode, 409);
+  assert.equal(failed.payload.code, "RESET_CODE_REISSUE");
+  assert.equal((await submit()).statusCode, 400);
+  assert.equal(write.mock.callCount(), 1);
+});
 
 test("password reset attempts increment atomically and lock after the fifth failure", async () => {
   const record = { _id: "otp-1", attempts: 0 };

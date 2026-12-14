@@ -48,7 +48,7 @@ test("store identity details are displayed without editable name or activity fie
   assert.match(source, /<summary>هوية النشاط<\/summary>/);
   assert.match(source, /اسم المتجر.{0,30}ثابت/);
   assert.doesNotMatch(source, /name="storeName"|name="activityKey"/);
-  assert.match(modelSource, /if \(this\.slug \|\| !this\.storeName\) return next\(\)/);
+  assert.match(modelSource, /if \(this\.slug \|\| !this\.storeName\) return;/);
   assert.doesNotMatch(modelSource, /pre\(\["findOneAndUpdate"/);
 });
 

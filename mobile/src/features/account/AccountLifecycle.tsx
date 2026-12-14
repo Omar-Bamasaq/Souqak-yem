@@ -213,6 +213,14 @@ export function AccountLifecycle({ page, login, close }: {
         )}
         {notice && <AppText accessibilityRole="alert">{notice}</AppText>}
         {error && <AppText accessibilityRole="alert" color={colors.danger}>{error}</AppText>}
+        {current === 'email-recovery/reset' && (
+          <AppButton label="طلب رمز جديد" tone="secondary" disabled={waiting} onPress={() => {
+            setValues({ email: values.email ?? '' });
+            setError('');
+            setNotice('');
+            setCurrent('email-recovery');
+          }} />
+        )}
       </AppCard>
       <AppButton label="رجوع" tone="secondary" disabled={waiting} onPress={() => close()} />
     </AppScreen>

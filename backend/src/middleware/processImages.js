@@ -140,7 +140,7 @@ export default function processImages(_type = "ads") {
         : [file.path];
       try {
         const variants = await processPublicImageVariants({
-          sourcePath: file.path,
+          source: await fs.promises.readFile(file.path),
           destination: file.destination,
           baseName: `public-${uuidv4()}`,
           maxInputPixels: IMAGE_PROCESSING_LIMITS.maxInputPixels,

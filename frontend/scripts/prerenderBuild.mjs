@@ -225,6 +225,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
 }
 
+async function renameDirectory(source, destination) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(source, destination);
+      return;
+    } catch (error) {
+      if (process.platform !== "win32" || attempt === 5 || !["EPERM", "EBUSY"].includes(error.code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+    }
+  }
+}
+
 export async function runAtomicPrerender({ distDirectory, generate }) {
   if (typeof generate !== "function") {
     throw new TypeError("A prerender generation function is required.");
@@ -251,15 +263,17 @@ export async function runAtomicPrerender({ distDirectory, generate }) {
     await validatePrerenderOutput(stagingDirectory);
 
     if (await pathExists(resolvedDist)) {
-      await fs.rename(resolvedDist, backupDirectory);
+      await renameDirectory(resolvedDist, backupDirectory);
       oldDistMoved = true;
     }
     try {
-      await fs.rename(stagingDirectory, resolvedDist);
+      await renameDirectory(stagingDirectory, resolvedDist);
       stagingPromoted = true;
     } catch (error) {
-      await fs.rename(backupDirectory, resolvedDist);
-      oldDistMoved = false;
+      if (oldDistMoved) {
+        await renameDirectory(backupDirectory, resolvedDist);
+        oldDistMoved = false;
+      }
       throw error;
     }
 
@@ -276,7 +290,7 @@ export async function runAtomicPrerender({ distDirectory, generate }) {
   } catch (error) {
     if (oldDistMoved && !(await pathExists(resolvedDist))) {
       try {
-        await fs.rename(backupDirectory, resolvedDist);
+        await renameDirectory(backupDirectory, resolvedDist);
         oldDistMoved = false;
       } catch (restoreError) {
         error.restoreError = restoreError.message;
