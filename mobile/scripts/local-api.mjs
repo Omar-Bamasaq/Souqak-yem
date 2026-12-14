@@ -1,0 +1,130 @@
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const script = fileURLToPath(import.meta.url);
+const mobile = path.resolve(path.dirname(script), '..');
+const repo = path.dirname(mobile);
+const backend = path.join(repo, 'backend');
+const local = path.join(mobile, '.expo', 'nat-003');
+const work = path.join(local, 'server');
+const host = '127.0.0.1';
+const apiPort = 5000;
+const mongoPort = 27103;
+const uri = `mongodb://${host}:${mongoPort}/souqak_nat_003`;
+const require = createRequire(path.join(backend, 'package.json'));
+
+function assertNoEnvironmentFiles() {
+  for (const folder of [repo, backend, local, work]) {
+    for (const name of ['.env', '.env.local']) {
+      if (existsSync(path.join(folder, name))) {
+        throw new Error(`Move this local run to a checkout without runtime environment files: ${folder}/${name}`);
+      }
+    }
+  }
+}
+
+function isolateServer() {
+  if (process.cwd() !== work || process.env.NODE_ENV !== 'development' ||
+      process.env.MONGODB_URI !== uri || process.env.PORT !== String(apiPort)) {
+    throw new Error('Start the local API through its supervisor.');
+  }
+  const connect = net.Socket.prototype.connect;
+  net.Socket.prototype.connect = function (...args) {
+    const options = Array.isArray(args[0]) ? args[0][0] : args[0];
+    if (options?.host !== host || Number(options?.port) !== mongoPort) {
+      throw new Error('Local API blocks outbound sockets except its dedicated MongoDB.');
+    }
+    return connect.apply(this, args);
+  };
+  const listen = net.Server.prototype.listen;
+  net.Server.prototype.listen = function (port, callback) {
+    if (Number(port) !== apiPort) throw new Error('Unexpected listener in local API.');
+    return listen.call(this, apiPort, host, callback);
+  };
+  globalThis.fetch = async () => { throw new Error('Outbound fetch is disabled in the local API.'); };
+}
+
+async function assertPortFree(port) {
+  await new Promise((resolve, reject) => {
+    const listener = net.createServer();
+    listener.once('error', reject);
+    listener.listen(port, host, () => listener.close(resolve));
+  });
+}
+
+async function supervise() {
+  for (const port of [mongoPort, apiPort]) await assertPortFree(port);
+  const { MongoClient } = require('mongoose').mongo;
+  const dbPath = path.join(local, 'mongo');
+  mkdirSync(dbPath, { recursive: true });
+  mkdirSync(work, { recursive: true });
+  const system = Object.fromEntries(['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP'].flatMap(
+    (name) => process.env[name] ? [[name, process.env[name]]] : [],
+  ));
+  const mongo = spawn(process.env.SOUQAK_LOCAL_MONGOD || 'mongod', [
+    '--bind_ip', host, '--port', String(mongoPort), '--dbpath', dbPath,
+    '--logpath', path.join(local, 'mongo.log'), '--logappend',
+    '--setParameter', 'diagnosticDataCollectionEnabled=false',
+  ], { cwd: local, env: system, stdio: 'inherit', windowsHide: true });
+  let mongoFailure;
+  mongo.on('error', (error) => { mongoFailure = error; });
+  let server;
+  const shutdown = () => { server?.kill(); mongo.kill(); };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  try {
+    let connected = false;
+    for (let attempt = 0; attempt < 30 && !connected; attempt++) {
+      if (mongoFailure || mongo.exitCode !== null) throw mongoFailure ?? new Error('Dedicated MongoDB exited.');
+      const client = new MongoClient(uri, { serverSelectionTimeoutMS: 400 });
+      try {
+        await client.connect();
+        const categories = client.db().collection('categories');
+        const samples = ['إلكترونيات تجريبية', 'مركبات تجريبية', 'أثاث تجريبي'];
+        await categories.bulkWrite(samples.map((name, sortOrder) => {
+          const slug = `nat-003-sample-${sortOrder + 1}`;
+          return { updateOne: { filter: { slug }, update: { $setOnInsert: {
+            name, slug, sortOrder, status: 'active', parentId: null, adCount: 0,
+          } }, upsert: true } };
+        }));
+        connected = true;
+      } catch (error) {
+        if (error.name !== 'MongoServerSelectionError' || attempt === 29) throw error;
+        await sleep(300);
+      } finally {
+        await client.close();
+      }
+    }
+    server = spawn(process.execPath, [script, '--server'], {
+      cwd: work,
+      env: {
+        ...system, NODE_ENV: 'development', PORT: String(apiPort), MONGODB_URI: uri,
+        JWT_SECRET: randomBytes(32).toString('hex'), JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
+        FRONTEND_ORIGIN: 'http://localhost:8081', FRONTEND_URL: 'http://localhost:8081',
+        BACKEND_URL: `http://${host}:${apiPort}`, SEO_RENDER_CACHE_ENABLED: 'false',
+      },
+      stdio: 'inherit', windowsHide: true,
+    });
+    const signal = await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.once('exit', (code) => resolve(code ?? 0));
+    });
+    process.exitCode = signal;
+  } finally {
+    shutdown();
+  }
+}
+
+assertNoEnvironmentFiles();
+if (process.argv[2] === '--server') {
+  isolateServer();
+  await import(pathToFileURL(path.join(backend, 'src/index.js')).href);
+} else {
+  await supervise();
+}

@@ -6,6 +6,7 @@ import { AppText } from '../../components/AppText';
 import { Badge } from '../../components/Badge';
 import { useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
+import { CategoriesPanel } from './CategoriesPanel';
 
 type Shortcut = { title: string; description: string; icon: IconName; route: '/search' | '/add' };
 
@@ -24,6 +25,7 @@ export function HomeScreen() {
         <AppText variant="hero" accessibilityRole="header" color={colors.heroText}>الرئيسية</AppText>
         <AppText color={colors.heroMuted}>تصفّح أقسام التطبيق وجرّب التنقّل بينها.</AppText>
       </View>
+      <CategoriesPanel />
       <View style={styles.section}>
         <AppText variant="subtitle" accessibilityRole="header">ابدأ من هنا</AppText>
         {shortcuts.map((item) => (

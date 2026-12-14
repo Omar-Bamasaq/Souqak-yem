@@ -5,6 +5,7 @@ import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppFontProvider, bundledFonts } from '../src/design/fonts';
 import { AppThemeProvider, useAppTheme } from '../src/design/theme';
+import { DataProvider } from '../src/data/DataProvider';
 
 function Navigation() {
   const { colors, scheme } = useAppTheme();
@@ -25,7 +26,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AppThemeProvider>
         <AppFontProvider ready={loaded}>
-          <Navigation />
+          <DataProvider>
+            <Navigation />
+          </DataProvider>
         </AppFontProvider>
       </AppThemeProvider>
     </SafeAreaProvider>
