@@ -53,8 +53,12 @@ export function createApiClient({
         const retryAt = wait === undefined ? undefined : Date.now() + wait;
         if (limited && retryAt !== undefined) rateLimitedUntil = Math.max(rateLimitedUntil, retryAt);
         const code = asRecord(body)?.code;
-        throw new ApiError(kindForStatus(response.status), response.status, retryAt,
+        const failure = new ApiError(kindForStatus(response.status), response.status, retryAt,
           typeof code === 'string' && /^[A-Z_]{1,48}$/.test(code) ? code : undefined);
+        const detail = asRecord(body)?.error;
+        if (path.startsWith('/api/auth/native/') && response.status < 500 &&
+            typeof detail === 'string' && detail.length < 300) failure.message = detail;
+        throw failure;
       }
       try {
         if (response.status === 204) return decode(undefined);
@@ -94,6 +98,23 @@ export function createApiClient({
       }, undefined, false, { body: { refreshToken } }),
     nativeStore: (type: 'store' | 'family-production', bearer: string, signal?: AbortSignal) =>
       read(`/api/stores/me?storeType=${type}&view=summary`, decodeStore, signal, false, { bearer }),
+    nativeAccountAction: (action: 'register' | 'personal-recovery' | 'email-recovery' | 'email-recovery/reset' |
+      'required-password' | 'profile' | 'change-password' | 'delete-account' |
+      'phone-verification/request' | 'phone-verification/verify', body: object, bearer?: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/${action}`, (value) => {
+        if (!asRecord(value)) throw new Error('Invalid account response');
+      }, signal, false, { body, bearer }),
+    nativePhoneStatus: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/phone-verification', (value) => {
+        const data = asRecord(value);
+        if (!data || typeof data.phone !== 'string') throw new Error('Invalid phone status');
+        const request = asRecord(data.request);
+        return {
+          verified: typeof data.phoneVerifiedAt === 'string',
+          status: typeof request?.status === 'string' ? request.status : null,
+          reason: typeof request?.rejectionReason === 'string' ? request.rejectionReason : null,
+        };
+      }, signal, false, { bearer }),
   };
 }
 
@@ -107,8 +128,10 @@ export function decodeTokens(value: unknown) {
 function decodeUser(value: unknown) {
   const user = asRecord(asRecord(value)?.user);
   if (typeof user?.id !== 'string' || !/^[a-f\d]{24}$/i.test(user.id) || typeof user.name !== 'string' ||
-      typeof user.email !== 'string' || (user.phone !== null && typeof user.phone !== 'string')) throw new Error('Invalid profile');
-  return { id: user.id, name: user.name, email: user.email, phone: user.phone };
+      (user.email !== null && typeof user.email !== 'string') ||
+      (user.phone !== null && typeof user.phone !== 'string')) throw new Error('Invalid profile');
+  return { id: user.id, name: user.name, email: user.email, phone: user.phone,
+    phoneVerifiedAt: typeof user.phoneVerifiedAt === 'string' ? user.phoneVerifiedAt : null };
 }
 
 function decodeStore(value: unknown) {

@@ -24,7 +24,7 @@ const native = (path, options) => call('auth/native/' + path, options);
 const login = (identifier, mode = 'identifier') => native('login', { body: { mode, identifier, password } });
 
 test('isolated Express and MongoDB native authentication contract', async (t) => {
-  const mongo = new MongoClient('mongodb://127.0.0.1:27103/souqak_nat_003', { serverSelectionTimeoutMS: 2000 });
+  const mongo = new MongoClient('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true', { serverSelectionTimeoutMS: 2000 });
   await mongo.connect();
   t.after(() => mongo.close());
   const sessions = mongo.db().collection('authsessions');

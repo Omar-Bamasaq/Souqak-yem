@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { api } from '../api/api';
 import { useDataState } from '../data/DataProvider';
 import { ViewerProvider } from '../navigation/viewer';
-import { createSession, type State } from './session';
+import { createSession, readStoreEligibility, type State } from './session';
 import { secureSession } from './secure-session';
 
 const privateKey = ['private', 'native'] as const;
@@ -32,14 +32,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     enabled: Boolean(userId),
     retry: false,
     staleTime: 30_000,
-    queryFn: async ({ signal }) => {
-      const results = await Promise.allSettled(storeTypes.map((type) =>
-        session.read((token) => api.nativeStore(type, token, signal))));
-      return storeTypes.filter((_, index) => {
-        const result = results[index];
-        return result.status === 'fulfilled' && result.value;
-      });
-    },
+    queryFn: ({ signal }) => readStoreEligibility(storeTypes, (type) =>
+      session.read((token) => api.nativeStore(type, token, signal))),
   });
   const stores = userId ? (eligibility.data ?? []) : [];
 
@@ -59,7 +53,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   return (
     <AuthContext.Provider value={{ state, session, stores }}>
       <ViewerProvider value={userId ? {
-        kind: 'member', store: stores.length ? 'eligible' : eligibility.isPending ? 'unknown' : 'ineligible',
+        kind: 'member', store: stores.length ? 'eligible' : eligibility.isPending || eligibility.isError ? 'unknown' : 'ineligible',
       } : { kind: 'guest' }}>
         {children}
       </ViewerProvider>

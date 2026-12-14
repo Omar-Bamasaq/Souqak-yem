@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { File, Paths } from 'expo-file-system';
 import { asRecord } from '../api/contracts';
 import type { Stored } from './session';
 
@@ -8,16 +9,25 @@ const valid = (value: unknown): value is string => typeof value === 'string' && 
 
 export function secureSession(origin: string | null) {
   const storageKey = origin?.startsWith('https:') ? `${key}.release` : `${key}.development`;
+  const marker = new File(Paths.document, `${storageKey}.signed-out`);
   return {
+    blockRestore() {
+      if (!marker.exists) marker.create();
+    },
+    allowRestore() {
+      if (marker.exists) marker.delete();
+    },
     async read(): Promise<Stored> {
       if (!origin) return { active: null, pending: [] };
       const saved = await SecureStore.getItemAsync(storageKey, options);
       try {
         const data = asRecord(saved ? JSON.parse(saved) : undefined);
-        if (data?.origin === origin) return {
-          active: valid(data.active) ? data.active : null,
-          pending: Array.isArray(data.pending) ? data.pending.filter(valid) : [],
-        };
+        if (data?.origin === origin) {
+          const active = valid(data.active) ? data.active : null;
+          const pending = Array.isArray(data.pending) ? data.pending.filter(valid) : [];
+          if (marker.exists && active) return { active: null, pending: [...new Set([...pending, active])].slice(-8) };
+          return { active, pending: pending.slice(-8) };
+        }
       } catch {
         // Corrupt encrypted data cannot establish a session.
       }

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
@@ -16,7 +16,8 @@ const work = path.join(local, 'server');
 const host = '127.0.0.1';
 const apiPort = 5000;
 const mongoPort = 27103;
-const uri = `mongodb://${host}:${mongoPort}/souqak_nat_003`;
+const uri = `mongodb://${host}:${mongoPort}/souqak_nat_004b`;
+const replicaUri = `${uri}?directConnection=true`;
 const require = createRequire(path.join(backend, 'package.json'));
 
 function assertNoEnvironmentFiles() {
@@ -31,7 +32,7 @@ function assertNoEnvironmentFiles() {
 
 function isolateServer() {
   if (process.cwd() !== work || process.env.NODE_ENV !== 'development' ||
-      process.env.MONGODB_URI !== uri || process.env.PORT !== String(apiPort)) {
+      process.env.MONGODB_URI !== replicaUri || process.env.PORT !== String(apiPort)) {
     throw new Error('Start the local API through its supervisor.');
   }
   const connect = net.Socket.prototype.connect;
@@ -69,7 +70,7 @@ async function supervise() {
     (name) => process.env[name] ? [[name, process.env[name]]] : [],
   ));
   const mongo = spawn(process.env.SOUQAK_LOCAL_MONGOD || 'mongod', [
-    '--bind_ip', host, '--port', String(mongoPort), '--dbpath', dbPath,
+    '--bind_ip', host, '--port', String(mongoPort), '--dbpath', dbPath, '--replSet', 'souqak-local',
     '--logpath', path.join(local, 'mongo.log'), '--logappend',
     '--setParameter', 'diagnosticDataCollectionEnabled=false',
   ], { cwd: local, env: system, stdio: 'inherit', windowsHide: true });
@@ -83,9 +84,22 @@ async function supervise() {
     let connected = false;
     for (let attempt = 0; attempt < 30 && !connected; attempt++) {
       if (mongoFailure || mongo.exitCode !== null) throw mongoFailure ?? new Error('Dedicated MongoDB exited.');
-      const client = new MongoClient(uri, { serverSelectionTimeoutMS: 400 });
+      const client = new MongoClient(replicaUri, { serverSelectionTimeoutMS: 400 });
       try {
         await client.connect();
+        const adminDb = client.db('admin');
+        const hello = await adminDb.command({ hello: 1 });
+        if (!hello.setName) {
+          try {
+            await adminDb.command({ replSetInitiate: { _id: 'souqak-local', members: [{ _id: 0, host: `${host}:${mongoPort}` }] } });
+          } catch (error) {
+            if (error.codeName !== 'AlreadyInitialized') throw error;
+          }
+        }
+        if (!hello.setName || !hello.isWritablePrimary) {
+          await sleep(300);
+          continue;
+        }
         const categories = client.db().collection('categories');
         const samples = ['إلكترونيات تجريبية', 'مركبات تجريبية', 'أثاث تجريبي'];
         await categories.bulkWrite(samples.map((name, sortOrder) => {
@@ -95,6 +109,14 @@ async function supervise() {
           } }, upsert: true } };
         }));
         if (process.argv.includes('--auth-fixtures')) {
+          for (const modelName of ['User', 'PhoneVerificationRequest', 'OtpCode', 'AuthSession']) {
+            const { default: model } = await import(pathToFileURL(path.join(backend, 'src', 'models', modelName + '.js')).href);
+            const indexes = model.schema.indexes().map(([key, { _autoIndex, ...options }]) => ({ key, ...options }));
+            await client.db().collection(model.collection.name).createIndexes(indexes);
+          }
+          await client.db().collection('systemsettings').updateOne({}, {
+            $setOnInsert: { singletonKey: 'global', referralProgram: { programEnabled: true } },
+          }, { upsert: true });
           await seedAuthFixtures(client.db(), { bcrypt: require('bcryptjs'), ObjectId, password: secrets.password });
         }
         connected = true;
@@ -105,11 +127,13 @@ async function supervise() {
         await client.close();
       }
     }
+    if (!connected) throw new Error('Dedicated MongoDB replica did not elect a primary.');
     server = spawn(process.execPath, [script, '--server'], {
       cwd: work,
       env: {
-        ...system, NODE_ENV: 'development', PORT: String(apiPort), MONGODB_URI: uri,
+        ...system, NODE_ENV: 'development', PORT: String(apiPort), MONGODB_URI: replicaUri,
         JWT_SECRET: secrets.access, JWT_REFRESH_SECRET: secrets.refresh,
+        PHONE_VERIFICATION_HMAC_SECRET: secrets.refresh,
         FRONTEND_ORIGIN: 'http://localhost:8081', FRONTEND_URL: 'http://localhost:8081',
         BACKEND_URL: `http://${host}:${apiPort}`, SEO_RENDER_CACHE_ENABLED: 'false',
       },
@@ -128,7 +152,13 @@ async function supervise() {
 assertNoEnvironmentFiles();
 if (process.argv[2] === '--server') {
   isolateServer();
-  await import(pathToFileURL(path.join(backend, 'src/index.js')).href);
+  const { app } = await import(pathToFileURL(path.join(backend, 'src/index.js')).href);
+  const mail = require('nodemailer').createTransport({ jsonTransport: true });
+  app.locals.sendPasswordResetEmail = async (email, code) => {
+    if (!email.endsWith('@example.invalid')) throw new Error('Local mail is limited to fixture addresses.');
+    const message = await mail.sendMail({ from: 'local@example.invalid', to: email, subject: 'Souqak local test', text: code });
+    writeFileSync(path.join(local, 'test-mail.json'), message.message, { mode: 0o600 });
+  };
 } else {
   await supervise();
 }

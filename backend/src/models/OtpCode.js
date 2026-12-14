@@ -8,6 +8,8 @@ const otpSchema = new mongoose.Schema(
     code: { type: String, required: true },
     codeExpiresAt: { type: Date, required: true }, // Verification window (60s)
     expiresAt: { type: Date, required: true }, // Record TTL (15m)
+    consumedAt: { type: Date, default: null },
+    authVersion: { type: Number },
     attempts: { type: Number, default: 0 },
     lockedUntil: { type: Date }
   },

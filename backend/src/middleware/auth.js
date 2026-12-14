@@ -56,7 +56,7 @@ async function auth(req, res, next) {
       return res.status(401).json({ error: "Unauthorized: User not found" });
     }
 
-    if (payload.appType === "native" && user.mustResetPassword) {
+    if (payload.appType === "native" && (user.mustResetPassword || user.temporaryPassword)) {
       return res.status(403).json({ code: "PASSWORD_RESET_REQUIRED" });
     }
 

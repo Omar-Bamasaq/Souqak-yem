@@ -69,16 +69,19 @@ test("password reset attempt limit includes attempts across recently issued code
 
 test("password reset request history is retained and codes are not logged", () => {
   const authSource = fs.readFileSync(new URL("../src/routes/auth.js", import.meta.url), "utf8");
-  const forgotRoute = authSource.split('router.post("/forgot-password"')[1].split('router.post("/verify-reset-otp"')[0];
+  const forgotRoute = authSource.split("export const requestEmailRecovery")[1].split('router.post("/verify-reset-otp"')[0];
 
-  assert.match(forgotRoute, /OtpCode\.countDocuments/);
+  assert.match(forgotRoute, /emailResetIssuedAt/);
+  assert.match(forgotRoute, /crypto\.randomInt/);
   assert.doesNotMatch(forgotRoute, /OtpCode\.deleteMany/);
   assert.doesNotMatch(forgotRoute, /console\.(?:log|info|warn|error).*code/i);
 
-  const verifyRoute = authSource.split('router.post("/verify-reset-otp"')[1].split('router.post("/reset-password"')[0];
-  const resetRoute = authSource.split('router.post("/reset-password"')[1].split('router.post("/test-email"')[0];
+  const verifyRoute = authSource.split('router.post("/verify-reset-otp"')[1].split("export const finishEmailRecovery")[0];
+  const resetRoute = authSource.split("export const finishEmailRecovery")[1].split('router.post("/test-email"')[0];
   assert.match(verifyRoute, /hasReachedPasswordResetOtpAttemptLimit/);
   assert.match(verifyRoute, /recordInvalidPasswordResetOtpAttempt/);
   assert.match(resetRoute, /hasReachedPasswordResetOtpAttemptLimit/);
   assert.match(resetRoute, /recordInvalidPasswordResetOtpAttempt/);
+  assert.match(resetRoute, /OtpCode\.updateOne/);
+  assert.match(resetRoute, /consumedAt: null/);
 });

@@ -11,6 +11,7 @@ import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useAppTheme } from '../../design/theme';
 import { space } from '../../design/tokens';
+import { AccountLifecycle, AccountPolicies } from './AccountLifecycle';
 
 const messages: Record<string, string> = {
   INVALID_CREDENTIALS: 'بيانات الدخول غير صحيحة.',
@@ -18,18 +19,29 @@ const messages: Record<string, string> = {
   ACCOUNT_UNAVAILABLE: 'هذا الحساب محظور أو محذوف.',
   ACCOUNT_LOCKED: 'الحساب مقفل مؤقتًا بسبب محاولات متكررة.',
   USE_PHONE_OR_USERNAME: 'سجّل الدخول باستخدام اسم المستخدم أو رقم الهاتف.',
-  PASSWORD_RESET_REQUIRED: 'يجب تغيير كلمة المرور من موقع سوقك قبل الدخول إلى التطبيق.',
+  PASSWORD_RESET_REQUIRED: 'يجب تغيير كلمة المرور قبل تسجيل الدخول.',
 };
 
 export function AccountScreen() {
   const { state, session } = useAuth();
   const { colors } = useAppTheme();
-  const [mode, setMode] = useState<Login['mode']>('email');
+  const [mode, setMode] = useState<Login['mode']>('identifier');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [page, setPage] = useState<'register' | 'personal-recovery' | 'email-recovery' | 'required-password' |
+    'profile' | 'change-password' | 'delete-account' | 'phone'>();
+  const [pageOwner, setPageOwner] = useState<string | null>(null);
+  const userId = state.kind === 'authenticated' ? state.user.id : null;
+  const open = (target: NonNullable<typeof page>) => {
+    setPageOwner(userId);
+    setPage(target);
+    setError('');
+    setNotice('');
+  };
 
   const signIn = async () => {
     if (waiting || !identifier.trim() || !password) return;
@@ -38,7 +50,12 @@ export function AccountScreen() {
     Keyboard.dismiss();
     try {
       await session.login({ mode, identifier: identifier.trim(), password });
+      setIdentifier('');
     } catch (failure) {
+      if (failure instanceof ApiError && failure.code === 'PASSWORD_RESET_REQUIRED') {
+        open('required-password');
+        return;
+      }
       setError(failure instanceof ApiError ? (messages[failure.code ?? ''] ?? failure.message) : 'تعذّر بدء الجلسة. حاول مرة أخرى.');
     } finally {
       setPassword('');
@@ -49,6 +66,7 @@ export function AccountScreen() {
   const signOut = () => {
     setIdentifier('');
     setError('');
+    setPage(undefined);
     void session.logout().catch(() => setError('أُغلق الحساب على الشاشة، وتعذّر تحديث التخزين الآمن.'));
   };
   const verify = async () => {
@@ -58,15 +76,30 @@ export function AccountScreen() {
   };
 
   if (state.kind === 'checking') return <AppScreen><LoadingState label="جارٍ التحقق من الجلسة" /></AppScreen>;
+  if (page && pageOwner === userId && state.kind !== 'unavailable') return (
+    <AccountLifecycle key={`${userId ?? 'guest'}:${page}`} page={page} login={{ mode, identifier: identifier.trim() }}
+      close={(message) => {
+        if (message) setIdentifier('');
+        setPage(undefined);
+        setNotice(message ?? '');
+      }} />
+  );
   if (state.kind === 'authenticated') return (
     <AppScreen>
       <AppText variant="title" accessibilityRole="header">حسابي</AppText>
+      {notice && <AppText accessibilityRole="alert">{notice}</AppText>}
       <AppCard>
         <AppText variant="subtitle">{state.user.name}</AppText>
-        <AppText color={colors.muted}>{state.user.email}</AppText>
+        {state.user.email && <AppText color={colors.muted}>{state.user.email}</AppText>}
         {state.user.phone && <AppText color={colors.muted}>{state.user.phone}</AppText>}
+        <AppText color={colors.muted}>{state.user.phoneVerifiedAt ? 'رقم الهاتف موثّق' : 'رقم الهاتف غير موثّق'}</AppText>
       </AppCard>
+      <AppButton label="تعديل البيانات الشخصية" onPress={() => open('profile')} tone="secondary" />
+      <AppButton label="توثيق رقم الهاتف" onPress={() => open('phone')} tone="secondary" />
+      <AppButton label="تغيير كلمة المرور" onPress={() => open('change-password')} tone="secondary" />
+      <AccountPolicies />
       <AppButton label="تسجيل الخروج" onPress={signOut} tone="secondary" />
+      <AppButton label="طلب حذف الحساب" onPress={() => open('delete-account')} tone="secondary" />
     </AppScreen>
   );
   if (state.kind === 'unavailable') return (
@@ -79,6 +112,7 @@ export function AccountScreen() {
   return (
     <AppScreen>
       <AppText variant="title" accessibilityRole="header">تسجيل الدخول</AppText>
+      {notice && <AppText accessibilityRole="alert">{notice}</AppText>}
       {state.kind === 'expired' && <AppText accessibilityRole="alert">انتهت الجلسة. سجّل الدخول من جديد.</AppText>}
       <AppCard style={styles.form}>
         <View style={styles.choices}>
@@ -94,6 +128,9 @@ export function AccountScreen() {
         {error ? <AppText accessibilityRole="alert" color={colors.danger}>{error}</AppText> : null}
         <AppButton label="دخول" onPress={() => void signIn()} loading={waiting} disabled={!identifier.trim() || !password} />
       </AppCard>
+      <AppButton label="إنشاء حساب بالهاتف" onPress={() => open('register')} tone="secondary" disabled={waiting} />
+      <AppButton label="استعادة حساب شخصي" onPress={() => open('personal-recovery')} tone="secondary" disabled={waiting} />
+      <AppButton label="استعادة حساب مؤهل بالبريد" onPress={() => open('email-recovery')} tone="secondary" disabled={waiting} />
     </AppScreen>
   );
 }

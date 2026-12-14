@@ -14,7 +14,7 @@ export function localSecrets(file) {
 }
 
 export async function seedAuthFixtures(db, { bcrypt, ObjectId, password }) {
-  if (db.databaseName !== 'souqak_nat_003') throw new Error('Fixtures require the isolated development database.');
+  if (db.databaseName !== 'souqak_nat_004b') throw new Error('Fixtures require the isolated development database.');
   const hash = await bcrypt.hash(password, 10);
   const accounts = ['Member', 'Owner', 'Family', 'Blocked', 'Deleted', 'Reset', 'Locked'];
   const admin = new ObjectId();

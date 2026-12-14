@@ -310,7 +310,8 @@ export async function rotateRefreshSession(refreshToken, context, now = new Date
   }
 
   const user = await User.findById(session.userId);
-  if (!user || user.isDisabled || user.isDeleted || (context.appType === "native" && user.mustResetPassword)) {
+  if (!user || user.isDisabled || user.isDeleted ||
+      (context.appType === "native" && (user.mustResetPassword || user.temporaryPassword))) {
     await revokeAuthSession(session.sessionId, "account_unavailable", now);
     return { status: "invalid" };
   }

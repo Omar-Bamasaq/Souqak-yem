@@ -1,7 +1,7 @@
 import { ApiError } from '../api/errors.ts';
 
 export type Login = { mode: 'email' | 'identifier'; identifier: string; password: string };
-export type User = { id: string; name: string; email: string; phone: string | null };
+export type User = { id: string; name: string; email: string | null; phone: string | null; phoneVerifiedAt?: string | null };
 type Tokens = { accessToken: string; refreshToken: string };
 export type State =
   | { kind: 'checking' | 'guest' | 'unavailable' | 'expired' }
@@ -15,7 +15,10 @@ type Options = {
     nativeMe: (access: string, signal?: AbortSignal) => Promise<User>;
     nativeLogout: (refreshToken: string) => Promise<void>;
   };
-  storage: { read: () => Promise<Stored>; write: (value: Stored) => Promise<void> };
+  storage: {
+    read: () => Promise<Stored>; write: (value: Stored) => Promise<void>;
+    blockRestore?: () => void; allowRestore?: () => void;
+  };
   onState: (state: State) => void;
   clearPrivate: () => void;
 };
@@ -23,6 +26,11 @@ type Options = {
 function ended(error: unknown) {
   return error instanceof ApiError && (error.status === 401 || error.status === 403 ||
     error.code === 'SESSION_TOKEN_ROTATED');
+}
+
+export async function readStoreEligibility<T>(types: readonly T[], read: (type: T) => Promise<boolean>) {
+  const results = await Promise.all(types.map(read));
+  return types.filter((_, index) => results[index]);
 }
 
 export function createSession({ api, storage, onState, clearPrivate }: Options) {
@@ -64,8 +72,12 @@ export function createSession({ api, storage, onState, clearPrivate }: Options) 
     flight = null;
     clearPrivate();
     emit({ kind });
-    const pending = stored.active ? [...new Set([...stored.pending, stored.active])] : stored.pending;
-    return save({ active: null, pending });
+    const pending = [...new Set([...stored.pending, ...(stored.active ? [stored.active] : [])])].slice(-8);
+    let markerError: unknown;
+    try { storage.blockRestore?.(); } catch (error) { markerError = error; }
+    return save({ active: null, pending }).catch((error) => {
+      if (markerError) throw error;
+    });
   }
 
   function flushPending() {
@@ -151,6 +163,7 @@ export function createSession({ api, storage, onState, clearPrivate }: Options) 
         }
         try {
           await save({ ...stored, active: tokens.refreshToken });
+          if (epoch === generation) storage.allowRestore?.();
         } catch (error) {
           await clear('guest').catch(() => undefined);
           void api.nativeLogout(tokens.refreshToken).catch(() => undefined);
@@ -173,7 +186,26 @@ export function createSession({ api, storage, onState, clearPrivate }: Options) 
     },
     logout() {
       const cleared = clear('guest');
-      return cleared.then(() => { void flushPending().catch(() => undefined); });
+      return cleared.finally(() => { void flushPending().catch(() => undefined); });
+    },
+    async mutate<T>(send: (token: string, signal: AbortSignal) => Promise<T>) {
+      const generation = epoch;
+      if (!access || state.kind !== 'authenticated') throw new ApiError('unauthorized');
+      try {
+        const result = await send(access, connection.signal);
+        if (epoch !== generation) throw new ApiError('cancelled');
+        return result;
+      } catch (error) {
+        if (epoch !== generation) throw new ApiError('cancelled');
+        if (error instanceof ApiError) {
+          if (error.code === 'TOKEN_EXPIRED') await restore(true);
+          if (['SESSION_REVOKED', 'ACCOUNT_UNAVAILABLE', 'PASSWORD_RESET_REQUIRED'].includes(error.code ?? '')) {
+            await clear('expired').catch(() => undefined);
+            void flushPending().catch(() => undefined);
+          }
+        }
+        throw error;
+      }
     },
     async read<T>(get: (token: string) => Promise<T>) {
       const generation = epoch;

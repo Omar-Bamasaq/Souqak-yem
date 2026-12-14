@@ -92,6 +92,7 @@ const userSchema = new mongoose.Schema(
     mustResetPassword: { type: Boolean, default: false },
     temporaryPassword: { type: String, default: null },
     temporaryPasswordExpiresAt: { type: Date, default: null },
+    emailResetIssuedAt: { type: [Date], default: undefined, select: false },
     passwordResetRequestedAt: { type: Date, default: null },
     notificationPrefs: {
       type: {

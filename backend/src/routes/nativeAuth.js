@@ -1,11 +1,18 @@
 import { Router, json } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import bcrypt from "bcryptjs";
 import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import { securityHeaders, botDetection } from "../middleware/security.js";
 import { createAuthSession, isAuthSessionActive, revokeNativeRefreshSession, rotateRefreshSession } from "../services/authSessions.js";
 import { canUseEmailAccountRecovery, findLoginAccount, recordFailedLogin, verifyLoginPassword } from "../services/loginCredentials.js";
+import { isValidPassword } from "../utils/securityRules.js";
+import {
+  changeAccountPassword, deleteAccount, finishEmailRecovery, registerByPhone, replaceAccountPassword,
+  requestEmailRecovery, requestPersonalRecovery, updateAccountProfile,
+} from "./auth.js";
+import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "./phoneVerification.js";
 
 const router = Router();
 const context = { appType: "native", storeProfileId: null };
@@ -16,14 +23,17 @@ const credentials = z.strictObject({
 });
 const refresh = z.strictObject({ refreshToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 const fail = (res, status, code) => res.status(status).json({ code });
-const profile = (user) => ({ id: String(user._id), name: user.name, email: user.email, phone: user.phone ?? null });
+const profile = (user) => ({
+  id: String(user._id), name: user.name, email: user.email.endsWith("@phone.local") ? null : user.email,
+  phone: user.phone ?? null, phoneVerifiedAt: user.phoneVerifiedAt ?? null,
+});
 const tokens = (session) => ({ accessToken: session.accessToken, refreshToken: session.refreshToken });
 const limit = (max, windowMs) => rateLimit({
   limit: max, windowMs, standardHeaders: true, legacyHeaders: false,
   message: { code: "RATE_LIMITED" },
 });
 const safe = (handler) => async (req, res, next) => {
-  try { await handler(req, res); } catch (error) { next(error); }
+  try { await handler(req, res, next); } catch (error) { next(error); }
 };
 
 router.use(securityHeaders, botDetection);
@@ -39,10 +49,15 @@ router.use((req, res, next) => {
 });
 router.use(limit(90, 60_000), json({ limit: "4kb" }));
 
-router.post("/login", limit(20, 15 * 60_000), safe(async (req, res) => {
-  const parsed = credentials.safeParse(req.body);
+const loginLimit = limit(20, 15 * 60_000);
+const body = (schema) => (req, res, next) => {
+  const parsed = schema.safeParse(req.body);
   if (!parsed.success) return fail(res, 400, "INVALID_INPUT");
-  const { mode, identifier, password } = parsed.data;
+  req.body = parsed.data;
+  next();
+};
+const authenticateCredentials = safe(async (req, res, next) => {
+  const { mode, identifier, password } = req.body;
   if (mode === "email" && !z.email().safeParse(identifier).success) return fail(res, 400, "INVALID_INPUT");
   const user = await findLoginAccount(identifier, mode);
   if (!user) return fail(res, 401, "INVALID_CREDENTIALS");
@@ -50,16 +65,27 @@ router.post("/login", limit(20, 15 * 60_000), safe(async (req, res) => {
   if (user.lockUntil > new Date()) return fail(res, 403, "ACCOUNT_LOCKED");
   if (mode === "email" && !canUseEmailAccountRecovery(user)) return fail(res, 403, "USE_PHONE_OR_USERNAME");
 
-  const match = await verifyLoginPassword(user, password, mode === "identifier");
+  const match = await verifyLoginPassword(user, password, mode === "identifier" || req.path === "/required-password");
   if (!match) {
     await recordFailedLogin(user);
     return fail(res, 401, "INVALID_CREDENTIALS");
   }
-  if (user.mustResetPassword || match === "temporary") return fail(res, 403, "PASSWORD_RESET_REQUIRED");
+  if (user.temporaryPassword === password && !(user.temporaryPasswordExpiresAt > new Date())) {
+    return fail(res, 401, "INVALID_CREDENTIALS");
+  }
+  req.account = user;
+  req.requiresPasswordChange = user.mustResetPassword || Boolean(user.temporaryPassword);
+  next();
+});
+
+router.post("/login", loginLimit, body(credentials), authenticateCredentials, safe(async (req, res) => {
+  const user = req.account;
+  if (req.requiresPasswordChange) return fail(res, 403, "PASSWORD_RESET_REQUIRED");
   const updated = await User.updateOne({
     _id: user._id, password: user.password,
     $expr: { $eq: [{ $ifNull: ["$authVersion", 0] }, user.authVersion ?? 0] },
     isDisabled: { $ne: true }, isDeleted: { $ne: true }, mustResetPassword: { $ne: true },
+    temporaryPassword: { $in: [null, ""] },
     $or: [{ lockUntil: null }, { lockUntil: { $lte: new Date() } }],
   }, { $set: { loginAttempts: 0, lastLoginAt: new Date(), lastLoginIp: req.ip }, $unset: { lockUntil: 1 } });
   if (!updated.matchedCount) return fail(res, 403, "ACCOUNT_UNAVAILABLE");
@@ -75,7 +101,7 @@ router.post("/refresh", limit(30, 60_000), safe(async (req, res) => {
   return res.json(tokens(result));
 }));
 
-router.get("/me", safe(async (req, res) => {
+const requireSession = safe(async (req, res, next) => {
   const token = /^Bearer ([A-Za-z0-9._-]+)$/.exec(req.get("authorization") ?? "")?.[1];
   if (!token) return fail(res, 401, "SESSION_REVOKED");
   let claims;
@@ -85,11 +111,67 @@ router.get("/me", safe(async (req, res) => {
   if (claims.appType !== "native" || !claims.sid || !(await isAuthSessionActive(claims.sid, claims.id))) {
     return fail(res, 401, "SESSION_REVOKED");
   }
-  const user = await User.findById(claims.id).select("name email phone isDisabled isDeleted mustResetPassword").lean();
+  const user = await User.findById(claims.id)
+    .select("name email phone phoneVerifiedAt isDisabled isDeleted mustResetPassword temporaryPassword").lean();
   if (!user || user.isDisabled || user.isDeleted) return fail(res, 403, "ACCOUNT_UNAVAILABLE");
-  if (user.mustResetPassword) return fail(res, 403, "PASSWORD_RESET_REQUIRED");
-  return res.json({ user: profile(user) });
-}));
+  if (user.mustResetPassword || user.temporaryPassword) return fail(res, 403, "PASSWORD_RESET_REQUIRED");
+  req.user = { id: claims.id };
+  req.nativeAccount = true;
+  req.account = user;
+  next();
+});
+
+router.get("/me", requireSession, (req, res) => res.json({ user: profile(req.account) }));
+
+const text = z.string().trim().min(1).max(254);
+const passwordInput = z.string().min(1).max(256);
+const newPassword = z.string().refine(isValidPassword);
+const code = z.string().regex(/^\d{6}$/);
+const sensitiveLimit = limit(10, 15 * 60_000);
+const recoveryLimit = limit(5, 15 * 60_000);
+router.post("/register", limit(5, 60 * 60_000), body(z.strictObject({
+  name: text, phone: text, password: newPassword, confirmation: passwordInput, acceptedPolicies: z.literal(true),
+  referralCode: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{10}$/).optional(),
+}).refine((data) => data.password === data.confirmation)), registerByPhone(true));
+router.post("/personal-recovery", recoveryLimit,
+  body(z.strictObject({ username: text, phone: text })), requestPersonalRecovery(true));
+router.post("/email-recovery", recoveryLimit,
+  body(z.strictObject({ email: z.email().max(254) })), requestEmailRecovery(true));
+router.post("/email-recovery/reset", sensitiveLimit,
+  body(z.strictObject({ email: z.email().max(254), code, newPassword })), finishEmailRecovery(true));
+router.post("/required-password", loginLimit, body(credentials.extend({ newPassword })), authenticateCredentials,
+  safe(async (req, res) => {
+    if (!req.requiresPasswordChange) return fail(res, 403, "PASSWORD_CHANGE_NOT_REQUIRED");
+    const user = req.account;
+    if (req.body.newPassword === req.body.password || req.body.newPassword === user.temporaryPassword ||
+        req.body.newPassword === user.managedAccount?.initialPassword) {
+      return fail(res, 400, "PASSWORD_MUST_DIFFER");
+    }
+    const fields = { mustResetPassword: false, temporaryPassword: null, temporaryPasswordExpiresAt: null };
+    if (user.managedAccount?.status === "claim_pending") {
+      fields["managedAccount.status"] = "claimed";
+      fields["managedAccount.claimedAt"] = new Date();
+    }
+    if (user.managedAccount?.initialPassword) fields["managedAccount.initialPassword"] = null;
+    if (!await replaceAccountPassword(req, user, await bcrypt.hash(req.body.newPassword, 10), fields, {
+      temporaryPassword: user.temporaryPassword ?? null,
+      mustResetPassword: user.mustResetPassword ? true : { $ne: true },
+      $or: [{ lockUntil: null }, { lockUntil: { $lte: new Date() } }],
+      ...(user.temporaryPassword === req.body.password ? { temporaryPasswordExpiresAt: { $gt: new Date() } } : {}),
+    })) return fail(res, 409, "ACCOUNT_CHANGED");
+    return res.json({ ok: true });
+  }));
+router.post("/profile", requireSession, sensitiveLimit,
+  body(z.strictObject({ name: text, phone: text })), updateAccountProfile);
+router.post("/change-password", requireSession, sensitiveLimit,
+  body(z.strictObject({ currentPassword: passwordInput, newPassword })), changeAccountPassword);
+router.post("/delete-account", requireSession, sensitiveLimit,
+  body(z.strictObject({ password: passwordInput, confirmation: z.literal("حذف") })), deleteAccount(true));
+router.get("/phone-verification", requireSession, phoneVerificationStatus);
+router.post("/phone-verification/request", requireSession, limit(10, 15 * 60_000),
+  body(z.strictObject({})), requestPhoneVerification);
+router.post("/phone-verification/verify", requireSession, limit(20, 15 * 60_000),
+  body(z.strictObject({ code })), verifyPhone);
 
 router.post("/logout", safe(async (req, res) => {
   const parsed = refresh.safeParse(req.body);

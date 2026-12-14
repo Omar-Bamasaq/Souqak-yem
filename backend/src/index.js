@@ -165,7 +165,7 @@ try {
   process.exit(1);
 }
 
-const app = express();
+export const app = express();
 app.set("trust proxy", 1);
 const minimumPublicAdsForSubcategory = resolveMinimumPublicAdsForSubcategory(
   process.env.SEO_MIN_PUBLIC_ADS_FOR_SUBCATEGORY

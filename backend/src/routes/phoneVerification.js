@@ -97,7 +97,7 @@ function sendError(res, error) {
   return res.status(500).json({ error: "حدث خطأ في الخادم." });
 }
 
-router.get("/mine", auth, async (req, res) => {
+export const phoneVerificationStatus = async (req, res) => {
   try {
     const [user, request] = await Promise.all([
       User.findById(req.user.id).select("phone phoneVerifiedAt").lean(),
@@ -112,9 +112,11 @@ router.get("/mine", auth, async (req, res) => {
   } catch (error) {
     sendError(res, error);
   }
-});
+};
+router.get("/mine", auth, phoneVerificationStatus);
 
-router.post("/request", auth, requestIpLimit, async (req, res) => {
+
+export const requestPhoneVerification = async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("name phone phoneVerifiedAt").lean();
     if (!user) return res.status(404).json({ error: "المستخدم غير موجود." });
@@ -194,9 +196,11 @@ router.post("/request", auth, requestIpLimit, async (req, res) => {
     }
     sendError(res, error);
   }
-});
+};
+router.post("/request", auth, requestIpLimit, requestPhoneVerification);
 
-router.post("/verify", auth, verifyIpLimit, async (req, res) => {
+
+export const verifyPhone = async (req, res) => {
   const code = String(req.body?.code || "");
   if (!/^\d{6}$/.test(code)) {
     return res.status(400).json({ error: "أدخل رمزًا مكوّنًا من 6 أرقام." });
@@ -304,7 +308,9 @@ router.post("/verify", auth, verifyIpLimit, async (req, res) => {
   } finally {
     await session.endSession();
   }
-});
+};
+router.post("/verify", auth, verifyIpLimit, verifyPhone);
+
 
 router.get("/admin", auth, requireRole(["admin"]), adminIpLimit, adminAudit(), async (req, res) => {
   try {

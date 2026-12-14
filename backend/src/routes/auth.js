@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import multer from "multer";
@@ -40,6 +41,7 @@ import {
   rotateRefreshSession
 } from "../services/authSessions.js";
 import {
+  PASSWORD_RESET_OTP_MAX_ATTEMPTS,
   hasReachedPasswordResetOtpAttemptLimit,
   isPasswordResetOtpLocked,
   recordInvalidPasswordResetOtpAttempt
@@ -491,7 +493,7 @@ router.post("/resend-otp", (_req, res) => {
   }
 });
 
-router.post("/forgot-password", accountRecoveryLimit, async (req, res) => {
+export const requestEmailRecovery = (native = false) => async (req, res) => {
   try {
     const { email } = req.body;
     if (!email) return res.status(400).json({ error: "البريد الإلكتروني مطلوب." });
@@ -504,9 +506,14 @@ router.post("/forgot-password", accountRecoveryLimit, async (req, res) => {
       return res.status(400).json({ error: "صيغة البريد الإلكتروني غير صحيحة." });
     }
 
+    const code = String(crypto.randomInt(100000, 1000000));
+    const hashedCode = await bcrypt.hash(code, 10);
     const user = await User.findOne({ email: inputEmail });
 
-    if (!user) {
+    if (native && (!user || user.isDisabled || user.isDeleted || !canUseEmailAccountRecovery(user))) {
+      return res.status(202).json({ ok: true });
+    }
+    if (!user || user.isDisabled || user.isDeleted) {
       // For security, we can return success even if user doesn't exist, 
       // but usually for forgot password, we tell the user if the email is not found.
       // The user specifically asked "if email exists", so I'll check.
@@ -516,45 +523,39 @@ router.post("/forgot-password", accountRecoveryLimit, async (req, res) => {
       return res.status(403).json({ error: "استعادة الحسابات الشخصية متاحة عبر طلب الاستعادة بالهاتف." });
     }
 
-    // Rate limiting: max 3 codes per 5 minutes
-    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-    const codeCount = await OtpCode.countDocuments({
-      email: inputEmail,
-      createdAt: { $gte: fiveMinutesAgo }
-    });
-
-    if (codeCount >= 3) {
+    const recent = { $filter: { input: { $ifNull: ["$emailResetIssuedAt", []] },
+      as: "issued", cond: { $gte: ["$$issued", new Date(Date.now() - 5 * 60_000)] } } };
+    const reservation = await User.updateOne({
+      _id: user._id, $expr: { $lt: [{ $size: recent }, 3] },
+    }, [{ $set: { emailResetIssuedAt: { $concatArrays: [recent, [new Date()]] } } }], { updatePipeline: true });
+    if (!reservation.modifiedCount) {
+      if (native) return res.status(202).json({ ok: true });
       return res.status(429).json({ error: "لقد تجاوزت الحد المسموح به من الطلبات. حاول مرة أخرى بعد 5 دقائق." });
     }
-
-    // Generate 6-digit code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
     const codeExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes for reset code
     const expiresAt = new Date(Date.now() + 20 * 60 * 1000); // 20 minutes record TTL
 
-    // Store hashed code
-    const hashedCode = await bcrypt.hash(code, 10);
-    
     await OtpCode.create({
       email: inputEmail,
       code: hashedCode,
+      authVersion: user.authVersion ?? 0,
       codeExpiresAt,
       expiresAt
     });
 
-    // ASYNCHRONOUS BACKGROUND EMAIL SENDING
-    sendPasswordResetEmail(inputEmail, code).catch(err => {
-      console.error(`[BACKGROUND EMAIL ERROR] Failed to send reset to ${inputEmail}:`, err.message);
-    });
+    const deliver = req.app?.locals?.sendPasswordResetEmail || sendPasswordResetEmail;
+    deliver(inputEmail, code).catch(() => console.error("Password reset email delivery failed"));
+    if (native) return res.status(202).json({ ok: true });
 
     return res.json({ 
       message: "تم إرسال رمز إعادة التعيين إلى بريدك الإلكتروني." 
     });
   } catch (err) {
-    console.error("Forgot password error:", err);
+    if (!native) console.error("Forgot password request failed");
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+};
+router.post("/forgot-password", accountRecoveryLimit, requestEmailRecovery());
 
 router.post("/verify-reset-otp", async (req, res) => {
   try {
@@ -570,7 +571,7 @@ router.post("/verify-reset-otp", async (req, res) => {
     }
 
     const otp = await OtpCode.findOne({ email: inputEmail }).sort({ createdAt: -1, _id: -1 });
-    if (!otp) {
+    if (!otp || otp.consumedAt || (otp.authVersion !== undefined && otp.authVersion !== (user.authVersion ?? 0))) {
       return res.status(400).json({ error: "رمز التحقق غير صالح أو منتهي الصلاحية." });
     }
 
@@ -609,7 +610,7 @@ router.post("/verify-reset-otp", async (req, res) => {
   }
 });
 
-router.post("/reset-password", async (req, res) => {
+export const finishEmailRecovery = (native = false) => async (req, res) => {
   try {
     const { email, code, newPassword } = req.body;
     if (!email || !code || !newPassword) return res.status(400).json({ error: "جميع الحقول مطلوبة." });
@@ -626,7 +627,9 @@ router.post("/reset-password", async (req, res) => {
     }
 
     const otp = await OtpCode.findOne({ email: inputEmail }).sort({ createdAt: -1, _id: -1 });
-    if (!otp) return res.status(400).json({ error: "انتهت جلسة إعادة التعيين. حاول مرة أخرى." });
+    if (!otp || otp.consumedAt || (otp.authVersion !== undefined && otp.authVersion !== (user.authVersion ?? 0))) {
+      return res.status(400).json({ error: "انتهت جلسة إعادة التعيين. حاول مرة أخرى." });
+    }
 
     if (isPasswordResetOtpLocked(otp)) {
       const remaining = otp.lockedUntil
@@ -654,23 +657,23 @@ router.post("/reset-password", async (req, res) => {
       return res.status(400).json({ error: "الرمز غير صحيح." });
     }
 
-    // Update password
-    user.password = await bcrypt.hash(newPassword, 10);
-    try {
-      await user.save();
-    } finally {
-      disconnectUserSockets(req, user._id);
-    }
-
-    // Clear OTP
-    await OtpCode.deleteMany({ email: inputEmail });
+    const password = await bcrypt.hash(newPassword, 10);
+    const now = new Date();
+    const consumed = await OtpCode.updateOne({
+      _id: otp._id, consumedAt: null, codeExpiresAt: { $gt: now },
+      $or: [{ attempts: { $lt: PASSWORD_RESET_OTP_MAX_ATTEMPTS } }, { attempts: { $exists: false } }],
+    }, { $set: { consumedAt: now } });
+    if (!consumed.modifiedCount || !await replaceAccountPassword(req, user, password, {
+      mustResetPassword: false, temporaryPassword: null, temporaryPasswordExpiresAt: null,
+    })) return res.status(400).json({ error: "رمز التحقق غير صالح أو منتهي الصلاحية." });
 
     res.json({ message: "تم تغيير كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول." });
   } catch (err) {
-    console.error("Reset password error:", err);
+    if (!native) console.error("Reset password request failed");
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+};
+router.post("/reset-password", finishEmailRecovery());
 
 router.post("/test-email", auth, requireRole(["admin"]), rateLimit({ windowMs: 60_000, max: 3 }), async (req, res) => {
   try {
@@ -821,7 +824,7 @@ router.post("/login", async (req, res) => {
   }
 });
 
-router.post("/phone-register", phoneRegistrationLimit, async (req, res) => {
+export const registerByPhone = (native = false) => async (req, res) => {
   try {
     const { name, phone, password } = req.body || {};
     if (!name || !phone || typeof password !== "string") return res.status(400).json({ error: "جميع الحقول مطلوبة." });
@@ -835,6 +838,14 @@ router.post("/phone-register", phoneRegistrationLimit, async (req, res) => {
 
     if (!isValidPassword(password)) {
       return res.status(400).json({ error: "كلمة المرور يجب أن تكون من 8 إلى 24 رمزًا دون مسافات أو حروف عربية." });
+    }
+
+    if (native) {
+      const indexes = await User.listIndexes();
+      const unique = (field) => indexes.find((index) => index.unique && Object.keys(index.key).length === 1 && index.key[field] === 1);
+      if (!unique("phone") || !unique("email") || unique("name")?.collation?.strength !== 2) {
+        return res.status(503).json({ code: "REGISTRATION_UNAVAILABLE" });
+      }
     }
 
     const existing = await User.findOne(phoneNumberQuery(p));
@@ -866,9 +877,10 @@ router.post("/phone-register", phoneRegistrationLimit, async (req, res) => {
       temporaryPasswordExpiresAt: null
     });
     await ReferralEngine.ensureProfile(user._id);
-    await ReferralEngine.claimAttribution(user._id, req.cookies?.souqak_referral);
+    const referralCode = native ? req.body.referralCode : req.cookies?.souqak_referral;
+    if (referralCode) await ReferralEngine.claimAttribution(user._id, referralCode);
 
-    const { accessToken } = await sendAuthResponse(user, res, { req });
+    const accessToken = native ? null : (await sendAuthResponse(user, res, { req })).accessToken;
 
     await createAdminNotification(req.app, {
       type: "new_user",
@@ -878,6 +890,7 @@ router.post("/phone-register", phoneRegistrationLimit, async (req, res) => {
       data: { userId: String(user._id), phone: user.phone, requestType: "phone_registration" }
     });
 
+    if (native) return res.status(201).json({ ok: true });
     res.status(201).json({
       token: accessToken,
       user: {
@@ -893,10 +906,12 @@ router.post("/phone-register", phoneRegistrationLimit, async (req, res) => {
     if (err?.code === 11000) {
       return res.status(409).json({ error: "اسم المستخدم أو رقم الهاتف مسجل مسبقًا." });
     }
-    console.error("Phone register error:", err);
+    if (!native) console.error("Phone register error:", err);
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+};
+router.post("/phone-register", phoneRegistrationLimit, registerByPhone());
+
 
 router.get("/phone-status/:phone", async (req, res) => {
   try {
@@ -1013,7 +1028,7 @@ router.post("/phone-login", phoneLoginLimit, async (req, res) => {
   }
 });
 
-router.post("/password-reset-request", accountRecoveryLimit, async (req, res) => {
+export const requestPersonalRecovery = (native = false) => async (req, res) => {
   try {
     const { username, phone } = req.body || {};
     if (!username || !phone) {
@@ -1026,6 +1041,9 @@ router.post("/password-reset-request", accountRecoveryLimit, async (req, res) =>
     }
 
     const user = await User.findOne({ name: String(username).trim() });
+    if (native && (!user || user.isDisabled || user.isDeleted || normalizePhone(user.phone) !== cleanPhone)) {
+      return res.status(202).json({ ok: true });
+    }
     if (!user) {
       return res.status(404).json({ error: "هذا المستخدم غير موجود." });
     }
@@ -1035,7 +1053,15 @@ router.post("/password-reset-request", accountRecoveryLimit, async (req, res) =>
       return res.status(400).json({ error: "اسم المستخدم لا يطابق رقم الهاتف المسجل." });
     }
 
+    let requestId;
+    if (native) {
+      const previous = await PasswordResetRequest.findOne({ username: user.name, phone: cleanPhone })
+        .sort({ requestedAt: -1, _id: -1 }).lean();
+      if (previous?.status === "pending") return res.status(202).json({ ok: true });
+      requestId = crypto.createHash("sha256").update(`native-recovery:${user._id}:${previous?._id ?? ""}`).digest("hex").slice(0, 24);
+    }
     const request = await PasswordResetRequest.create({
+      ...(requestId ? { _id: requestId } : {}),
       username: user.name,
       phone: cleanPhone,
       status: "pending",
@@ -1054,6 +1080,7 @@ router.post("/password-reset-request", accountRecoveryLimit, async (req, res) =>
       data: { userId: String(user._id), requestId: String(request._id), username: user.name, phone: cleanPhone }
     });
 
+    if (native) return res.status(202).json({ ok: true });
     const message = buildPasswordResetRequestMessage(user.name, cleanPhone);
 
     return res.status(201).json({
@@ -1063,10 +1090,13 @@ router.post("/password-reset-request", accountRecoveryLimit, async (req, res) =>
       requestId: request._id
     });
   } catch (err) {
-    console.error("Password reset request error:", err);
+    if (native && err?.code === 11000) return res.status(202).json({ ok: true });
+    if (!native) console.error("Password reset request error:", err);
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+};
+router.post("/password-reset-request", accountRecoveryLimit, requestPersonalRecovery());
+
 
 router.post("/set-new-password", auth, async (req, res) => {
   try {
@@ -1279,11 +1309,12 @@ router.get("/vapid-public-key", (req, res) => {
 });
 
 // تحديث الملف الشخصي
-router.patch("/update-profile", auth, async (req, res) => {
+export const updateAccountProfile = async (req, res) => {
   try {
     const { name, phone } = req.body;
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ error: "المستخدم غير موجود." });
+    let previousPhone;
 
     if (name) {
       // Validate username using the common helper, excluding the current user
@@ -1305,10 +1336,16 @@ router.patch("/update-profile", auth, async (req, res) => {
         return res.status(409).json({ error: "رقم الهاتف مسجل مسبقًا." });
       }
       if (normalizePhone(user.phone) !== normalizedPhone) {
+        previousPhone = normalizePhone(user.phone);
         user.phone = normalizedPhone;
         user.phoneVerifiedAt = null;
-        await PhoneVerificationRequest.updateMany(
-          { user: user._id, status: { $in: ["pending_admin_review", "code_issued"] } },
+      }
+    }
+
+    await user.save();
+    if (previousPhone) {
+      await PhoneVerificationRequest.updateMany(
+          { user: user._id, phone: previousPhone, status: { $in: ["pending_admin_review", "code_issued"] } },
           {
             $set: { status: "expired", codeHash: null, codeExpiresAt: null },
             $push: {
@@ -1320,17 +1357,14 @@ router.patch("/update-profile", auth, async (req, res) => {
               }
             }
           }
-        );
-      }
+      );
     }
-
-    await user.save();
     res.json({
       message: "تم تحديث الملف الشخصي بنجاح.",
       user: {
         id: user._id,
         name: user.name,
-        email: user.email,
+        email: req.nativeAccount && user.email.endsWith("@phone.local") ? null : user.email,
         phone: user.phone,
         phoneVerifiedAt: user.phoneVerifiedAt || null,
         role: user.role,
@@ -1339,13 +1373,15 @@ router.patch("/update-profile", auth, async (req, res) => {
       }
     });
   } catch (err) {
-    if (err?.code === 11000 && err?.keyPattern?.phone) {
-      return res.status(409).json({ error: "رقم الهاتف مسجل مسبقًا." });
+    if (err?.code === 11000 && (err?.keyPattern?.phone || err?.keyPattern?.name)) {
+      return res.status(409).json({ error: err.keyPattern.phone ? "رقم الهاتف مسجل مسبقًا." : "اسم المستخدم مسجل مسبقًا." });
     }
-    console.error("Update profile error:", err);
+    if (!req.nativeAccount) console.error("Update profile error:", err);
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+};
+router.patch("/update-profile", auth, updateAccountProfile);
+
 
 // تغيير دور المستخدم
 router.patch("/switch-role", auth, async (req, res) => {
@@ -1377,7 +1413,24 @@ router.patch("/switch-role", auth, async (req, res) => {
 });
 
 // تغيير كلمة المرور
-router.post("/change-password", auth, async (req, res) => {
+function passwordVersionFilter(user) {
+  return {
+    _id: user._id, password: user.password,
+    $expr: { $eq: [{ $ifNull: ["$authVersion", 0] }, user.authVersion ?? 0] },
+    isDisabled: { $ne: true }, isDeleted: { $ne: true },
+  };
+}
+
+export async function replaceAccountPassword(req, user, password, fields = {}, conditions = {}) {
+  const result = await User.updateOne({ ...passwordVersionFilter(user), ...conditions }, {
+    $set: { ...fields, password, loginAttempts: 0 },
+    $unset: { lockUntil: 1 },
+  });
+  if (result.matchedCount) disconnectUserSockets(req, user._id);
+  return Boolean(result.matchedCount);
+}
+
+export const changeAccountPassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
     if (!currentPassword || !newPassword) {
@@ -1396,22 +1449,20 @@ router.post("/change-password", auth, async (req, res) => {
       return res.status(400).json({ error: "كلمة المرور يجب أن تكون من 8 إلى 24 رمزًا دون مسافات أو حروف عربية." });
     }
 
-    user.password = await bcrypt.hash(newPassword, 10);
-    try {
-      await user.save();
-    } finally {
-      disconnectUserSockets(req, user._id);
+    if (!await replaceAccountPassword(req, user, await bcrypt.hash(newPassword, 10))) {
+      return res.status(409).json({ code: "ACCOUNT_CHANGED" });
     }
 
     res.json({ message: "تم تغيير كلمة المرور بنجاح." });
   } catch (err) {
-    console.error("Change password error:", err);
+    if (!req.nativeAccount) console.error("Change password error:", err);
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+};
+router.post("/change-password", auth, changeAccountPassword);
 
 // طلب حذف الحساب نهائياً
-router.delete("/account", auth, async (req, res) => {
+export const deleteAccount = (native = false) => async (req, res) => {
   try {
     const { password } = req.body;
     if (!password) {
@@ -1427,12 +1478,15 @@ router.delete("/account", auth, async (req, res) => {
     // التحقق مما إذا كان المستخدم مسجلاً بالهاتف (ليس لديه كلمة مرور معروفة)
     const isPhoneUser = user.email && user.email.endsWith("@phone.local");
 
-    if (isPhoneUser) {
+    if (native && (req.body.confirmation !== "حذف" || !await bcrypt.compare(password, user.password))) {
+      return res.status(400).json({ error: "تحقق من كلمة المرور واكتب حذف للتأكيد." });
+    }
+    if (!native && isPhoneUser) {
       // مستخدم الهاتف يتأكد بكتابة كلمة "حذف"
       if (password !== "حذف") {
         return res.status(400).json({ error: 'يرجى كتابة كلمة "حذف" بشكل صحيح للتأكيد.' });
       }
-    } else {
+    } else if (!native) {
       // مستخدم البريد يتأكد بكلمة المرور
       const isPasswordValid = await bcrypt.compare(password, user.password);
       if (!isPasswordValid) {
@@ -1496,7 +1550,12 @@ router.delete("/account", auth, async (req, res) => {
     user.isDeleted = true;
     user.deletionRequestedAt = new Date();
     try {
-      await user.save();
+      if (native) {
+        const result = await User.updateOne(passwordVersionFilter(user), {
+          $set: { isDeleted: true, deletionRequestedAt: user.deletionRequestedAt },
+        });
+        if (!result.matchedCount) return res.status(409).json({ code: "ACCOUNT_CHANGED" });
+      } else await user.save();
     } finally {
       disconnectUserSockets(req, userId);
     }
@@ -1504,15 +1563,17 @@ router.delete("/account", auth, async (req, res) => {
     // 4. إخفاء الإعلانات
     await Ad.updateMany({ userId: userId }, { isVisible: false });
 
-    clearSessionCookies(res, getAuthSessionContext(req));
+    if (!native) clearSessionCookies(res, getAuthSessionContext(req));
 
     res.json({ message: "تم إرسال طلب حذف الحساب بنجاح. سيتم تعطيل حسابك فوراً وحذفه نهائياً خلال 30 يوم." });
 
   } catch (err) {
-    console.error("Delete account error:", err);
+    if (!native) console.error("Delete account error:", err);
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+};
+router.delete("/account", auth, deleteAccount());
+
 
 router.post("/store-pwa/:storeId/handoff", auth, rateLimit({
   windowMs: 60_000,
