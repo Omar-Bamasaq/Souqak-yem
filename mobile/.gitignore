@@ -1,0 +1,15 @@
+/.expo/
+/.gradle/
+/.cxx/
+/android/
+/ios/
+/dist/
+/coverage/
+/local.properties
+*.tsbuildinfo
+*.apk
+*.aab
+*.mobileprovision
+/credentials.json
+/google-services.json
+/GoogleService-Info.plist

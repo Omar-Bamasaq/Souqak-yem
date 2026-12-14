@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "سوقك",
+    "slug": "souqak-native",
+    "version": "0.1.0",
+    "scheme": "souqak-dev",
+    "icon": "./assets/souqak.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.souqak.yem.dev"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true,
+          "forcesRTL": true
+        }
+      ],
+      [
+        "expo-dev-client",
+        {
+          "launchMode": "most-recent"
+        }
+      ],
+      "./plugins/with-android-object-path-limit",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/souqak.png",
+          "imageWidth": 96,
+          "backgroundColor": "#f7f8fb",
+          "dark": { "backgroundColor": "#101724" }
+        }
+      ]
+    ]
+  }
+}
