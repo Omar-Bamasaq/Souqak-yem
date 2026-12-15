@@ -1,0 +1,127 @@
+# شروط القبول — CAM-000 وما بعدها
+
+## 1. CAM-000
+
+- [ ] وجود الملفات السبعة داخل `docs/campaigns`.
+- [ ] جميع الروابط تشير إلى ملفات ومسارات حقيقية.
+- [ ] الفصل بين الإعلانات المدفوعة والحملات الإدارية موثق.
+- [ ] حصر المحتوى التسويقي الحالي، شامل 11 banner، الشراء الآمن، السفراء، الخدمات الرقمية، تمام باي، إنشاء المتاجر، صناعات سوقك، التوثيق، المزادات، التسعيرة، المحفظة، الشركاء، والعناصر داخل التطبيق.
+- [ ] توثيق المكونات القابلة لإعادة الاستخدام وما يجب بناؤه جديدًا.
+- [ ] توثيق React Native وواجهات الاتصال والجلسة والـPush والـRTL/dark.
+- [ ] نماذج وبنية/فهرسة ودورة حياة/واجهات/قياس محددة كمقترح.
+- [ ] خطة ترحيل وتراجع وإصدارات قديمة.
+- [ ] شروط قبول قابلة للتحقق لكل مرحلة CAM-001 إلى CAM-013.
+- [ ] التغييرات مقتصرة على Markdown.
+- [ ] commit على `feature/admin-campaign-manager` ورفع إلى origin؛ لا merge إلى main.
+
+## 2. CAM-001
+
+- [ ] نماذج مستقلة ولا `PurchaseRequest` أو `Plan` كمرجع للحملات الإدارية.
+- [ ] indexes مطابقة للمخطط ومختبرة.
+- [ ] lifecycle يمنع انتقالات غير صالحة.
+- [ ] revision immutable واستعادة نسخة.
+- [ ] eligibility unit tests لجميع الحالات.
+- [ ] لا بيانات إنتاج أو seeds وهمية.
+
+## 3. CAM-002
+
+- [ ] admin APIs محمية بـauth/role/permission/audit.
+- [ ] public APIs validate وrate limit وCORS.
+- [ ] supervisor لا يحصل على campaigns إلا عبر permission صريح.
+- [ ] content/link validation يمنع XSS وschemes خطرة.
+- [ ] error contract موحد؛ لا silent fallback.
+- [ ] API tests تغطي authorization، validation، idempotency.
+
+## 4. CAM-003
+
+- [ ] overview/list/editor يعملان في desktop/mobile.
+- [ ] draft/publish/pause/resume/archive/duplicate وrevisions.
+- [ ] preview غير منشور، وlight/dark، وmobile/desktop.
+- [ ] operation log يعرض من/متى/ما تغير.
+- [ ] لا يمكن نشر حملة غير مكتملة.
+
+## 5. CAM-004
+
+- [ ] templates قابلة للاستخدام ومحددة النوع.
+- [ ] upload يرفض MIME/extension غير متطابق، يضغط ويصنع variants.
+- [ ] media library تدعم الاستخدام والحذف الآمن.
+- [ ] placement map يوضح المساحات والقواعد.
+- [ ] preview يمثل المساحة الفعلية.
+
+## 6. CAM-005
+
+- [ ] Web يطلب الحملات من endpoint مستقل.
+- [ ] fallback لا يعطل الصفحة عند خطأ أو timeout.
+- [ ] cache يحترم endAt.
+- [ ] لا popup فوق popup؛ سياسة priority قابلة للاختبار.
+- [ ] لا حملات في authentication/payment/sensitive routes.
+- [ ] paid ad placements لا تتأثر.
+
+## 7. CAM-006
+
+- [ ] جميع العناصر المدرجة مستوردة ومراجعة.
+- [ ] هوية الشركاء والنصوص محفوظة.
+- [ ] routes موجودة ومختبرة.
+- [ ] القديم يعمل حتى acceptance.
+- [ ] rollback لكل مساحة.
+
+## 8. CAM-007
+
+- [ ] كل شرط استهداف مدعوم ببيانات موجودة.
+- [ ] account/device/session frequency يعملان.
+- [ ] timezone وcalendar وendAt دقيقة.
+- [ ] لا تكرار منبثق؛ budget attention قابل للاختبار.
+- [ ] المستخدمون المسجلون والزوّار يعاملون بصورة آمنة.
+
+## 9. CAM-008
+
+- [ ] impression لا يُسجل عند fetch فقط.
+- [ ] unique view، click، close/dismiss، conversion مميزة ومكررة بمنع dedupe.
+- [ ] CTR محسوب بمعادلة موثقة.
+- [ ] التقارير حسب المنصة والفئة والمدينة والمساحة.
+- [ ] export يتضمن نطاقًا وحقولًا موثقة.
+- [ ] روابط خارجية لا تُحسب تحويلًا بلا تكامل.
+
+## 10. CAM-009
+
+- [ ] allocation ثابت للمستخدم/الجهاز.
+- [ ] متغيرات لها نسب واضحة ولا تتغير أثناء التجربة.
+- [ ] decision rule موثق وwinner قابل لاعتماد.
+- [ ] sequences/journeys لها entry/exit/cooldown.
+- [ ] اختبارات تمنع حلقات أو تجاوز التكرار.
+
+## 11. CAM-010
+
+- [ ] Web Push يفحص موافقات وتفضيلات.
+- [ ] جدولة وإلغاء قبل الإرسال.
+- [ ] نتائج sent/skipped/failed موثقة.
+- [ ] Deep link داخلي آمن.
+- [ ] Native Push لا يُفعل قبل جاهزية التطبيق.
+
+## 12. CAM-011
+
+- [ ] security review بلا XSS أو open redirect أو unauthorized admin.
+- [ ] abuse/rate limit/dedupe.
+- [ ] load test يثبت عدم إبطاء الواجهة.
+- [ ] failure injection لا يوقف التطبيق.
+- [ ] ضغط صور وlazy loading وnetwork failure.
+- [ ] emergency stop يوقف الحملات الإدارية فقط.
+
+## 13. CAM-012
+
+- [ ] Native يستهلك endpoint موحدًا ويتحقق من schema.
+- [ ] appVersion/platform مدعومان.
+- [ ] RTL/dark mode ومقاسات الشاشة.
+- [ ] FlatList لا يتأثر بالـcampaign load.
+- [ ] deep links آمنة.
+- [ ] Native Push وموافقات المستخدم.
+- [ ] عميل قديم ينجو من حقول جديدة.
+
+## 14. CAM-013
+
+- [ ] migration rehearsal وrollback rehearsal ناجحان.
+- [ ] monitoring/alerts ومؤشرات صحة.
+- [ ] لا تغييرات production غير معتمدة.
+- [ ] owner sign-off، release checklist، وقرار إيقاف القديم.
+- [ ] جميع الاختبارات ذات الصلة خضراء.
+- [ ] لا دمج قبل الموافقة.

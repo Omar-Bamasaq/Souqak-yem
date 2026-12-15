@@ -1,0 +1,147 @@
+# البنية المعمارية المقترحة — CAM-000
+
+> المقترحات التالية للتنفيذ المستقبلي؛ لا تُنشئ نماذج أو واجهات أو migrations الآن.
+
+## 1. المبادئ
+
+- فصل مادي ومنطقي عن الإعلانات المدفوعة.
+- مصدر حقيقة واحد للحملات، والمحتوى، والجدولة، والاستهداف، والقياس.
+- جميع القرارات مصدرة من الخادم؛ العميل يطلب الحملة المؤهلة ولا يقرر صلاحيتها.
+- تصميم متوافق مع الإصدارات القديمة: API versioned، حقول اختيارية، وfallback آمن.
+- أمان افتراضي، خصوصية محدودة، قابلية للتدقيق والاستعادة.
+
+## 2. النماذج المقترحة
+
+### Campaign
+
+حقول: `key`, `name`, `type`, `status`, `priority`, `startAt`, `endAt`, `timezone`, `ownerId`, `createdBy`, `updatedBy`, `currentRevisionId`, `emergencyStopped`, `deletedAt`.
+
+الفهارس: `{status:1,startAt:1,endAt:1}`, `{type:1,status:1,priority:-1}`, `{key:1}` فريد جزئي، `{ownerId:1,updatedAt:-1}`.
+
+### CampaignRevision
+
+حقول: `campaignId`, `version`, `content`, `design`, `cta`, `links`, `mediaIds`, `placements`, `targeting`, `frequency`, `schedule`, `experimentId`, `sequenceId`, `createdBy`, `changeSummary`, `publishedAt`.
+
+فهرس فريد `{campaignId:1,version:1}`؛ `{publishedAt:-1}`.
+
+### CampaignPlacement
+
+حقول: `key`, `channel`, `surface`, `client`, `layout`, `allowedTypes`, `maxPerPage`, `popupPolicy`, `priorityRule`, `enabled`, `version`.
+
+فهرس فريد `{key:1}`, `{channel:1,surface:1,enabled:1}`.
+
+### CampaignTargeting
+
+يُفضل تضمينه في النسخة أو نموذج مستقل إذا احتاج الاستعلامات المعقدة. حقول: `audience`, `roles`, `authState`, `verification`, `seller`, `store`, `governorateIds`, `cityIds`, `categoryIds`, `accountAge`, `activity`, `platform`, `appVersion`, `seenCampaignIds`, `rules`.
+
+فهرس مركب حسب الحقول ذات الانتقائية العالية، مع عدم إنشاء فهارس لكل مجموعة ديناميكية.
+
+### CampaignDeliveryState
+
+حقول: `campaignId`, `revisionId`, `subjectType`, `subjectKey`, `sessionKey`, `lastShownAt`, `shownCount`, `lastDismissedAt`, `appVersion`, `expiresAt`.
+
+فهرس فريد `{campaignId:1,subjectType:1,subjectKey:1}`, `{expiresAt:1}` TTL، `{subjectType:1,subjectKey:1,lastShownAt:-1}`.
+
+### CampaignEvent
+
+حقول: `eventId`, `campaignId`, `revisionId`, `placementKey`, `eventType`, `subjectHash`, `sessionHash`, `platform`, `appVersion`, `categoryId`, `cityId`, `experimentVariant`, `occurredAt`, `requestId`, `dedupeKey`.
+
+فهرس فريد `{eventId:1}`, فريد جزئي `{dedupeKey:1}`, `{campaignId:1,eventType:1,occurredAt:-1}`, `{placementKey:1,occurredAt:-1}`.
+
+### CampaignExperiment
+
+حقول: `campaignId`, `name`, `variants`, `allocation`, `status`, `decisionRule`, `winnerVariantId`, `startedAt`, `endedAt`.
+
+فهرس `{campaignId:1,status:1}`, `{status:1,startedAt:1}`.
+
+### CampaignSequence
+
+حقول: `key`, `steps`, `entryRules`, `exitRules`, `cooldown`, `status`.
+
+فهرس `{key:1}` فريد، `{status:1}`.
+
+### CampaignMedia
+
+حقول: `storageKey`, `variants`, `mimeType`, `bytes`, `width`, `height`, `checksum`, `ownerId`, `status`, `usage`.
+
+فهرس `{checksum:1}`, `{ownerId:1,createdAt:-1}`, `{status:1}`.
+
+## 3. فصل الإعلانات المدفوعة
+
+- لا استخدام `PurchaseRequest`, `Plan`, `AdCampaignImpression` كجداول حملات إدارية.
+- تنسيق العرض فقط: محرك حملة إداري يطلب المساحة، ومحرك الإعلانات المدفوعة يطلب المساحة نفسها، ثم يطبق ترتيبًا/حظرًا واضحًا.
+- لا مشاركة مفاتيح إحصاء أو قيود تكرار أو دورة حياة.
+- يبقى مسار `/api/purchase-requests/campaigns` للإعلانات المدفوعة؛ يُضاف مسار `/api/campaigns` للحملات الإدارية.
+
+## 4. محرك الاختيار
+
+1. التحقق من صحة الطلب والعميل والإصدار.
+2. جلب المساحة ومجموعتها النشطة.
+3. فحص حالة الحملة والنافذة وإيقاف الطوارئ.
+4. فحص الاستهداف.
+5. فحص التكرار والميزانية.
+6. تطبيق الأولوية والتجربة والتسلسل.
+7. منع التعارض مع Popup أو شاشة كاملة.
+8. إنشاء token مؤهل وقائمة حملة/نسخة.
+9. تسجيل `impression` فقط بعد تأكيد عرض العميل، وليس عند تحميل البيانات.
+
+## 5. الجدولة والمهام الخلفية
+
+- scheduler دوري يدعم الحقول `startAt/endAt` ويقفل المهام بـlease/lock.
+- queue للعمليات الثقيلة: إنشاء متغيرات الصور، إرسال Push، التصدير، الاعتماد، وإغلاق الحملات.
+- idempotency key لكل مهمة؛ retry مع backoff؛ dead-letter؛ سجل حالة.
+- لا الاعتماد على `setInterval` داخل عملية HTTP وحدها.
+
+## 6. واجهات API
+
+### إدارية
+
+- `GET/POST /api/admin/campaigns`
+- `GET/PATCH/DELETE /api/admin/campaigns/:id`
+- `POST /api/admin/campaigns/:id/revisions`
+- `POST /api/admin/campaigns/:id/publish|pause|resume|archive|duplicate`
+- `GET /api/admin/campaigns/:id/revisions`
+- `POST /api/admin/campaigns/:id/emergency-stop`
+- `GET /api/admin/campaigns/:id/analytics`
+- `GET/POST /api/admin/campaign-placements`
+- `GET/POST /api/admin/campaign-media`
+- `GET/POST /api/admin/campaign-experiments`
+- `GET/POST /api/admin/campaign-sequences`
+
+### عامة
+
+- `POST /api/campaigns/eligible` بمساحة وسياق عميل.
+- `POST /api/campaigns/:id/events` بحدث وdedupe.
+- `GET /api/campaigns/config` للـschema/version فقط، وليس بيانات غير لازمة.
+
+كل مسار إداري محمي بـ`auth`, `requireRole`, permission `campaigns`, و`adminAudit`. المسارات العامة تتطلب validation، rate limit، وCache-Control مناسبًا.
+
+## 7. الأحداث والقياس
+
+- `impression` بعد rendering؛ `unique_view` محسوب على الخادم؛ `click` بمفتاح dedupe؛ `close/dismiss`; `conversion` داخلي فقط.
+- لا نقر خارجي كتحويل دون callback أو معرّف شريك.
+- توحيد الموضوع: حساب مسجل أو hashed device/session؛ لا تخزين بيانات تعريفية خامة.
+- aggregation يومي، بيانات خام ذات retention، وكتابة append-only.
+
+## 8. منع التكرار والتلاعب
+
+- token قصير العمر مرتبط بالمساحة والنسخة والموضوع.
+- دالة eventId/idempotency، وunique index.
+- تحقق أن الإظهار جاء من نسخة مؤهلة ونُسجّل مرة واحدة.
+- حدود طلبات، anomaly detection، وتحقق من appVersion/platform.
+- لا اعتماد حصري على localStorage أو headers قابلة للتزوير.
+
+## 9. الأمان والخصوصية
+
+- allowlist للروابط؛ منع `javascript:` و`data:` وredirect غير صالح.
+- تنظيف محتوى النصوص، لا HTML خام؛ SVG يعالج كأصل غير نشط.
+- تشفير الأسرار، لا مفاتيح في Git؛ VAPID وNative Push منفصلة.
+- أقل قدر من البيانات، retention واضح، وحق حذف/تعطيل القياس.
+- audit log غير قابل للتعديل من واجهة عامة، وسجل نسخ واستعادة.
+
+## 10. التوافق مع العملاء
+
+- Web وNative يرسلان `client`, `platform`, `appVersion`, و`placement`.
+- استجابة API تحافظ على schema صغير؛ العملاء الأقدم يتجاهلون حقولًا غير معروفة.
+- فشل endpoint لا يمنع المحتوى الأساسي؛ fallback لا شيء أو محتوى محلي مؤقت موثق.
+- Native يضيف Push SDK لاحقًا، مع المحافظة على الواجهة الحالية حتى اكتمال التكامل.
