@@ -121,7 +121,7 @@ CAM-000 وCAM-001 مكتملان. CAM-002 جاهز للانتقال إلى CAM-0
 - الفرع: `feature/admin-campaign-manager`.
 - الالتزام الأساسي: `b3fe126` بالرسالة `docs(campaigns): complete CAM-000 audit and implementation specification`.
 - الالتزام البرمجي: `8070a15` بالرسالة `feat(campaigns): implement CAM-001 database and core engine`.
-- الالتزام البرمجي CAM-002: سيُسجل في commit النهائي.
+- الالتزام البرمجي CAM-002: `27bbcc1` بالرسالة `feat(campaigns): implement CAM-002 APIs permissions and security`.
 - الفرع مرفوع إلى `origin/feature/admin-campaign-manager`.
 - الالتزام الأساسي غيّر Markdown فقط؛ الالتزامان البرمجيان غيّرا backend وMarkdown الخاصة بالمراحل.
 - لا تعديل في frontend أو mobile أو منطق الإعلانات المدفوعة.
