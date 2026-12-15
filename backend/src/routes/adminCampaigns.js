@@ -16,6 +16,7 @@ import {
 import {
   createAdministrativeCampaignDraft,
   duplicateAdministrativeCampaign,
+  getAdministrativeCampaignSummary,
   getAdministrativeCampaign,
   getAdministrativeCampaignPreview,
   listAdministrativeCampaignRevisions,
@@ -232,6 +233,18 @@ router.get(
   async (req, res) => {
     try {
       res.json(await listAdministrativeCampaigns(req.query));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.get(
+  "/summary",
+  requireAdminCampaignPermission("campaigns_read"),
+  async (_req, res) => {
+    try {
+      res.json(await getAdministrativeCampaignSummary());
     } catch (error) {
       errorResponse(res, error);
     }

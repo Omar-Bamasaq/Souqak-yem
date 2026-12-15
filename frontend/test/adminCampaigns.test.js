@@ -23,6 +23,9 @@ test("campaign dashboard uses server pagination and real campaign data", () => {
   const source = read("pages/AdminCampaigns.jsx");
   assert.match(source, /api\.get\("\/admin\/campaigns"/);
   assert.match(source, /pagination\.pages/);
+  assert.match(source, /admin\/campaigns\/summary/);
+  assert.match(source, /مؤرشفة/);
+  assert.match(source, /CampaignTypeIcon/);
   assert.match(source, /campaigns\/\$\{campaign\._id\}/);
   assert.doesNotMatch(source, /CTR|مشاهدات|نقرات|تحويلات/);
 });
@@ -36,6 +39,10 @@ test("campaign editor uses CAM-002 contracts and blocks unsafe links", () => {
   assert.match(source, /https\?:/);
   assert.match(source, /رفع الصور ومكتبة الوسائط ضمن CAM-004/);
   assert.match(source, /التكرار المتقدم والاستهداف حسب النشاط/);
+  assert.match(source, /createCampaignKey/);
+  assert.match(source, /السابق/);
+  assert.match(source, /التالي/);
+  assert.match(source, /حفظ المسودة[\s\S]*لا تُنشر الحملة/);
   assert.doesNotMatch(source, /dangerouslySetInnerHTML/);
 });
 
@@ -61,4 +68,22 @@ test("admin visitor tracking sends the existing CSRF token", () => {
   const source = read("layouts/MainLayout.jsx");
   assert.match(source, /ensureCsrfToken/);
   assert.match(source, /X-CSRF-Token/);
+});
+
+test("campaign placement cards show Arabic surfaces and keep technical keys secondary", () => {
+  const source = read("pages/AdminCampaignPlacements.jsx");
+  assert.match(source, /SURFACE_LABELS/);
+  assert.match(source, /break-all font-mono/);
+  assert.match(source, /2xl:grid-cols-3/);
+});
+
+test("admin campaign pages use the full admin shell and responsive internal grids", () => {
+  const layout = read("layouts/MainLayout.jsx");
+  const campaignList = read("pages/AdminCampaigns.jsx");
+  const editor = read("pages/AdminCampaignEditor.jsx");
+  assert.match(layout, /isAdminRoute/);
+  assert.match(layout, /w-full max-w-none px-0 py-0/);
+  assert.match(campaignList, /2xl:grid-cols-\[minmax\(240px/);
+  assert.match(editor, /xl:grid-cols-\[minmax\(0,1fr\)_360px\]/);
+  assert.match(editor, /grid-cols-2 gap-2[\s\S]*lg:grid-cols-6/);
 });

@@ -41,6 +41,16 @@ export const PLACEMENT_NAMES = {
 
 export const PLATFORM_LABELS = { web: "الموقع", native: "التطبيق", both: "الموقع والتطبيق" };
 
+export const SURFACE_LABELS = {
+  home: "الصفحة الرئيسية",
+  category: "الفئات",
+  search: "البحث",
+  service: "صفحات الخدمات",
+  global: "عام",
+  app: "التطبيق",
+  web: "الموقع"
+};
+
 export function campaignTypeLabel(value) {
   return CAMPAIGN_TYPES.find((item) => item.value === value)?.label || value || "غير محدد";
 }
@@ -103,4 +113,16 @@ export function statusTone(status) {
     ended: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
     archived: "bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-300"
   }[status] || "bg-slate-100 text-slate-700";
+}
+
+export function createCampaignKey(name = "") {
+  const slug = String(name)
+    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return slug || `campaign-${Date.now().toString(36)}`;
 }

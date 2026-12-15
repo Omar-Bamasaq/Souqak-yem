@@ -3,12 +3,14 @@ import { Link, useNavigate } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import { useAuth } from "../store/AuthContext.jsx";
 import AdminCampaignStatus from "../components/AdminCampaignStatus.jsx";
+import CampaignTypeIcon from "../components/CampaignTypeIcon.jsx";
 import {
   CAMPAIGN_TYPES,
   campaignActionPermissions,
   campaignTypeLabel,
   formatCampaignDate,
-  PLATFORM_LABELS
+  PLATFORM_LABELS,
+  PLACEMENT_NAMES
 } from "../lib/adminCampaigns.js";
 
 const EMPTY_PAGINATION = { page: 1, pages: 1, total: 0 };
@@ -29,6 +31,7 @@ export default function AdminCampaigns() {
   const permissions = campaignActionPermissions(user);
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState(EMPTY_PAGINATION);
+  const [summaryCounts, setSummaryCounts] = useState({ total: 0, published: 0, scheduled: 0, draft: 0, paused: 0, ended: 0, archived: 0 });
   const [emergency, setEmergency] = useState({ enabled: false });
   const [filters, setFilters] = useState({ q: "", status: "", type: "", sort: "updatedAt", page: 1, limit: 20 });
   const [loading, setLoading] = useState(true);
@@ -48,13 +51,15 @@ export default function AdminCampaigns() {
       Object.keys(params).forEach((key) => {
         if (params[key] === "") delete params[key];
       });
-      const [campaigns, emergencyState] = await Promise.all([
+      const [campaigns, emergencyState, summaryResponse] = await Promise.all([
         api.get("/admin/campaigns", { params }),
-        api.get("/admin/campaigns/emergency-stop")
+        api.get("/admin/campaigns/emergency-stop"),
+        api.get("/admin/campaigns/summary")
       ]);
       setItems(campaigns.data.items || []);
       setPagination(campaigns.data.pagination || EMPTY_PAGINATION);
       setEmergency(emergencyState.data || { enabled: false });
+      setSummaryCounts(summaryResponse.data || {});
     } catch (requestError) {
       setError(requestError.response?.data?.error || "تعذر تحميل حملات سوقك.");
     } finally {
@@ -66,13 +71,31 @@ export default function AdminCampaigns() {
     load(1);
   }, []);
 
-  const summary = useMemo(() => {
-    const counts = { published: 0, scheduled: 0, draft: 0, paused: 0, ended: 0 };
-    items.forEach((campaign) => {
-      if (campaign.status in counts) counts[campaign.status] += 1;
-    });
-    return counts;
-  }, [items]);
+  const summary = useMemo(() => summaryCounts, [summaryCounts]);
+
+  const quickAction = async (campaign, action) => {
+    const labels = {
+      publish: "نشر الحملة",
+      pause: "إيقاف الحملة مؤقتًا",
+      resume: "استئناف الحملة",
+      archive: "أرشفة الحملة"
+    };
+    if (!window.confirm(`${labels[action]}؟`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const body = action === "publish" ? { revisionId: campaign.draftRevisionId } : undefined;
+      await api.post(`/admin/campaigns/${campaign._id}/${action}`, body);
+      await load(filters.page);
+      window.dispatchEvent(new CustomEvent("admin:toast", {
+        detail: { message: "تم تنفيذ العملية بنجاح.", type: "success" }
+      }));
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "تعذر تنفيذ العملية.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const applyFilters = (event) => {
     event.preventDefault();
@@ -144,19 +167,21 @@ export default function AdminCampaigns() {
         )}
       </section>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-7">
+        <StatCard label="إجمالي الحملات" value={summary.total} tone="text-slate-900 dark:text-white" />
         <StatCard label="نشطة" value={summary.published} tone="text-emerald-600" />
         <StatCard label="مجدولة" value={summary.scheduled} tone="text-blue-600" />
         <StatCard label="مسودات" value={summary.draft} tone="text-slate-600" />
         <StatCard label="متوقفة" value={summary.paused} tone="text-amber-600" />
         <StatCard label="منتهية" value={summary.ended} tone="text-slate-500" />
+        <StatCard label="مؤرشفة" value={summary.archived} tone="text-violet-600" />
       </section>
 
       {error && <div role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm font-bold text-red-700">{error}</div>}
 
       <section className="rounded-3xl border border-slate-100 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <form onSubmit={applyFilters} className="grid gap-3 border-b border-slate-100 p-4 dark:border-slate-800 md:grid-cols-2 lg:grid-cols-[1fr_180px_180px_180px_auto]">
-          <input value={filters.q} onChange={(event) => setFilters({ ...filters, q: event.target.value })} placeholder="ابحث باسم الحملة أو المفتاح..." className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-bold outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800" />
+        <form onSubmit={applyFilters} className="grid min-w-0 gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:grid-cols-2 2xl:grid-cols-[minmax(240px,1fr)_minmax(150px,.45fr)_minmax(150px,.45fr)_minmax(150px,.45fr)_auto]">
+          <input value={filters.q} onChange={(event) => setFilters({ ...filters, q: event.target.value })} placeholder="ابحث باسم الحملة أو المفتاح..." className="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-bold outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800" />
           <select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })} className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold dark:border-slate-700 dark:bg-slate-800">
             <option value="">كل الحالات</option>
             {Object.entries({ draft: "مسودة", scheduled: "مجدولة", published: "نشطة", paused: "متوقفة", ended: "منتهية", archived: "مؤرشفة" }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -171,7 +196,7 @@ export default function AdminCampaigns() {
             <option value="priority">الأولوية</option>
             <option value="startAt">تاريخ البدء</option>
           </select>
-          <button type="submit" className="min-h-11 rounded-xl bg-slate-900 px-5 text-sm font-black text-white dark:bg-blue-600">تصفية</button>
+          <button type="submit" className="min-h-11 min-w-0 rounded-xl bg-slate-900 px-5 text-sm font-black text-white dark:bg-blue-600">تصفية</button>
         </form>
 
         {loading ? (
@@ -184,25 +209,48 @@ export default function AdminCampaigns() {
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {items.map((campaign) => (
-              <article key={campaign._id} className="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 sm:p-5">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="min-w-0">
+              <article key={campaign._id} className="min-w-0 p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 sm:p-5">
+                <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+                  <div className="flex min-w-0 gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                      <CampaignTypeIcon type={campaign.type} />
+                    </div>
+                    <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link to={`/admin/campaigns/${campaign._id}`} className="truncate text-base font-black text-slate-900 hover:text-blue-600 dark:text-white">{campaign.name}</Link>
+                      <Link to={`/admin/campaigns/${campaign._id}`} className="min-w-0 break-words text-base font-black text-slate-900 hover:text-blue-600 dark:text-white">{campaign.name}</Link>
                       <AdminCampaignStatus status={campaign.status} />
                     </div>
                     <p className="mt-1 font-mono text-xs font-bold text-slate-400">{campaign.key}</p>
-                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs font-bold text-slate-500">
-                      <span>{campaignTypeLabel(campaign.type)}</span>
-                      <span>الأولوية: {campaign.priority}</span>
-                      <span>{formatCampaignDate(campaign.startAt)} — {formatCampaignDate(campaign.endAt)}</span>
-                      <span>آخر تعديل: {formatCampaignDate(campaign.updatedAt)}</span>
+                    <div className="mt-3 grid gap-2 text-xs font-bold text-slate-500 sm:grid-cols-2 2xl:grid-cols-4">
+                      <span className="rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">{campaignTypeLabel(campaign.type)}</span>
+                      <span className="rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">الأولوية: {campaign.priority}</span>
+                      <span className="rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">{formatCampaignDate(campaign.startAt)} — {formatCampaignDate(campaign.endAt)}</span>
+                      <span className="rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">آخر تعديل: {formatCampaignDate(campaign.updatedAt)}</span>
+                      <span className="rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">
+                        المنصة: {campaign.revisionSummary?.platforms?.map((platform) => PLATFORM_LABELS[platform]).join("، ") || "غير محددة"}
+                      </span>
+                      <span className="rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">
+                        المساحات: {campaign.revisionSummary?.placements?.map((key) => PLACEMENT_NAMES[key] || key).join("، ") || "غير محددة"}
+                      </span>
+                    </div>
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex min-w-0 flex-wrap gap-2 xl:shrink-0">
                     <Link to={`/admin/campaigns/${campaign._id}`} className="min-h-10 rounded-xl border border-slate-200 px-4 py-2 text-center text-xs font-black text-slate-700 dark:border-slate-700 dark:text-slate-200">التفاصيل</Link>
                     {permissions.write && campaign.status === "draft" && (
                       <Link to={`/admin/campaigns/${campaign._id}/edit`} className="min-h-10 rounded-xl bg-blue-50 px-4 py-2 text-center text-xs font-black text-blue-700 dark:bg-blue-950 dark:text-blue-300">تعديل</Link>
+                    )}
+                    {permissions.publish && campaign.status === "draft" && campaign.draftRevisionId && (
+                      <button disabled={busy} onClick={() => quickAction(campaign, "publish")} className="min-h-10 rounded-xl bg-blue-600 px-4 py-2 text-xs font-black text-white disabled:opacity-50">نشر</button>
+                    )}
+                    {permissions.publish && campaign.status === "published" && (
+                      <button disabled={busy} onClick={() => quickAction(campaign, "pause")} className="min-h-10 rounded-xl bg-amber-50 px-4 py-2 text-xs font-black text-amber-700 dark:bg-amber-950 dark:text-amber-300">إيقاف</button>
+                    )}
+                    {permissions.publish && campaign.status === "paused" && (
+                      <button disabled={busy} onClick={() => quickAction(campaign, "resume")} className="min-h-10 rounded-xl bg-emerald-50 px-4 py-2 text-xs font-black text-emerald-700">استئناف</button>
+                    )}
+                    {permissions.publish && campaign.status === "ended" && (
+                      <button disabled={busy} onClick={() => quickAction(campaign, "archive")} className="min-h-10 rounded-xl bg-violet-50 px-4 py-2 text-xs font-black text-violet-700">أرشفة</button>
                     )}
                   </div>
                 </div>

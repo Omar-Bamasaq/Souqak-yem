@@ -4,6 +4,7 @@ import { useApi } from "../api/axios.js";
 import CampaignPreview from "../components/CampaignPreview.jsx";
 import {
   CAMPAIGN_TYPES,
+  createCampaignKey,
   flattenCategories,
   fromLocalDateTime,
   PLACEMENT_NAMES,
@@ -45,7 +46,7 @@ export default function AdminCampaignEditor() {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEdit = Boolean(id);
-  const [campaign, setCampaign] = useState(createDraft);
+  const [campaign, setCampaign] = useState({ ...createDraft, key: createCampaignKey("campaign") });
   const [revision, setRevision] = useState(createRevision);
   const [campaignId, setCampaignId] = useState(id || null);
   const [revisionId, setRevisionId] = useState(null);
@@ -59,6 +60,7 @@ export default function AdminCampaignEditor() {
   const [error, setError] = useState("");
   const [errors, setErrors] = useState({});
   const [dirty, setDirty] = useState(false);
+  const [keyEdited, setKeyEdited] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -128,7 +130,11 @@ export default function AdminCampaignEditor() {
   );
 
   const updateCampaign = (key, value) => {
-    setCampaign((current) => ({ ...current, [key]: value }));
+    setCampaign((current) => ({
+      ...current,
+      [key]: value,
+      ...(key === "name" && !keyEdited && !isEdit ? { key: createCampaignKey(value) } : {})
+    }));
     setDirty(true);
   };
 
@@ -148,6 +154,37 @@ export default function AdminCampaignEditor() {
     if (revision.cta.url && revision.cta.kind === "external" && !/^https?:\/\//i.test(revision.cta.url)) next.ctaUrl = "الرابط الخارجي يجب أن يبدأ بـ http أو https.";
     setErrors(next);
     return Object.keys(next).length === 0;
+  };
+
+  const validateStep = (index) => {
+    const next = {};
+    if (index === 0) {
+      if (!campaign.name.trim()) next.name = "اسم الحملة مطلوب.";
+      if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(campaign.key)) next.key = "المفتاح يجب أن يكون أحرفًا لاتينية صغيرة وأرقامًا و(- أو .).";
+      if (!campaign.startAt || !campaign.endAt || new Date(campaign.endAt) <= new Date(campaign.startAt)) next.endAt = "تاريخ النهاية يجب أن يكون بعد البداية.";
+    }
+    if (index === 1 && !revision.content.title.trim()) next.title = "عنوان المحتوى مطلوب.";
+    if (index === 3 && !revision.placements.length) next.placements = "اختر مساحة واحدة على الأقل.";
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const stepComplete = (index) => {
+    if (index === 0) return Boolean(campaign.name.trim() && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(campaign.key) && campaign.startAt && campaign.endAt && new Date(campaign.endAt) > new Date(campaign.startAt));
+    if (index === 1) return Boolean(revision.content.title.trim());
+    if (index === 2) return Boolean(revision.design.theme && revision.design.layout);
+    if (index === 3) return revision.placements.length > 0 && revision.targeting.platforms.length > 0;
+    if (index === 4) return Boolean(revision.targeting.audience);
+    return false;
+  };
+
+  const goNext = () => {
+    if (!validateStep(step)) {
+      setError("أكمل حقول هذه الخطوة قبل الانتقال.");
+      return;
+    }
+    setError("");
+    setStep((current) => Math.min(current + 1, STEPS.length - 1));
   };
 
   const save = async ({ publish = false } = {}) => {
@@ -238,7 +275,7 @@ export default function AdminCampaignEditor() {
 
   if (loading) return <div className="p-12 text-center text-sm font-bold text-slate-400">جاري تحميل المحرر...</div>;
 
-  const inputClass = "min-h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900";
+  const inputClass = "min-h-12 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900";
 
   return (
     <div className="space-y-5">
@@ -247,36 +284,42 @@ export default function AdminCampaignEditor() {
           <Link to="/admin/campaigns" className="text-xs font-black text-blue-600">← العودة إلى الحملات</Link>
           <h1 className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{isEdit ? "تعديل الحملة" : "إنشاء حملة جديدة"}</h1>
         </div>
-        <div className="flex gap-2">
-          <button type="button" disabled={saving} onClick={() => save()} className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-black disabled:opacity-60 dark:border-slate-700">حفظ المسودة</button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button type="button" disabled={saving} onClick={() => save()} className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-black disabled:opacity-60 dark:border-slate-700">
+            <span className="block">حفظ المسودة</span>
+            <span className="block text-[10px] font-bold text-slate-400">لا تُنشر الحملة</span>
+          </button>
           <button type="button" disabled={saving} onClick={async () => {
             const result = await save({ publish: true });
             if (result) navigate(`/admin/campaigns/${result.campaignId}`);
-          }} className="min-h-11 rounded-xl bg-blue-600 px-5 text-sm font-black text-white disabled:opacity-60">حفظ ونشر</button>
+          }} className="min-h-11 rounded-xl bg-blue-600 px-5 text-sm font-black text-white disabled:opacity-60">
+            <span className="block">حفظ ونشر</span>
+            <span className="block text-[10px] font-bold text-blue-100">يصبح مؤهلًا للعرض</span>
+          </button>
         </div>
       </div>
 
       {error && <div role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm font-bold text-red-700">{error}</div>}
 
-      <nav aria-label="خطوات محرر الحملة" className="flex gap-2 overflow-x-auto rounded-2xl border border-slate-100 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+      <nav aria-label="خطوات محرر الحملة" className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-100 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-3 lg:grid-cols-6">
         {STEPS.map((label, index) => (
-          <button key={label} type="button" onClick={() => setStep(index)} className={`min-h-10 shrink-0 rounded-xl px-4 text-xs font-black ${step === index ? "bg-blue-600 text-white" : "text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"}`}>
-            {index + 1}. {label}
+          <button key={label} type="button" onClick={() => setStep(index)} aria-current={step === index ? "step" : undefined} className={`min-h-12 min-w-0 rounded-xl px-3 text-xs font-black ${step === index ? "bg-blue-600 text-white shadow-md" : stepComplete(index) ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-slate-50 text-slate-500 dark:bg-slate-800"}`}>
+            <span className="flex items-center justify-center gap-1.5"><span className="flex h-5 w-5 items-center justify-center rounded-full border border-current text-[10px]">{stepComplete(index) ? "✓" : index + 1}</span>{label}</span>
           </button>
         ))}
       </nav>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <section className="rounded-3xl border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+      <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_420px]">
+        <section className="min-w-0 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
           {step === 0 && (
             <div className="grid gap-5 md:grid-cols-2">
               <div><label className="text-xs font-black text-slate-500">اسم الحملة</label><input value={campaign.name} onChange={(event) => updateCampaign("name", event.target.value)} className={inputClass} />{fieldError(errors, "name")}</div>
-              <div><label className="text-xs font-black text-slate-500">المفتاح الفريد</label><input value={campaign.key} disabled={isEdit} onChange={(event) => updateCampaign("key", event.target.value.toLowerCase())} className={`${inputClass} disabled:bg-slate-100`} />{fieldError(errors, "key")}</div>
+              <div><label className="text-xs font-black text-slate-500">المفتاح الفريد</label><input value={campaign.key} disabled={isEdit} onChange={(event) => { setKeyEdited(true); updateCampaign("key", event.target.value.toLowerCase()); }} className={`${inputClass} disabled:bg-slate-100`} /><p className="mt-1 text-[10px] font-bold text-slate-400">يُولّد تلقائيًا من الاسم ويمكن تعديله بأحرف لاتينية صغيرة وأرقام و(- أو .).</p>{fieldError(errors, "key")}</div>
               <div><label className="text-xs font-black text-slate-500">نوع الحملة</label><select value={campaign.type} onChange={(event) => updateCampaign("type", event.target.value)} className={inputClass}>{CAMPAIGN_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
-              <div><label className="text-xs font-black text-slate-500">الأولوية</label><input type="number" min="0" max="1000" value={campaign.priority} onChange={(event) => updateCampaign("priority", event.target.value)} className={inputClass} /></div>
+              <div><label className="text-xs font-black text-slate-500">الأولوية</label><input type="number" min="0" max="1000" value={campaign.priority} onChange={(event) => updateCampaign("priority", event.target.value)} className={inputClass} /><p className="mt-1 text-[10px] font-bold text-slate-400">رقم أعلى يعني أولوية عرض أعلى عند تساوي الشروط.</p></div>
               <div><label className="text-xs font-black text-slate-500">تاريخ البداية</label><input type="datetime-local" value={campaign.startAt} onChange={(event) => updateCampaign("startAt", event.target.value)} className={inputClass} /></div>
               <div><label className="text-xs font-black text-slate-500">تاريخ النهاية</label><input type="datetime-local" value={campaign.endAt} onChange={(event) => updateCampaign("endAt", event.target.value)} className={inputClass} />{fieldError(errors, "endAt")}</div>
-              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">المنطقة الزمنية</label><input value={campaign.timezone} onChange={(event) => updateCampaign("timezone", event.target.value)} className={inputClass} /></div>
+              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">المنطقة الزمنية</label><input value={campaign.timezone} onChange={(event) => updateCampaign("timezone", event.target.value)} className={inputClass} /><p className="mt-1 text-[10px] font-bold text-slate-400">تحدد تفسير بداية ونهاية الحملة، مثل Asia/Aden.</p></div>
             </div>
           )}
 
@@ -338,13 +381,19 @@ export default function AdminCampaignEditor() {
           )}
         </section>
 
-        <aside className="space-y-3">
+        <aside className="min-w-0 space-y-3 xl:sticky xl:top-24 xl:self-start">
           <div className="flex gap-2">
             <button type="button" onClick={() => setPreviewMode(previewMode === "desktop" ? "mobile" : "desktop")} className="rounded-xl border px-3 py-2 text-xs font-black">{previewMode === "desktop" ? "معاينة جوال" : "معاينة سطح مكتب"}</button>
             <select value={previewTheme} onChange={(event) => setPreviewTheme(event.target.value)} className="rounded-xl border px-3 py-2 text-xs font-black"><option value="adaptive">تكيّف</option><option value="light">فاتح</option><option value="dark">داكن</option></select>
           </div>
           <CampaignPreview campaign={{ ...campaign, type: campaign.type }} revision={revision} mode={previewMode} theme={previewTheme} />
         </aside>
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
+        <button type="button" disabled={step === 0} onClick={() => setStep((current) => Math.max(0, current - 1))} className="min-h-11 rounded-xl border border-slate-200 px-5 text-sm font-black disabled:opacity-40 dark:border-slate-700">السابق</button>
+        <p className="text-center text-xs font-bold text-slate-400">الخطوة {step + 1} من {STEPS.length}</p>
+        <button type="button" disabled={step === STEPS.length - 1} onClick={goNext} className="min-h-11 rounded-xl bg-slate-900 px-5 text-sm font-black text-white disabled:opacity-40 dark:bg-blue-600">التالي</button>
       </div>
     </div>
   );

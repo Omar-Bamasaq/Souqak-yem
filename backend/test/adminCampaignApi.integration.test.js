@@ -442,6 +442,13 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   assert.equal(campaignAudit.status, 200);
   assert.ok(campaignAudit.body.items.length > 0);
   assert.equal(campaignAudit.body.items[0].resourceId, campaignId);
+
+  const summary = await request("/api/admin/campaigns/summary", {
+    token: tokenFor(reader)
+  });
+  assert.equal(summary.status, 200);
+  assert.equal(summary.body.total, 2);
+  assert.equal(summary.body.draft, 1);
   assert.ok(await AdminAuditLog.exists({
     resourceType: "admin_campaign",
     resourceId: duplicateId,

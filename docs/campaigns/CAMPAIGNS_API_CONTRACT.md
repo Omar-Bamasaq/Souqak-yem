@@ -52,6 +52,11 @@
 }
 ```
 
+### `GET /api/admin/campaigns/summary`
+
+- الصلاحية: `campaigns_read`.
+- Response: إجماليات الحملات لكل حالة وإجماليها، محسوبة من MongoDB وليس من صفحة النتائج.
+
 ### `POST /api/admin/campaigns`
 
 - الصلاحية: `campaigns_write`.

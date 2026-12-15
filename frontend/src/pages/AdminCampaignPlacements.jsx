@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../api/axios.js";
-import { campaignTypeLabel, PLACEMENT_NAMES, PLATFORM_LABELS } from "../lib/adminCampaigns.js";
+import { campaignTypeLabel, PLACEMENT_NAMES, PLATFORM_LABELS, SURFACE_LABELS } from "../lib/adminCampaigns.js";
 
 export default function AdminCampaignPlacements() {
   const api = useApi();
@@ -47,15 +47,15 @@ export default function AdminCampaignPlacements() {
         <p className="mt-2 text-sm font-medium text-slate-500">سجل المساحات المعتمدة فقط؛ لا تشمل مساحات الإعلانات المدفوعة.</p>
       </div>
       {error && <div role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm font-bold text-red-700">{error}</div>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {placements.map((placement) => (
-          <article key={placement.key} className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <article key={placement.key} className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-start justify-between gap-3">
-              <div><h2 className="font-black text-slate-900 dark:text-white">{PLACEMENT_NAMES[placement.key] || placement.key}</h2><p className="mt-1 font-mono text-xs font-bold text-slate-400">{placement.key}</p></div>
+              <div className="min-w-0"><h2 className="break-words font-black text-slate-900 dark:text-white">{PLACEMENT_NAMES[placement.key] || placement.key}</h2><p className="mt-1 break-all font-mono text-[10px] font-bold text-slate-400">{placement.key}</p></div>
               <label className="flex items-center gap-2 text-xs font-black"><input type="checkbox" checked={placement.enabled} disabled={saving === placement.key} onChange={(event) => update(placement, "enabled", event.target.checked)} className="h-5 w-5 accent-blue-600" />مفعلة</label>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
-              <div><dt className="font-black text-slate-400">الموقع</dt><dd className="mt-1 font-bold">{placement.surface}</dd></div>
+              <div><dt className="font-black text-slate-400">الموقع</dt><dd className="mt-1 font-bold">{SURFACE_LABELS[placement.surface] || placement.surface}</dd></div>
               <div><dt className="font-black text-slate-400">المنصة</dt><dd className="mt-1 font-bold">{PLATFORM_LABELS[placement.client]}</dd></div>
               <div className="col-span-2"><dt className="font-black text-slate-400">الأنواع المسموحة</dt><dd className="mt-2 flex flex-wrap gap-1">{placement.allowedTypes.map((type) => <span key={type} className="rounded-full bg-blue-50 px-2 py-1 font-bold text-blue-700">{campaignTypeLabel(type)}</span>)}</dd></div>
             </dl>

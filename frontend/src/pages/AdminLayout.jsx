@@ -261,7 +261,7 @@ export default function AdminLayout() {
 
       {/* Sidebar */}
       <aside className={`
-        fixed md:sticky top-0 z-50 h-screen w-72 bg-white dark:bg-slate-900 border-l dark:border-slate-700 transition-transform duration-300 ease-in-out overflow-y-auto
+        fixed md:sticky top-0 z-50 h-screen w-64 xl:w-72 bg-white dark:bg-slate-900 border-l dark:border-slate-700 transition-transform duration-300 ease-in-out overflow-y-auto
         ${sidebarOpen ? "translate-x-0" : "translate-x-full md:translate-x-0"}
       `}>
         <div className="p-6">
@@ -375,7 +375,7 @@ export default function AdminLayout() {
           <AdminNotificationBell />
         </header>
 
-        <div className="p-4 md:p-8 max-w-7xl mx-auto">
+        <div className="w-full min-w-0 max-w-[1600px] mx-auto px-4 py-5 md:px-6 md:py-7 xl:px-8">
           <Outlet />
         </div>
       </main>

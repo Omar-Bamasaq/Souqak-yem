@@ -57,6 +57,7 @@ export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isMessagesRoute = location.pathname.startsWith("/messages");
+  const isAdminRoute = location.pathname.startsWith("/admin");
   const serviceBanner = getServicePageBanner(location.pathname);
   const hasDedicatedBackLink = location.pathname.startsWith("/wallet-services/order/")
     || location.pathname === "/wallet-services/custom-order";
@@ -194,7 +195,7 @@ export default function MainLayout() {
         </>
       )}
 
-      <main className={`app-main relative mx-auto ${isChatRoom ? "flex h-[calc(100dvh-60px-env(safe-area-inset-top,0px))] min-h-0 w-full max-w-none flex-col px-0 py-0 md:h-[calc(100dvh-70px)]" : "max-w-6xl px-3 py-4 sm:px-4 sm:py-6 min-h-[calc(100vh-160px)]"}`}>
+      <main className={`app-main relative mx-auto ${isAdminRoute ? "w-full max-w-none px-0 py-0" : isChatRoom ? "flex h-[calc(100dvh-60px-env(safe-area-inset-top,0px))] min-h-0 w-full max-w-none flex-col px-0 py-0 md:h-[calc(100dvh-70px)]" : "max-w-6xl px-3 py-4 sm:px-4 sm:py-6 min-h-[calc(100vh-160px)]"}`}>
         {showBack && !isChatRoom && (
           <div className="mb-3 sm:mb-6">
             <button 

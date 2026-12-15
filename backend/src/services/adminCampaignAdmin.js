@@ -57,14 +57,59 @@ export async function listAdministrativeCampaigns({
       .lean(),
     AdminCampaign.countDocuments(filter)
   ]);
+  const revisions = await AdminCampaignRevision.find({
+    campaignId: { $in: items.map(({ _id }) => _id) }
+  })
+    .sort({ campaignId: 1, version: -1 })
+    .select("_id campaignId publishedAt placements targeting")
+    .lean();
+  const revisionsByCampaign = new Map();
+  for (const revision of revisions) {
+    const key = String(revision.campaignId);
+    const existing = revisionsByCampaign.get(key) || [];
+    existing.push(revision);
+    revisionsByCampaign.set(key, existing);
+  }
   return {
-    items,
+    items: items.map((campaign) => {
+      const campaignRevisions = revisionsByCampaign.get(String(campaign._id)) || [];
+      const currentRevision = campaignRevisions.find(({ publishedAt }) => publishedAt);
+      return {
+        ...campaign,
+        draftRevisionId: campaignRevisions.find(({ publishedAt }) => !publishedAt)?._id || null,
+        revisionSummary: currentRevision
+          ? {
+              placements: currentRevision.placements || [],
+              platforms: currentRevision.targeting?.platforms || []
+            }
+          : null
+      };
+    }),
     pagination: {
       page,
       limit,
       total,
       pages: Math.ceil(total / limit)
     }
+  };
+}
+
+export async function getAdministrativeCampaignSummary() {
+  const [total, statuses] = await Promise.all([
+    AdminCampaign.countDocuments(),
+    AdminCampaign.aggregate([
+      { $group: { _id: "$status", count: { $sum: 1 } } }
+    ])
+  ]);
+  const byStatus = Object.fromEntries(statuses.map(({ _id, count }) => [_id, count]));
+  return {
+    total,
+    published: byStatus.published || 0,
+    scheduled: byStatus.scheduled || 0,
+    draft: byStatus.draft || 0,
+    paused: byStatus.paused || 0,
+    ended: byStatus.ended || 0,
+    archived: byStatus.archived || 0
   };
 }
 
