@@ -4,7 +4,7 @@
 
 **CAM-000: مكتمل توثيقًا ومرفوع على الفرع المستقل.**
 
-**CAM-001: مكتمل برمجيًا، في انتظار commit/push النهائي.**
+**CAM-001: مكتمل برمجيًا ومرفوع على الفرع المستقل.**
 
 لا يبدأ CAM-001 تلقائيًا.
 
@@ -104,7 +104,8 @@ CAM-000 جاهز ومكتمل. CAM-001 جاهز للانتقال إلى CAM-002 
 
 - الفرع: `feature/admin-campaign-manager`.
 - الالتزام الأساسي: `b3fe126` بالرسالة `docs(campaigns): complete CAM-000 audit and implementation specification`.
+- الالتزام البرمجي: `8070a15` بالرسالة `feat(campaigns): implement CAM-001 database and core engine`.
 - الفرع مرفوع إلى `origin/feature/admin-campaign-manager`.
-- الملفات المعدلة في الالتزام الأساسي: Markdown داخل `docs/campaigns` فقط.
-- لا تعديل في frontend/backend/mobile.
+- الالتزام الأساسي غيّر Markdown فقط؛ الالتزام البرمجي غيّر backend وMarkdown الخاصة بـCAM-001.
+- لا تعديل في frontend أو mobile أو منطق الإعلانات المدفوعة.
 - لا merge إلى `main`.
