@@ -34,11 +34,11 @@
 
 ## 4. CAM-003
 
-- [ ] overview/list/editor يعملان في desktop/mobile.
-- [ ] draft/publish/pause/resume/archive/duplicate وrevisions.
-- [ ] preview غير منشور، وlight/dark، وmobile/desktop.
-- [ ] operation log يعرض من/متى/ما تغير.
-- [ ] لا يمكن نشر حملة غير مكتملة.
+- [x] overview/list/editor يعملان في desktop/mobile.
+- [x] draft/publish/pause/resume/archive/duplicate وrevisions.
+- [x] preview غير منشور، وlight/dark، وmobile/desktop.
+- [x] operation log يعرض من/متى/ما تغير.
+- [x] لا يمكن نشر حملة غير مكتملة.
 
 ## 5. CAM-004
 

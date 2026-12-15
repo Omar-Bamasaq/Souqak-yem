@@ -113,6 +113,10 @@ const AdminRecycleBin = lazy(() => import("./pages/AdminRecycleBin.jsx"));
 const AdminActivityLogs = lazy(() => import("./pages/AdminActivityLogs.jsx"));
 const AdminSystemHealth = lazy(() => import("./pages/AdminSystemHealth.jsx"));
 const AdminWelcomePromotion = lazy(() => import("./pages/AdminWelcomePromotion.jsx"));
+const AdminCampaigns = lazy(() => import("./pages/AdminCampaigns.jsx"));
+const AdminCampaignEditor = lazy(() => import("./pages/AdminCampaignEditor.jsx"));
+const AdminCampaignDetails = lazy(() => import("./pages/AdminCampaignDetails.jsx"));
+const AdminCampaignPlacements = lazy(() => import("./pages/AdminCampaignPlacements.jsx"));
 const AdminDeletedAds = lazy(() => import("./pages/AdminDeletedAds.jsx"));
 const AdminArchivedAds = lazy(() => import("./pages/AdminArchivedAds.jsx"));
 const AdminPlatformReviews = lazy(() => import("./pages/AdminPlatformReviews.jsx"));
@@ -178,6 +182,14 @@ function RequireMainAdmin({ children }) {
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   if (user.role !== "admin") return <Navigate to="/admin" replace />;
   return children;
+}
+
+function RequireCampaignPermission({ permission, children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingSpinner fullPage />;
+  const required = Array.isArray(permission) ? permission : [permission];
+  const allowed = user?.role === "admin" || required.some((key) => user?.permissions?.includes(key));
+  return allowed ? children : <Navigate to="/admin" replace />;
 }
 
 function RequireBrokerageEnabled({ children }) {
@@ -386,6 +398,11 @@ export default function App() {
           <Route path="recycle-bin" element={<AdminRecycleBin />} />
           <Route path="system-health" element={<AdminSystemHealth />} />
           <Route path="welcome-promotion" element={<AdminWelcomePromotion />} />
+          <Route path="campaigns" element={<RequireCampaignPermission permission={["campaigns_read", "campaigns_write", "campaigns_publish", "campaigns_placements"]}><AdminCampaigns /></RequireCampaignPermission>} />
+          <Route path="campaigns/new" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
+          <Route path="campaigns/:id/edit" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
+          <Route path="campaigns/:id" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignDetails /></RequireCampaignPermission>} />
+          <Route path="campaigns/placements" element={<RequireCampaignPermission permission="campaigns_placements"><AdminCampaignPlacements /></RequireCampaignPermission>} />
           <Route path="deleted-ads" element={<AdminDeletedAds />} />
           <Route path="archived-ads" element={<AdminArchivedAds />} />
           <Route path="brokerage" element={<AdminBrokerage />} />

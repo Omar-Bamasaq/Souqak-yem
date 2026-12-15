@@ -1,0 +1,106 @@
+export const CAMPAIGN_TYPES = [
+  { value: "popup", label: "إعلان منبثق" },
+  { value: "banner", label: "بانر" },
+  { value: "inline", label: "إعلان مدمج" },
+  { value: "feed", label: "إعلان بين النتائج" },
+  { value: "notice", label: "شريط تنبيه" },
+  { value: "fullscreen", label: "شاشة كاملة" },
+  { value: "service_card", label: "بطاقة خدمة أو شريك" },
+  { value: "push", label: "إشعار Push" },
+  { value: "welcome", label: "حملة ترحيبية" },
+  { value: "seasonal", label: "حملة موسمية" },
+  { value: "feature_launch", label: "إطلاق ميزة" }
+];
+
+export const CAMPAIGN_STATUS = {
+  draft: "مسودة",
+  scheduled: "مجدولة",
+  published: "نشطة",
+  paused: "متوقفة",
+  ended: "منتهية",
+  archived: "مؤرشفة"
+};
+
+export const PLACEMENT_NAMES = {
+  "home.hero": "الصفحة الرئيسية — البانر الرئيسي",
+  "home.services": "الصفحة الرئيسية — خدمات سوقك",
+  "home.partner": "الصفحة الرئيسية — الشركاء",
+  "home.feed": "الصفحة الرئيسية — بين النتائج",
+  "category.top": "الفئات — أعلى الصفحة",
+  "category.subcategory": "الفئات الفرعية — أعلى الصفحة",
+  "category.feed": "الفئات — بين النتائج",
+  "search.feed": "البحث — بين النتائج",
+  "global.notice": "شريط تنبيه عام",
+  "service.detail": "صفحات الخدمات",
+  "popup.home": "منبثق — الصفحة الرئيسية",
+  "popup.category": "منبثق — الفئات",
+  "popup.search": "منبثق — البحث",
+  "app.launch": "التطبيق — شاشة البداية",
+  "web.session": "الموقع — بداية الجلسة"
+};
+
+export const PLATFORM_LABELS = { web: "الموقع", native: "التطبيق", both: "الموقع والتطبيق" };
+
+export function campaignTypeLabel(value) {
+  return CAMPAIGN_TYPES.find((item) => item.value === value)?.label || value || "غير محدد";
+}
+
+export function campaignStatusLabel(value) {
+  return CAMPAIGN_STATUS[value] || value || "غير محدد";
+}
+
+export function formatCampaignDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("ar-YE", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  }).format(date);
+}
+
+export function toLocalDateTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
+}
+
+export function fromLocalDateTime(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function flattenCategories(categories = []) {
+  return categories.flatMap((category) => [
+    category,
+    ...(Array.isArray(category.children) ? flattenCategories(category.children) : [])
+  ]);
+}
+
+export function campaignActionPermissions(user) {
+  const isAdmin = user?.role === "admin";
+  const permissions = new Set(user?.permissions || []);
+  return {
+    read: isAdmin || permissions.has("campaigns_read"),
+    write: isAdmin || permissions.has("campaigns_write"),
+    publish: isAdmin || permissions.has("campaigns_publish"),
+    placements: isAdmin || permissions.has("campaigns_placements")
+  };
+}
+
+export function statusTone(status) {
+  return {
+    draft: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+    scheduled: "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
+    published: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+    paused: "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+    ended: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+    archived: "bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-300"
+  }[status] || "bg-slate-100 text-slate-700";
+}

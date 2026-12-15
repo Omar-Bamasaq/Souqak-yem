@@ -1,0 +1,351 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useApi } from "../api/axios.js";
+import CampaignPreview from "../components/CampaignPreview.jsx";
+import {
+  CAMPAIGN_TYPES,
+  flattenCategories,
+  fromLocalDateTime,
+  PLACEMENT_NAMES,
+  toLocalDateTime
+} from "../lib/adminCampaigns.js";
+
+const createDraft = {
+  key: "",
+  name: "",
+  type: "banner",
+  priority: 100,
+  startAt: "",
+  endAt: "",
+  timezone: "Asia/Aden"
+  , status: "draft"
+};
+
+const createRevision = {
+  content: { title: "", description: "", icon: null, imageMediaId: null },
+  design: { theme: "adaptive", layout: "standard", backgroundColor: "#ffffff", textColor: "#0f172a", accentColor: "#2563eb" },
+  cta: { label: "", url: "", kind: "internal" },
+  links: [],
+  mediaIds: [],
+  placements: [],
+  targeting: { audience: "all", categoryIds: [], platforms: ["web", "native"] },
+  frequency: { mode: "always" },
+  schedule: { mode: "campaign_window", timezone: "Asia/Aden" },
+  changeSummary: ""
+};
+
+const STEPS = ["المعلومات", "المحتوى", "التصميم", "المكان", "الجمهور", "المراجعة"];
+
+function fieldError(errors, key) {
+  return errors[key] ? <p className="mt-1 text-xs font-bold text-red-600">{errors[key]}</p> : null;
+}
+
+export default function AdminCampaignEditor() {
+  const api = useApi();
+  const navigate = useNavigate();
+  const { id } = useParams();
+  const isEdit = Boolean(id);
+  const [campaign, setCampaign] = useState(createDraft);
+  const [revision, setRevision] = useState(createRevision);
+  const [campaignId, setCampaignId] = useState(id || null);
+  const [revisionId, setRevisionId] = useState(null);
+  const [placements, setPlacements] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [step, setStep] = useState(0);
+  const [previewMode, setPreviewMode] = useState("desktop");
+  const [previewTheme, setPreviewTheme] = useState("adaptive");
+  const [loading, setLoading] = useState(isEdit);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
+  const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const [placementResponse, categoryResponse] = await Promise.all([
+          api.get("/admin/campaigns/placements"),
+          api.get("/categories/main")
+        ]);
+        if (!mounted) return;
+        setPlacements(placementResponse.data || []);
+        setCategories(flattenCategories(categoryResponse.data || []));
+        if (id) {
+          const [campaignResponse, revisionsResponse] = await Promise.all([
+            api.get(`/admin/campaigns/${id}`),
+            api.get(`/admin/campaigns/${id}/revisions`)
+          ]);
+          const source = campaignResponse.data;
+          const latestDraft = revisionsResponse.data.find((item) => !item.publishedAt);
+          const sourceRevision = latestDraft || revisionsResponse.data.find((item) => item._id === source.currentRevisionId);
+          setCampaign({
+            key: source.key,
+            name: source.name,
+            type: source.type,
+            priority: source.priority,
+            startAt: toLocalDateTime(source.startAt),
+            endAt: toLocalDateTime(source.endAt),
+            timezone: source.timezone,
+            status: source.status
+          });
+          if (sourceRevision) {
+            setRevision({
+              ...createRevision,
+              ...sourceRevision,
+              content: { ...createRevision.content, ...sourceRevision.content },
+              design: { ...createRevision.design, ...sourceRevision.design },
+              cta: { ...createRevision.cta, ...sourceRevision.cta },
+              targeting: { ...createRevision.targeting, ...sourceRevision.targeting },
+              frequency: { ...createRevision.frequency, ...sourceRevision.frequency },
+              schedule: { ...createRevision.schedule, ...sourceRevision.schedule }
+            });
+            setRevisionId(sourceRevision.publishedAt ? null : sourceRevision._id);
+          }
+        }
+      } catch (requestError) {
+        if (mounted) setError(requestError.response?.data?.error || "تعذر تحميل بيانات محرر الحملات.");
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => { mounted = false; };
+  }, [api, id]);
+
+  useEffect(() => {
+    const handler = (event) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
+
+  const compatiblePlacements = useMemo(
+    () => placements.filter((placement) => placement.enabled && placement.allowedTypes.includes(campaign.type)),
+    [placements, campaign.type]
+  );
+
+  const updateCampaign = (key, value) => {
+    setCampaign((current) => ({ ...current, [key]: value }));
+    setDirty(true);
+  };
+
+  const updateRevision = (section, key, value) => {
+    setRevision((current) => ({ ...current, [section]: { ...current[section], [key]: value } }));
+    setDirty(true);
+  };
+
+  const validate = () => {
+    const next = {};
+    if (!campaign.name.trim()) next.name = "اسم الحملة مطلوب.";
+    if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(campaign.key)) next.key = "المفتاح يجب أن يكون أحرفًا لاتينية صغيرة وأرقامًا و(- أو .).";
+    if (!campaign.startAt || !campaign.endAt || new Date(campaign.endAt) <= new Date(campaign.startAt)) next.endAt = "تاريخ النهاية يجب أن يكون بعد البداية.";
+    if (!revision.content.title.trim()) next.title = "عنوان المحتوى مطلوب.";
+    if (!revision.placements.length) next.placements = "اختر مساحة واحدة على الأقل.";
+    if (revision.cta.url && revision.cta.kind === "internal" && !revision.cta.url.startsWith("/")) next.ctaUrl = "الرابط الداخلي يجب أن يبدأ بـ /.";
+    if (revision.cta.url && revision.cta.kind === "external" && !/^https?:\/\//i.test(revision.cta.url)) next.ctaUrl = "الرابط الخارجي يجب أن يبدأ بـ http أو https.";
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const save = async ({ publish = false } = {}) => {
+    if (!validate()) {
+      setStep(0);
+      setError("راجع الحقول المطلوبة قبل الحفظ.");
+      return null;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      let activeCampaignId = campaignId;
+      const base = {
+        key: campaign.key,
+        name: campaign.name,
+        type: campaign.type,
+        priority: Number(campaign.priority),
+        startAt: fromLocalDateTime(campaign.startAt),
+        endAt: fromLocalDateTime(campaign.endAt),
+        timezone: campaign.timezone
+      };
+      if (!activeCampaignId) {
+        const response = await api.post("/admin/campaigns", base);
+        activeCampaignId = response.data._id;
+        setCampaignId(activeCampaignId);
+      } else if (campaign.status === "draft") {
+        await api.patch(`/admin/campaigns/${activeCampaignId}`, {
+          name: base.name,
+          priority: base.priority,
+          startAt: base.startAt,
+          endAt: base.endAt,
+          timezone: base.timezone
+        });
+      }
+
+      const payload = {
+        ...revision,
+        campaignType: campaign.type,
+        schedule: { ...revision.schedule, timezone: campaign.timezone }
+      };
+      let activeRevisionId = revisionId;
+      if (activeRevisionId) {
+        await api.patch(`/admin/campaigns/${activeCampaignId}/revisions/${activeRevisionId}`, payload);
+      } else {
+        const response = await api.post(`/admin/campaigns/${activeCampaignId}/revisions`, payload);
+        activeRevisionId = response.data._id;
+        setRevisionId(activeRevisionId);
+      }
+
+      if (publish) {
+        await api.post(`/admin/campaigns/${activeCampaignId}/publish`, { revisionId: activeRevisionId });
+      }
+      setDirty(false);
+      window.dispatchEvent(new CustomEvent("admin:toast", {
+        detail: { message: publish ? "تم نشر الحملة بنجاح." : "تم حفظ المسودة بنجاح.", type: "success" }
+      }));
+      return { campaignId: activeCampaignId, revisionId: activeRevisionId };
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "تعذر حفظ الحملة. لم تُفقد البيانات المدخلة.");
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const togglePlacement = (key) => {
+    setRevision((current) => ({
+      ...current,
+      placements: current.placements.includes(key)
+        ? current.placements.filter((value) => value !== key)
+        : [...current.placements, key]
+    }));
+    setDirty(true);
+  };
+
+  const toggleCategory = (key) => {
+    setRevision((current) => ({
+      ...current,
+      targeting: {
+        ...current.targeting,
+        categoryIds: current.targeting.categoryIds.includes(key)
+          ? current.targeting.categoryIds.filter((value) => value !== key)
+          : [...current.targeting.categoryIds, key]
+      }
+    }));
+    setDirty(true);
+  };
+
+  if (loading) return <div className="p-12 text-center text-sm font-bold text-slate-400">جاري تحميل المحرر...</div>;
+
+  const inputClass = "min-h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900";
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <Link to="/admin/campaigns" className="text-xs font-black text-blue-600">← العودة إلى الحملات</Link>
+          <h1 className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{isEdit ? "تعديل الحملة" : "إنشاء حملة جديدة"}</h1>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" disabled={saving} onClick={() => save()} className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-black disabled:opacity-60 dark:border-slate-700">حفظ المسودة</button>
+          <button type="button" disabled={saving} onClick={async () => {
+            const result = await save({ publish: true });
+            if (result) navigate(`/admin/campaigns/${result.campaignId}`);
+          }} className="min-h-11 rounded-xl bg-blue-600 px-5 text-sm font-black text-white disabled:opacity-60">حفظ ونشر</button>
+        </div>
+      </div>
+
+      {error && <div role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm font-bold text-red-700">{error}</div>}
+
+      <nav aria-label="خطوات محرر الحملة" className="flex gap-2 overflow-x-auto rounded-2xl border border-slate-100 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+        {STEPS.map((label, index) => (
+          <button key={label} type="button" onClick={() => setStep(index)} className={`min-h-10 shrink-0 rounded-xl px-4 text-xs font-black ${step === index ? "bg-blue-600 text-white" : "text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"}`}>
+            {index + 1}. {label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <section className="rounded-3xl border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+          {step === 0 && (
+            <div className="grid gap-5 md:grid-cols-2">
+              <div><label className="text-xs font-black text-slate-500">اسم الحملة</label><input value={campaign.name} onChange={(event) => updateCampaign("name", event.target.value)} className={inputClass} />{fieldError(errors, "name")}</div>
+              <div><label className="text-xs font-black text-slate-500">المفتاح الفريد</label><input value={campaign.key} disabled={isEdit} onChange={(event) => updateCampaign("key", event.target.value.toLowerCase())} className={`${inputClass} disabled:bg-slate-100`} />{fieldError(errors, "key")}</div>
+              <div><label className="text-xs font-black text-slate-500">نوع الحملة</label><select value={campaign.type} onChange={(event) => updateCampaign("type", event.target.value)} className={inputClass}>{CAMPAIGN_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+              <div><label className="text-xs font-black text-slate-500">الأولوية</label><input type="number" min="0" max="1000" value={campaign.priority} onChange={(event) => updateCampaign("priority", event.target.value)} className={inputClass} /></div>
+              <div><label className="text-xs font-black text-slate-500">تاريخ البداية</label><input type="datetime-local" value={campaign.startAt} onChange={(event) => updateCampaign("startAt", event.target.value)} className={inputClass} /></div>
+              <div><label className="text-xs font-black text-slate-500">تاريخ النهاية</label><input type="datetime-local" value={campaign.endAt} onChange={(event) => updateCampaign("endAt", event.target.value)} className={inputClass} />{fieldError(errors, "endAt")}</div>
+              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">المنطقة الزمنية</label><input value={campaign.timezone} onChange={(event) => updateCampaign("timezone", event.target.value)} className={inputClass} /></div>
+            </div>
+          )}
+
+          {step === 1 && (
+            <div className="grid gap-5 md:grid-cols-2">
+              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">العنوان الظاهر للمستخدم</label><input value={revision.content.title} onChange={(event) => updateRevision("content", "title", event.target.value)} className={inputClass} />{fieldError(errors, "title")}</div>
+              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">الوصف</label><textarea rows="4" value={revision.content.description} onChange={(event) => updateRevision("content", "description", event.target.value)} className={`${inputClass} py-3`} /></div>
+              <div><label className="text-xs font-black text-slate-500">الأيقونة (رمز نصي)</label><input value={revision.content.icon || ""} onChange={(event) => updateRevision("content", "icon", event.target.value)} placeholder="مثال: 🎉" className={inputClass} /></div>
+              <div><label className="text-xs font-black text-slate-500">الصورة</label><div className="min-h-11 rounded-xl border border-dashed border-slate-300 px-4 py-3 text-xs font-bold text-slate-400">رفع الصور ومكتبة الوسائط ضمن CAM-004.</div></div>
+              <div><label className="text-xs font-black text-slate-500">نص زر CTA</label><input value={revision.cta.label} onChange={(event) => updateRevision("cta", "label", event.target.value)} className={inputClass} /></div>
+              <div><label className="text-xs font-black text-slate-500">نوع الرابط</label><select value={revision.cta.kind} onChange={(event) => updateRevision("cta", "kind", event.target.value)} className={inputClass}><option value="internal">داخلي</option><option value="external">خارجي</option></select></div>
+              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">رابط CTA</label><input value={revision.cta.url || ""} onChange={(event) => updateRevision("cta", "url", event.target.value)} placeholder="/wallet أو https://..." className={inputClass} />{fieldError(errors, "ctaUrl")}</div>
+              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">ملخص التغيير</label><textarea rows="2" value={revision.changeSummary} onChange={(event) => setRevision({ ...revision, changeSummary: event.target.value })} className={`${inputClass} py-3`} /></div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="grid gap-5 md:grid-cols-2">
+              <div><label className="text-xs font-black text-slate-500">نمط العرض</label><select value={revision.design.theme} onChange={(event) => updateRevision("design", "theme", event.target.value)} className={inputClass}><option value="adaptive">تكيّف تلقائي</option><option value="light">فاتح</option><option value="dark">داكن</option></select></div>
+              <div><label className="text-xs font-black text-slate-500">التخطيط</label><select value={revision.design.layout} onChange={(event) => updateRevision("design", "layout", event.target.value)} className={inputClass}><option value="standard">قياسي</option><option value="compact">مضغوط</option><option value="hero">رئيسي</option><option value="modal">منبثق</option><option value="notice">تنبيه</option></select></div>
+              {["backgroundColor", "textColor", "accentColor"].map((key) => (
+                <div key={key}><label className="text-xs font-black text-slate-500">{key === "backgroundColor" ? "لون الخلفية" : key === "textColor" ? "لون النص" : "اللون المميز"}</label><div className="flex gap-2"><input type="color" value={revision.design[key]} onChange={(event) => updateRevision("design", key, event.target.value)} className="h-11 w-14 rounded-xl border p-1" /><input value={revision.design[key]} onChange={(event) => updateRevision("design", key, event.target.value)} className={inputClass} /></div></div>
+              ))}
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-5">
+              <div><p className="text-sm font-black text-slate-900 dark:text-white">المساحات الإدارية المتوافقة</p><p className="mt-1 text-xs font-bold text-slate-500">لا تشمل المساحات المدفوعة للمستخدمين.</p></div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {compatiblePlacements.map((placement) => (
+                  <label key={placement.key} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm font-bold ${revision.placements.includes(placement.key) ? "border-blue-300 bg-blue-50 text-blue-800 dark:bg-blue-950" : "border-slate-200 dark:border-slate-700"}`}>
+                    <input type="checkbox" checked={revision.placements.includes(placement.key)} onChange={() => togglePlacement(placement.key)} className="h-5 w-5 accent-blue-600" />
+                    <span><span className="block">{PLACEMENT_NAMES[placement.key] || placement.key}</span><span className="mt-1 block font-mono text-[10px] text-slate-400">{placement.key}</span></span>
+                  </label>
+                ))}
+              </div>
+              {fieldError(errors, "placements")}
+              <div><label className="text-xs font-black text-slate-500">المنصة</label><div className="mt-2 flex flex-wrap gap-2">{["web", "native"].map((platform) => <button key={platform} type="button" onClick={() => updateRevision("targeting", "platforms", revision.targeting.platforms.includes(platform) ? revision.targeting.platforms.filter((item) => item !== platform) : [...revision.targeting.platforms, platform])} className={`rounded-xl border px-4 py-2 text-sm font-black ${revision.targeting.platforms.includes(platform) ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-500"}`}>{platform === "web" ? "الموقع" : "التطبيق"}</button>)}</div></div>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-5">
+              <div><label className="text-xs font-black text-slate-500">الجمهور الأساسي</label><select value={revision.targeting.audience} onChange={(event) => updateRevision("targeting", "audience", event.target.value)} className={inputClass}><option value="all">جميع المستخدمين والزوار</option><option value="guest">الزوار فقط</option><option value="authenticated">المستخدمون المسجلون فقط</option></select></div>
+              <div><p className="text-sm font-black text-slate-900 dark:text-white">الفئات</p><p className="mt-1 text-xs font-bold text-slate-500">اختيار الفئات يدعم الاستهداف الحالي فقط.</p><div className="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-700">{categories.length ? categories.map((category) => <label key={category._id} className="flex min-h-10 items-center gap-3 text-sm font-bold"><input type="checkbox" checked={revision.targeting.categoryIds.includes(category._id)} onChange={() => toggleCategory(category._id)} className="h-5 w-5 accent-blue-600" />{category.name}</label>) : <p className="text-xs font-bold text-slate-400">لا توجد فئات متاحة.</p>}</div></div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold leading-6 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">التكرار المتقدم والاستهداف حسب النشاط أو الإصدار أو المشاهدة السابقة غير مفعلين في CAM-003 وسيُنفذون في CAM-007.</div>
+            </div>
+          )}
+
+          {step === 5 && (
+            <div className="space-y-4">
+              <h2 className="text-lg font-black">مراجعة الحملة</h2>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {[["الاسم", campaign.name], ["المفتاح", campaign.key], ["النوع", CAMPAIGN_TYPES.find((item) => item.value === campaign.type)?.label], ["النافذة", `${campaign.startAt || "—"} — ${campaign.endAt || "—"}`], ["المساحات", revision.placements.map((key) => PLACEMENT_NAMES[key] || key).join("، ") || "غير محدد"], ["الجمهور", revision.targeting.audience], ["المنصات", revision.targeting.platforms.join("، ")]].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><dt className="text-[10px] font-black text-slate-400">{label}</dt><dd className="mt-1 text-sm font-bold">{value}</dd></div>)}
+              </dl>
+              <p className="text-xs font-bold text-slate-500">لن تُنشر الحملة إلا بعد حفظ نسخة صالحة وموافقته في الزر أعلاه.</p>
+            </div>
+          )}
+        </section>
+
+        <aside className="space-y-3">
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setPreviewMode(previewMode === "desktop" ? "mobile" : "desktop")} className="rounded-xl border px-3 py-2 text-xs font-black">{previewMode === "desktop" ? "معاينة جوال" : "معاينة سطح مكتب"}</button>
+            <select value={previewTheme} onChange={(event) => setPreviewTheme(event.target.value)} className="rounded-xl border px-3 py-2 text-xs font-black"><option value="adaptive">تكيّف</option><option value="light">فاتح</option><option value="dark">داكن</option></select>
+          </div>
+          <CampaignPreview campaign={{ ...campaign, type: campaign.type }} revision={revision} mode={previewMode} theme={previewTheme} />
+        </aside>
+      </div>
+    </div>
+  );
+}

@@ -74,6 +74,7 @@ export default function AdminLayout() {
       label: "إدارة السوق",
       icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>,
       links: [
+        { to: "/admin/campaigns", label: "حملات سوقك" },
         { to: "/admin/ads", label: "الإعلانات" },
         { to: "/admin/auctions", label: "المزادات" },
         { to: "/admin/sold-ads", label: "الإعلانات المباعة" },
@@ -168,6 +169,7 @@ export default function AdminLayout() {
       "/admin/dashboard": "dashboard",
       "/admin/support-inbox": "support_inbox",
       "/admin/ads": "ads",
+      "/admin/campaigns": "campaigns_read",
       "/admin/auctions": "auctions",
       "/admin/sold-ads": "sold_ads",
       "/admin/archived-ads": "archived_ads",
@@ -201,6 +203,10 @@ export default function AdminLayout() {
     };
     const permission = pagePermissions[cleanPath];
     const legacyGroups = { ads: ["ads", "sold_ads", "archived_ads", "deleted_ads"], market: ["categories", "tags", "governorates", "cities"], finance: ["finance_hub", "escrow", "plans", "commissions", "withdrawals"], users: ["users", "phone_users", "password_reset_requests", "deleted_users", "managed_sellers"], support: ["support_inbox", "messaging"], reports: ["reports", "analytics", "platform_reviews", "brokerage", "referrals", "activity_logs", "recycle_bin"], system: ["system_health", "welcome_promotion", "settings"] };
+    if (cleanPath === "/admin/campaigns") {
+      return ["campaigns_read", "campaigns_write", "campaigns_publish", "campaigns_placements"]
+        .some((key) => supervisorPermissions.has(key));
+    }
     return supervisorPermissions.has(permission) || [...supervisorPermissions].some((value) => legacyGroups[value]?.includes(permission));
   };
   const visibleMenuSections = menuSections

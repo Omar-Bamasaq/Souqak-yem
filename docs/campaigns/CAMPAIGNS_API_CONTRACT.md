@@ -96,6 +96,13 @@
 - الصلاحية: `campaigns_read`.
 - Response: النسخ مرتبة تنازليًا حسب الإصدار.
 
+### `GET /api/admin/campaigns/:id/audit`
+
+- الصلاحية: `campaigns_read`.
+- Query: `page`, `limit`.
+- Response: سجل التدقيق المخصص للحملة، مع اسم البريد للمشرف، والنتيجة والتغييرات.
+- لا يعرض body الخام أو أسرار الطلب.
+
 ### `POST /api/admin/campaigns/:id/revisions`
 
 - الصلاحية: `campaigns_write`.

@@ -412,6 +412,45 @@ router.get(
   }
 );
 
+router.get(
+  "/:id/audit",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  validateQuery(Joi.object({
+    page: Joi.number().integer().min(1).max(10_000).default(1),
+    limit: Joi.number().integer().min(1).max(100).default(20)
+  })),
+  async (req, res) => {
+    try {
+      await getAdministrativeCampaign(req.params.id);
+      const filter = {
+        resourceType: "admin_campaign",
+        resourceId: req.params.id
+      };
+      const [items, total] = await Promise.all([
+        AdminAuditLog.find(filter)
+          .populate("adminId", "name email")
+          .sort({ createdAt: -1 })
+          .skip((req.query.page - 1) * req.query.limit)
+          .limit(req.query.limit)
+          .lean(),
+        AdminAuditLog.countDocuments(filter)
+      ]);
+      res.json({
+        items,
+        pagination: {
+          page: req.query.page,
+          limit: req.query.limit,
+          total,
+          pages: Math.ceil(total / req.query.limit)
+        }
+      });
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
 router.post(
   "/:id/revisions",
   requireAdminCampaignPermission("campaigns_write"),

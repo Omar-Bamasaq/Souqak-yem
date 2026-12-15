@@ -8,6 +8,8 @@
 
 **CAM-002: مكتمل برمجيًا ومرفوع على الفرع المستقل.**
 
+**CAM-003: مكتمل برمجيًا، في انتظار commit/push النهائي.**
+
 ## نطاق هذه المرحلة
 
 - فحص source وتنفيذ backend فقط؛ لم تُعدل قاعدة بيانات الإنتاج أو إعداداتها.
@@ -28,6 +30,7 @@
 - تم تنفيذ النماذج والخدمات الأساسية للحملات الإدارية.
 - تم تشغيل اختبارات schema، lifecycle، revisions، eligibility، وMongoDB معزول.
 - تم تنفيذ واجهات الإدارة والعامة، الصلاحيات، التدقيق، الرموز الموقعة، الأحداث، والإيقاف الطارئ.
+- تم بناء مركز الحملات، محررها، المعاينة، صفحة التفاصيل، إدارة المساحات، وربط الصلاحيات.
 
 ## ما تم التحقق منه
 
@@ -47,6 +50,8 @@
 - `eligible` لا يسجل مشاهدة ويعيد حقول العرض المطلوبة فقط.
 - أحداث الحملات تُعاد مراجعتها وتُمنع تكرارها عبر dedupe.
 - الإيقاف العام محفوظ في MongoDB ولا يؤثر في الإعلانات المدفوعة.
+- واجهة CAM-003 تستخدم API الفعلية وتعرض حالات تحميل/فراغ/خطأ دون بيانات وهمية.
+- المعاينة غير منشورة ولا تسجل أحداثًا؛ رفع الصور ومكتبة الوسائط مؤجلان إلى CAM-004.
 
 ## ما هو مقترح
 
@@ -55,6 +60,7 @@
 - ترحيل تدريجي بمسارات feature flags وrollback.
 - A/B، التسلسل، التكرار المتقدم، الميزانية، والـPush موثقة في المخططات فقط إلى مراحلها المخصصة.
 - التقارير وCTR وaggregation وPush وscheduler مؤجلة إلى مراحلها.
+- الترحيل، خريطة المساحات المرئية، الربط بالموقع والتطبيق، والاستهداف المتقدم مؤجلة إلى مراحلها.
 
 ## ما تعذر التحقق منه
 
@@ -101,20 +107,33 @@
 - `backend/src/routes/adminCampaigns.js`
 - `backend/src/routes/campaigns.js`
 - `backend/test/adminCampaignApi.integration.test.js`
+- `frontend/src/pages/AdminCampaigns.jsx`
+- `frontend/src/pages/AdminCampaignEditor.jsx`
+- `frontend/src/pages/AdminCampaignDetails.jsx`
+- `frontend/src/pages/AdminCampaignPlacements.jsx`
+- `frontend/src/components/CampaignPreview.jsx`
+- `frontend/src/components/AdminCampaignStatus.jsx`
+- `frontend/src/lib/adminCampaigns.js`
+- `frontend/test/adminCampaigns.test.js`
 
 ## اختبارات CAM-001 وCAM-002
 
 - وحدة: 9 ناجح، 0 فاشل.
 - MongoDB معزول: 1 ناجح، 0 فاشل.
 - API integration معزول: 1 ناجح، 0 فاشل.
+- CAM-003 frontend unit: 6 ناجح، 0 فاشل.
 - اختبارات الإعلانات المدفوعة المرتبطة: 15 ناجح، 0 فاشل.
 - index plan: 9 نماذج حملات إدارية، 28 فهرسًا؛ لا تعارضات في تعريفات الفهارس.
+- production build: ناجح باستخدام snapshot مرجعي محلي.
+- تحقق بصري: 1440/768/390، light/dark، دون تمرير أفقي؛ الصور محفوظة في session evidence.
+- صور التحقق: `C:\Users\home\.copilot\session-state\4cd17fa0-b127-4f19-8654-51ef21058f8c\files\cam003-evidence`.
+- التحقق العملي: تسجيل دخول مدير اصطناعي إلى قاعدة Mongo معزولة، إنشاء حملة، حفظ نسخة، ومعاينة التفاصيل.
 
 لم تُشغل اختبارات frontend أو mobile لأنها لم تتغير.
 
 ## جاهزية الانتقال
 
-CAM-000 وCAM-001 مكتملان. CAM-002 جاهز للانتقال إلى CAM-003 بعد مراجعة التنفيذ النهائي؛ لا يبدأ CAM-003 تلقائيًا.
+CAM-000 وCAM-001 وCAM-002 مكتملة. CAM-003 جاهز للانتقال إلى CAM-004 بعد مراجعة التنفيذ النهائي؛ لا يبدأ CAM-004 تلقائيًا.
 
 ## التحقق من Git
 

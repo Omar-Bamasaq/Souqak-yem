@@ -17,6 +17,7 @@ import { AD_COMMISSION_ENABLED } from "../config/commission.js";
 import ServiceFeatureCarousel from "../components/ServiceFeatureCarousel.jsx";
 import { getServicePageBanner } from "../lib/serviceFeatureBanners.js";
 import { CHROME_NOTICE_DISMISSED_KEY, shouldShowChromeBrowserNotice } from "../utils/chromeBrowserNotice.js";
+import { ensureCsrfToken } from "../api/csrf.js";
 
 const getOrCreateVisitorId = () => {
   const key = "souqak_visitor_id";
@@ -134,17 +135,26 @@ export default function MainLayout() {
     if (!user || user.role !== "admin") return;
     trackedVisitorRef.current = true;
 
-    const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
-    fetch(`${apiBase}/admin/analytics/visitors/track`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        userAgent: navigator.userAgent
-      })
-    }).catch(() => {});
+    const trackVisitor = async () => {
+      try {
+        const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+        const csrfToken = await ensureCsrfToken();
+        await fetch(`${apiBase}/admin/analytics/visitors/track`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrfToken
+          },
+          body: JSON.stringify({
+            userAgent: navigator.userAgent
+          })
+        });
+      } catch (error) {
+        console.warn("Visitor tracking request failed:", error.message);
+      }
+    };
+    void trackVisitor();
   }, [user]);
   
   return (
