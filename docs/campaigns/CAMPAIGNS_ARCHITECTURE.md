@@ -145,3 +145,45 @@
 - استجابة API تحافظ على schema صغير؛ العملاء الأقدم يتجاهلون حقولًا غير معروفة.
 - فشل endpoint لا يمنع المحتوى الأساسي؛ fallback لا شيء أو محتوى محلي مؤقت موثق.
 - Native يضيف Push SDK لاحقًا، مع المحافظة على الواجهة الحالية حتى اكتمال التكامل.
+
+## 11. تنفيذ CAM-001 الفعلي
+
+التطبيق الحالي يترجم الأسماء المفاهيمية في هذه الوثيقة إلى نماذج مستقلة واضحة:
+
+- `AdminCampaign`
+- `AdminCampaignRevision`
+- `AdminCampaignPlacement`
+- `AdminCampaignDeliveryState`
+- `AdminCampaignEvent`
+- `AdminCampaignExperiment`
+- `AdminCampaignSequence`
+- `AdminCampaignMedia`
+
+المجموعات الناتجة هي `admincampaigns`, `admincampaignrevisions`, `admincampaignplacements`, `admincampaigndeliverystates`, `admincampaignevents`, `admincampaignexperiments`, `admincampaignsequences`, و`admincampaignmedias`.
+
+الملفات البرمجية:
+
+- إعدادات الأنواع والمساحات: [adminCampaigns.js](../../backend/src/config/adminCampaigns.js)
+- التحقق الآمن: [adminCampaignValidation.js](../../backend/src/utils/adminCampaignValidation.js)
+- النماذج: [models](../../backend/src/models/)
+- دورة الحياة: [adminCampaignLifecycle.js](../../backend/src/services/adminCampaignLifecycle.js)
+- النسخ والنشر والاستعادة: [adminCampaignRevisions.js](../../backend/src/services/adminCampaignRevisions.js)
+- سجل المساحات: [adminCampaignPlacements.js](../../backend/src/services/adminCampaignPlacements.js)
+- الأهلية: [adminCampaignEligibility.js](../../backend/src/services/adminCampaignEligibility.js)
+
+### قرارات CAM-001
+
+- لا يربط أي نموذج أو خدمة حملات إدارية بـ`PurchaseRequest` أو `Plan` أو `AdCampaignImpression`.
+- يُنشأ كل نموذج بحالة `draft` فقط؛ الحالة المنشورة لا تُكتب مباشرةً.
+- `revisionCounter` على الحملة يضمن أرقام نسخ متسلسلة تحت التزامن؛ النسخة الوحيدة يتم إنشاؤها داخل transaction.
+- نشر نسخة وتحديث مؤشر الحملة يحدثان في transaction واحدة، ويمنعان مؤشرًا إلى نسخة غير منشورة.
+- النسخة المنشورة غير قابلة للتعديل؛ الاستعادة تُنشئ نسخة جديدة.
+- حالة المشاهدة لا تستخدم TTL، لأن حذفها قد يمنع تكرار «مرة واحدة» قبل انتهاء الحملة. التنظيف المجدول مؤجل إلى مرحلة لاحقة.
+- مساحات الإدارة معرفة في registry ثابت، ولا تُزرع في قاعدة البيانات أثناء CAM-001.
+- محرك الأهلية يتحقق من النافذة، الحالة، الإيقاف الطارئ، النسخة، المساحة، النوع، المنصة، الجمهور، والفئة. الترتيب حتمي: الأولوية ثم تاريخ الإنشاء ثم `_id`.
+- A/B، التسلسل، التكرار المتقدم، الميزانية، وPush ممثلة في المخططات فقط؛ لا يوجد منطق تنفيذ لها في CAM-001.
+- أحداث الحملات append-only، وتستخدم hashes فقط للهوية، ولا تخزن بيانات حساسة.
+
+### حدود CAM-001
+
+لا توجد APIs أو لوحة إدارة أو ربط Web/Native أو scheduler إنتاجي أو إرسال Push في هذه المرحلة. لا تُضاف حملات أو محتوى تسويقي فعلي إلى قاعدة البيانات.
