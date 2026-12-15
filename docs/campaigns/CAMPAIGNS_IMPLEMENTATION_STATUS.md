@@ -2,7 +2,7 @@
 
 ## الحالة الحالية
 
-**CAM-000: مكتمل توثيقًا، في انتظار commit/push النهائي.**
+**CAM-000: مكتمل توثيقًا ومرفوع على الفرع المستقل.**
 
 لا يبدأ CAM-001 تلقائيًا.
 
@@ -63,10 +63,9 @@
 
 ## التحقق من Git
 
-يجب أن تكون النتيجة النهائية:
-
 - الفرع: `feature/admin-campaign-manager`.
-- الملفات المعدلة: Markdown داخل `docs/campaigns` فقط.
+- الالتزام الأساسي: `b3fe126` بالرسالة `docs(campaigns): complete CAM-000 audit and implementation specification`.
+- الفرع مرفوع إلى `origin/feature/admin-campaign-manager`.
+- الملفات المعدلة في الالتزام الأساسي: Markdown داخل `docs/campaigns` فقط.
 - لا تعديل في frontend/backend/mobile.
 - لا merge إلى `main`.
-- commit بالرسالة `docs(campaigns): complete CAM-000 audit and implementation specification`.
