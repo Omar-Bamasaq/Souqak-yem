@@ -2,6 +2,10 @@ export const ADMIN_PERMISSIONS = [
   { key: "dashboard", label: "الرئيسية" },
   { key: "support_inbox", label: "مراسلات الدعم" },
   { key: "ads", label: "الإعلانات" },
+  { key: "campaigns_read", label: "عرض حملات سوقك" },
+  { key: "campaigns_write", label: "تحرير حملات سوقك" },
+  { key: "campaigns_publish", label: "نشر وإيقاف حملات سوقك" },
+  { key: "campaigns_placements", label: "إدارة مساحات حملات سوقك" },
   { key: "auctions", label: "المزادات" },
   { key: "sold_ads", label: "الإعلانات المباعة" },
   { key: "archived_ads", label: "الأرشيف" },
@@ -44,6 +48,7 @@ const API_PERMISSION_RULES = [
   ["/api/admin/password-reset-requests", "password_reset_requests"],
   ["/api/admin/deleted-users", "deleted_users"],
   ["/api/admin/ads", "ads"],
+  ["/api/admin/campaigns", "campaigns_read"],
   ["/api/admin/auctions", "auctions"],
   ["/api/admin/sold-ads", "sold_ads"],
   ["/api/admin/archived-ads", "archived_ads"],
@@ -81,6 +86,15 @@ const API_PERMISSION_RULES = [
 
 export function permissionForRequest(req) {
   const path = req.originalUrl.split("?")[0];
+  if (path === "/api/admin/campaigns" || path.startsWith("/api/admin/campaigns/")) {
+    if (path.startsWith("/api/admin/campaigns/placements")) return "campaigns_placements";
+    if ((path.endsWith("/emergency-stop") && ["PUT", "POST"].includes(req.method))
+      || /\/(?:publish|pause|resume|archive)$/.test(path)) {
+      return "campaigns_publish";
+    }
+    if (req.method === "GET") return "campaigns_read";
+    return "campaigns_write";
+  }
   const match = API_PERMISSION_RULES.find(([prefix]) => path.startsWith(prefix));
   if (match) return match[1];
   return path === "/api/admin/stats" ? "dashboard" : null;

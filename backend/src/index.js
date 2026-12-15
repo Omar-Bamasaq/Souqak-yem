@@ -63,6 +63,8 @@ import BrokerageCampaign from "./models/BrokerageCampaign.js";
 import { connectDB as connectLocal } from "./lib/mongodb.js";
 import adminAdsRoutes from "./routes/adminAds.js";
 import adminSettingsRoutes from "./routes/adminSettings.js";
+import adminCampaignRoutes from "./routes/adminCampaigns.js";
+import campaignRoutes from "./routes/campaigns.js";
 import conversationsRoutes from "./routes/conversations.js";
 import notificationsRoutes from "./routes/notifications.js";
 import blocksRoutes from "./routes/blocks.js";
@@ -399,6 +401,8 @@ app.use((req, res, next) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/message-attachments", privateMessageAttachmentsRouter);
 app.use("/api/admin/settings", adminSettingsRoutes);
+app.use("/api/admin/campaigns", adminCampaignRoutes);
+app.use("/api/campaigns", campaignRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/admin/stores", adminStoresRoutes);
 app.use("/api/auctions", auctionRoutes);

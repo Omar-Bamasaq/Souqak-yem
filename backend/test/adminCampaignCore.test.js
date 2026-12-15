@@ -210,7 +210,7 @@ test("administrative campaign source has no dependency on paid-ad models or rout
       .filter((name) => /adminCampaign/i.test(name) && name.endsWith(".js"))
       .map((name) => path.join(directory, name))
   );
-  assert.equal(campaignFiles.length, 14);
+  assert.ok(campaignFiles.length >= 14);
   for (const file of campaignFiles) {
     const source = fs.readFileSync(file, "utf8");
     for (const marker of forbidden) {

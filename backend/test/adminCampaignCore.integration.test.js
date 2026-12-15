@@ -121,6 +121,7 @@ test("administrative campaign core persists safely in an isolated MongoDB replic
   assert.equal(second.version, 2);
 
   await updateAdministrativeCampaignDraftRevision({
+    campaignId: campaign._id,
     revisionId: second._id,
     actorId,
     updates: { content: { title: "Updated draft" } }
@@ -139,6 +140,7 @@ test("administrative campaign core persists safely in an isolated MongoDB replic
 
   await assert.rejects(
     updateAdministrativeCampaignDraftRevision({
+      campaignId: campaign._id,
       revisionId: first._id,
       actorId,
       updates: { content: { title: "Forbidden" } }

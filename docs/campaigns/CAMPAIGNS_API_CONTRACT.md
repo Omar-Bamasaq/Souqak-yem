@@ -1,0 +1,357 @@
+# عقد واجهات حملات سوقك — CAM-002
+
+> هذا العقد يصف واجهات CAM-002 الفعلية. لا تتضمن هذه المرحلة واجهات React أو محررًا مرئيًا أو ربطًا بالموقع أو التطبيق.
+
+## 1. القواعد العامة
+
+- جميع مسارات الإدارة تحت `/api/admin/campaigns`.
+- جميع مسارات الإدارة تتطلب bearer/cookie session صالحًا، دور `admin` أو `supervisor`، وصلاحية صريحة.
+- المسؤولون الرئيسيون يتجاوزون صلاحيات المشرف؛ لا يحصل المشرف على أي صلاحية حملات تلقائيًا.
+- المسارات العامة تحت `/api/campaigns` تستخدم `optionalAuth`، ولا تكشف مسودات أو نسخًا غير منشورة.
+- جميع الطلبات خاضعة لـCORS وCSRF وMongo sanitization وXSS protection وrate limiting الموجودة في المشروع.
+- حقول غير معروفة تُحذف بواسطة `validateBody`/`validateQuery`; لا يوجد mass assignment.
+- المواعيد بصيغة ISO-8601. جميع المعرفات MongoDB من 24 hex.
+- الردود ذات الخطأ:
+  - `400` مدخل غير صالح أو انتقال غير مسموح.
+  - `401` جلسة مفقودة/غير صالحة.
+  - `403` صلاحية غير كافية أو رمز حدث غير صالح.
+  - `404` مورد غير موجود.
+  - `409` تعارض مفتاح أو تزامن.
+  - `429` تجاوز rate limit.
+  - `500` خطأ داخلي أو فشل تدقيق.
+
+## 2. صلاحيات الإدارة
+
+| الصلاحية | الاستخدام |
+|---|---|
+| `campaigns_read` | القائمة، التفاصيل، النسخ، المعاينة، حالة الإيقاف العام |
+| `campaigns_write` | إنشاء/تعديل الحملة، إنشاء/تعديل/استعادة النسخ، النسخ |
+| `campaigns_publish` | نشر، إيقاف، استئناف، أرشفة، إيقاف طارئ فردي/عام |
+| `campaigns_placements` | عرض وتعديل سجل المساحات الإدارية |
+
+`campaigns_read` لا يمنح الكتابة، و`campaigns_write` لا يمنح النشر.
+
+## 3. واجهات الإدارة
+
+### `GET /api/admin/campaigns`
+
+- الصلاحية: `campaigns_read`.
+- Query:
+  - `page` 1..10000، افتراضي 1.
+  - `limit` 1..100، افتراضي 20.
+  - `q` حتى 120 حرفًا.
+  - `status`: `draft|scheduled|published|paused|ended|archived`.
+  - `type`: نوع حملة مدعوم.
+  - `sort`: `updatedAt|createdAt|priority|startAt`.
+- Response:
+
+```json
+{
+  "items": [],
+  "pagination": { "page": 1, "limit": 20, "total": 0, "pages": 0 }
+}
+```
+
+### `POST /api/admin/campaigns`
+
+- الصلاحية: `campaigns_write`.
+- Request:
+
+```json
+{
+  "key": "summer-launch",
+  "name": "إطلاق الصيف",
+  "type": "banner",
+  "priority": 100,
+  "startAt": "2026-06-01T00:00:00.000Z",
+  "endAt": "2026-06-30T00:00:00.000Z",
+  "timezone": "Asia/Aden",
+  "ownerId": "507f1f77bcf86cd799439012"
+}
+```
+
+- Response: `201` مع مستند الحملة في حالة `draft`.
+- لا يقبل العميل `status` أو `currentRevisionId` أو `emergencyStopped`.
+
+### `GET /api/admin/campaigns/:id`
+
+- الصلاحية: `campaigns_read`.
+- Response: الحملة الكاملة الإدارية.
+
+### `PATCH /api/admin/campaigns/:id`
+
+- الصلاحية: `campaigns_write`.
+- يسمح فقط في `draft` وبحقول:
+  `name`, `priority`, `startAt`, `endAt`, `timezone`, `ownerId`.
+- لا يسمح بتغيير `key`, `type`, `status`, `currentRevisionId`, أو حقول النظام.
+
+### `GET /api/admin/campaigns/:id/preview?revisionId=:revisionId`
+
+- الصلاحية: `campaigns_read`.
+- يعرض حملة ونسخة محددة دون نشر أو تسجيل حدث.
+- إذا لم يُرسل `revisionId` يُستخدم `currentRevisionId`.
+
+### `GET /api/admin/campaigns/:id/revisions`
+
+- الصلاحية: `campaigns_read`.
+- Response: النسخ مرتبة تنازليًا حسب الإصدار.
+
+### `POST /api/admin/campaigns/:id/revisions`
+
+- الصلاحية: `campaigns_write`.
+- Request:
+
+```json
+{
+  "content": {
+    "title": "عنوان آمن",
+    "description": "وصف آمن",
+    "icon": null,
+    "imageMediaId": null
+  },
+  "design": {
+    "theme": "adaptive",
+    "layout": "hero",
+    "backgroundColor": "#0f172a",
+    "textColor": "#ffffff",
+    "accentColor": "#2563eb"
+  },
+  "cta": {
+    "label": "اكتشف",
+    "url": "/wallet",
+    "kind": "internal"
+  },
+  "links": [],
+  "mediaIds": [],
+  "placements": ["home.hero"],
+  "targeting": {
+    "audience": "all",
+    "categoryIds": [],
+    "platforms": ["web", "native"]
+  },
+  "frequency": { "mode": "always" },
+  "schedule": { "mode": "campaign_window", "timezone": "Asia/Aden" },
+  "changeSummary": "النسخة الأولى"
+}
+```
+
+- Response: `201`.
+- ينشئ رقم نسخة جديدًا داخل transaction، ويمنع استخدام مساحة غير مسجلة أو نوع غير متوافق.
+- `campaignType` يُشتق من الحملة؛ إن أُرسل يجب أن يطابقها.
+
+### `PATCH /api/admin/campaigns/:id/revisions/:revisionId`
+
+- الصلاحية: `campaigns_write`.
+- يغير النسخ غير المنشورة فقط.
+- حقول النسخة نفسها قابلة للتعديل؛ لا يمكن تغيير `campaignId` أو `version`.
+
+### `POST /api/admin/campaigns/:id/revisions/:revisionId/restore`
+
+- الصلاحية: `campaigns_write`.
+- Request اختياري:
+
+```json
+{ "changeSummary": "استعادة النسخة السابقة" }
+```
+
+- ينشئ نسخة جديدة من محتوى المصدر ولا يعدل المصدر.
+
+### `POST /api/admin/campaigns/:id/publish`
+
+- الصلاحية: `campaigns_publish`.
+- Request:
+
+```json
+{ "revisionId": "507f1f77bcf86cd799439012" }
+```
+
+- ينشر النسخة ويحدث مؤشر الحملة داخل transaction.
+- لا ينشر حملة موقوفة طارئًا أو منتهية أو بدون نسخة صالحة.
+
+### `POST /api/admin/campaigns/:id/pause`
+
+- الصلاحية: `campaigns_publish`.
+- يسمح للحملات المنشورة فقط.
+
+### `POST /api/admin/campaigns/:id/resume`
+
+- الصلاحية: `campaigns_publish`.
+- يستأنف حملة متوقفة، ويعيدها إلى `scheduled` إذا بدأ موعدها مستقبلًا، وإلى `published` إذا بدأ، وإلى `ended` إذا انتهت.
+
+### `POST /api/admin/campaigns/:id/archive`
+
+- الصلاحية: `campaigns_publish`.
+- يسمح للحملات المنتهية فقط.
+
+### `POST /api/admin/campaigns/:id/duplicate`
+
+- الصلاحية: `campaigns_write`.
+- Request:
+
+```json
+{
+  "key": "summer-launch-copy",
+  "name": "نسخة من إطلاق الصيف"
+}
+```
+
+- ينشئ مسودة جديدة ويستنسخ النسخة الحالية إلى نسخة جديدة إن كانت موجودة.
+
+### `POST /api/admin/campaigns/:id/emergency-stop`
+
+- الصلاحية: `campaigns_publish`.
+- يوقف الحملة الفردية ويضع `emergencyStopped=true`.
+
+### `GET /api/admin/campaigns/emergency-stop`
+
+- الصلاحية: `campaigns_read`.
+- يعيد الحالة الدائمة للإيقاف العام.
+
+### `PUT /api/admin/campaigns/emergency-stop`
+
+- الصلاحية: `campaigns_publish`.
+- Request لتفعيل:
+
+```json
+{
+  "enabled": true,
+  "reason": "إيقاف مؤقت بسبب تحقق أمني"
+}
+```
+
+- Request لإلغاء التفعيل:
+
+```json
+{ "enabled": false }
+```
+
+- الحالة محفوظة في MongoDB وليس في ذاكرة العملية؛ تمنع تقديم الحملات الإدارية فقط.
+
+### `GET /api/admin/campaigns/placements`
+
+- الصلاحية: `campaigns_placements`.
+- ينشئ تعريفات المساحات المعتمدة عند الحاجة ويعيدها.
+
+### `PUT /api/admin/campaigns/placements/:key`
+
+- الصلاحية: `campaigns_placements`.
+- يسمح بتعديل `channel`, `surface`, `client`, `layout`, `allowedTypes`, `maxPerPage`, `popupPolicy`, `priorityRule`, `enabled`, و`version`.
+- لا يسمح بتغيير المفتاح أو استخدام مفتاح غير مسجل.
+
+## 4. واجهات عامة
+
+### `GET /api/campaigns/config`
+
+- متاحة للزوار.
+- Cache: `private, no-store`.
+- Response مصطنع:
+
+```json
+{
+  "apiVersion": 1,
+  "placements": [],
+  "supportedPlatforms": ["web", "native"],
+  "supportedEventTypes": ["impression", "unique_view", "click", "close", "dismiss", "conversion", "error", "suppressed"],
+  "emergencyStopped": false,
+  "deferred": ["advanced_targeting", "frequency_controls", "experiments", "sequences", "push", "reporting"]
+}
+```
+
+### `POST /api/campaigns/eligible`
+
+- متاح للزوار والمستخدمين المصادق عليهم.
+- Request:
+
+```json
+{
+  "placementKey": "home.hero",
+  "platform": "web",
+  "appVersion": "0.1.0",
+  "categoryId": null
+}
+```
+
+- لا يقبل `role`, `verificationStatus`, `isVerifiedSeller`, أو هوية حسابية من العميل.
+- الهوية الموثوقة تُستخرج من auth؛ الزوار يُربطون بصورة حد أدنى بـIP+User-Agent ثم يُهشّون.
+- Response:
+
+```json
+{
+  "campaigns": [
+    {
+      "id": "507f1f77bcf86cd799439012",
+      "revisionId": "507f1f77bcf86cd799439013",
+      "placementKey": "home.hero",
+      "type": "banner",
+      "priority": 100,
+      "content": {
+        "title": "عنوان",
+        "description": "وصف",
+        "icon": null
+      },
+      "design": {},
+      "cta": {},
+      "links": [],
+      "endsAt": "2026-06-30T00:00:00.000Z",
+      "eligibilityToken": "<signed-token>",
+      "eligibilityExpiresAt": "2026-06-01T00:05:00.000Z"
+    }
+  ],
+  "emergencyStopped": false
+}
+```
+
+- الطلب لا يسجل مشاهدة.
+- لا تُعاد حقول الحالة الداخلية أو الاستهداف أو معرفات المالك أو نسخ غير منشورة.
+- رمز الأهلية صالح خمس دقائق، مرتبط بالحملة والنسخة والمساحة والمنصة والإصدار والهوية والسياق.
+
+### `POST /api/campaigns/:id/events`
+
+- متاح للزوار والمستخدمين المصادق عليهم.
+- Request:
+
+```json
+{
+  "eligibilityToken": "<signed-token>",
+  "eventId": "client-event-123",
+  "eventType": "impression",
+  "categoryId": null,
+  "requestId": "request-123"
+}
+```
+
+- الأنواع المدعومة: `impression`, `unique_view`, `click`, `close`, `dismiss`, `conversion`, `error`, `suppressed`.
+- `eventId` وdedupe key تمنعان تكرار الحدث.
+- الاستجابة عند الحدث الجديد: `201` `{ "ok": true, "eventId": "...", "duplicate": false }`.
+- الاستجابة عند تكرار نفسه: `200` `{ "ok": true, "eventId": "...", "duplicate": true }`.
+- رمز مزور/منتهي/مربوط بحملة أو هوية أو سياق آخر: `403`.
+- لا تُسجل مشاهدة عند `/eligible`.
+
+## 5. التزامن وIdempotency
+
+- إنشاء النسخ وترقيمها مع transaction وشرط `revisionCounter`.
+- نشر النسخة وتحديث الحملة في transaction واحدة.
+- تحديث الحالة يستخدم شرط الحالة الحالية؛ التغيير المتزامن يعيد خطأ قابلًا لإعادة المحاولة.
+- الأحداث append-only؛ فهرس فريد لـ`eventId` وdedupe key.
+- الإيقاف العام محفوظ في `AdminCampaignEmergencyState`.
+- `/config` لا يُخزن مؤقتًا ويعرض حالة الإيقاف العام؛ العملاء المستقبلية يجب أن تعيد التحقق من هذه الحالة قبل عرض payload مخزن.
+- رموز الأهلية الحالية تنتهي خلال خمس دقائق، و`/events` يرفضها فورًا عند الإيقاف العام؛ لا يضمن هذا إخفاء حملة مرسومة مسبقًا من شاشة عميل دون إعادة تحقق.
+
+## 6. الأمان والخصوصية
+
+- النصوص تمنع `<>{}` وأحرف التحكم.
+- الروابط الداخلية تبدأ `/` وليس `//`; الخارجية `http/https` فقط.
+- لا يسمح بـ`javascript:` أو `data:` أو redirect غير آمن.
+- لا يُخزن في الأحداث إلا hash هوية وبيانات سياق محدودة.
+- رمز الأهلية موقّع بـHMAC؛ في الإنتاج يتطلب `ADMIN_CAMPAIGN_ELIGIBILITY_SECRET` ولا يستخدم سرًا ثابتًا في المصدر.
+- عدم كشف تفاصيل الخطأ الداخلي للعامة.
+
+## 7. حدود CAM-002 المؤجلة
+
+- لا توجد واجهة React أو محرر مرئي.
+- لا توجد مكتبة وسائط كاملة أو رفع.
+- لا توجد تحليلات أو تقرير أو CTR أو export.
+- لا يوجد A/B أو تسلسل أو Push أو scheduler إنتاجي.
+- التكرار المتقدم والميزانية غير منفذين؛ لا تُقبل قواعد `frequency` غير `always`.
+- الاستهداف المتقدم غير منفذ؛ أي `rules` غير فارغة تمنع الأهلية.
+- إصدارات التطبيق القديمة تتعامل مع حقول غير معروفة بصورة آمنة، لكن لا يطلب التطبيق الحملات في هذه المرحلة.

@@ -6,12 +6,12 @@
 
 **CAM-001: مكتمل برمجيًا ومرفوع على الفرع المستقل.**
 
-لا يبدأ CAM-001 تلقائيًا.
+**CAM-002: مكتمل برمجيًا ومرفوع على الفرع المستقل.**
 
 ## نطاق هذه المرحلة
 
-- فحص source فقط؛ لم تُعدل أي ملفات برمجية أو قاعدة بيانات أو إعدادات إنتاج.
-- إنشاء ملفات توثيق Markdown فقط.
+- فحص source وتنفيذ backend فقط؛ لم تُعدل قاعدة بيانات الإنتاج أو إعداداتها.
+- لا تغييرات frontend أو mobile.
 - فرع مستقل `feature/admin-campaign-manager`.
 - أحدث `main` بعد fetch: `92ffe17`.
 - فرع Native بعد fetch: `65d45ff`.
@@ -27,6 +27,7 @@
 - تم توثيق البنية المقترحة، الترحيل، المراحل، والقبول.
 - تم تنفيذ النماذج والخدمات الأساسية للحملات الإدارية.
 - تم تشغيل اختبارات schema، lifecycle، revisions، eligibility، وMongoDB معزول.
+- تم تنفيذ واجهات الإدارة والعامة، الصلاحيات، التدقيق، الرموز الموقعة، الأحداث، والإيقاف الطارئ.
 
 ## ما تم التحقق منه
 
@@ -42,6 +43,10 @@
 - الإيقاف الطارئ والاستئناف والانتهاء والأرشفة تمنع الانتقالات غير الصالحة.
 - الأهلية تحترم النافذة والنسخة والمساحة والمنصة والجمهور والفئة والأولوية.
 - لا يستخدم `AdminCampaignDeliveryState` TTL؛ يمنع حذف حالة التكرار أثناء صلاحية الحملة.
+- واجهات الإدارة تعمل عبر auth وpermissions مستقلة ومحددة حسب العملية.
+- `eligible` لا يسجل مشاهدة ويعيد حقول العرض المطلوبة فقط.
+- أحداث الحملات تُعاد مراجعتها وتُمنع تكرارها عبر dedupe.
+- الإيقاف العام محفوظ في MongoDB ولا يؤثر في الإعلانات المدفوعة.
 
 ## ما هو مقترح
 
@@ -49,6 +54,7 @@
 - فصل كامل بين مجموعات الإعلانات المدفوعة والحملات الإدارية.
 - ترحيل تدريجي بمسارات feature flags وrollback.
 - A/B، التسلسل، التكرار المتقدم، الميزانية، والـPush موثقة في المخططات فقط إلى مراحلها المخصصة.
+- التقارير وCTR وaggregation وPush وscheduler مؤجلة إلى مراحلها.
 
 ## ما تعذر التحقق منه
 
@@ -67,8 +73,9 @@
 - [CAMPAIGNS_IMPLEMENTATION_ROADMAP.md](CAMPAIGNS_IMPLEMENTATION_ROADMAP.md)
 - [CAMPAIGNS_ACCEPTANCE_CRITERIA.md](CAMPAIGNS_ACCEPTANCE_CRITERIA.md)
 - [CAMPAIGNS_IMPLEMENTATION_STATUS.md](CAMPAIGNS_IMPLEMENTATION_STATUS.md)
+- [CAMPAIGNS_API_CONTRACT.md](CAMPAIGNS_API_CONTRACT.md)
 
-## ملفات CAM-001 البرمجية
+## ملفات CAM-001 وCAM-002 البرمجية
 
 - `backend/src/config/adminCampaigns.js`
 - `backend/src/utils/adminCampaignValidation.js`
@@ -86,26 +93,36 @@
 - `backend/src/services/adminCampaignEligibility.js`
 - `backend/test/adminCampaignCore.test.js`
 - `backend/test/adminCampaignCore.integration.test.js`
+- `backend/src/models/AdminCampaignEmergencyState.js`
+- `backend/src/middleware/adminCampaignPermissions.js`
+- `backend/src/services/adminCampaignAdmin.js`
+- `backend/src/services/adminCampaignEmergency.js`
+- `backend/src/services/adminCampaignTokens.js`
+- `backend/src/routes/adminCampaigns.js`
+- `backend/src/routes/campaigns.js`
+- `backend/test/adminCampaignApi.integration.test.js`
 
-## اختبارات CAM-001
+## اختبارات CAM-001 وCAM-002
 
 - وحدة: 9 ناجح، 0 فاشل.
 - MongoDB معزول: 1 ناجح، 0 فاشل.
+- API integration معزول: 1 ناجح، 0 فاشل.
 - اختبارات الإعلانات المدفوعة المرتبطة: 15 ناجح، 0 فاشل.
-- index plan: 8 نماذج حملات إدارية، 27 فهرسًا؛ لا تعارضات في تعريفات الفهارس.
+- index plan: 9 نماذج حملات إدارية، 28 فهرسًا؛ لا تعارضات في تعريفات الفهارس.
 
 لم تُشغل اختبارات frontend أو mobile لأنها لم تتغير.
 
 ## جاهزية الانتقال
 
-CAM-000 جاهز ومكتمل. CAM-001 جاهز للانتقال إلى CAM-002 بعد مراجعة التنفيذ النهائي؛ لا يبدأ CAM-002 تلقائيًا.
+CAM-000 وCAM-001 مكتملان. CAM-002 جاهز للانتقال إلى CAM-003 بعد مراجعة التنفيذ النهائي؛ لا يبدأ CAM-003 تلقائيًا.
 
 ## التحقق من Git
 
 - الفرع: `feature/admin-campaign-manager`.
 - الالتزام الأساسي: `b3fe126` بالرسالة `docs(campaigns): complete CAM-000 audit and implementation specification`.
 - الالتزام البرمجي: `8070a15` بالرسالة `feat(campaigns): implement CAM-001 database and core engine`.
+- الالتزام البرمجي CAM-002: سيُسجل في commit النهائي.
 - الفرع مرفوع إلى `origin/feature/admin-campaign-manager`.
-- الالتزام الأساسي غيّر Markdown فقط؛ الالتزام البرمجي غيّر backend وMarkdown الخاصة بـCAM-001.
+- الالتزام الأساسي غيّر Markdown فقط؛ الالتزامان البرمجيان غيّرا backend وMarkdown الخاصة بالمراحل.
 - لا تعديل في frontend أو mobile أو منطق الإعلانات المدفوعة.
 - لا merge إلى `main`.

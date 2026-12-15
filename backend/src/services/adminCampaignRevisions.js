@@ -101,21 +101,26 @@ export async function createAdministrativeCampaignRevision({
 }
 
 export async function updateAdministrativeCampaignDraftRevision({
+  campaignId,
   revisionId,
   actorId,
   updates
 }) {
+  assertObjectId(campaignId, "campaign ID");
   assertObjectId(revisionId, "revision ID");
   assertObjectId(actorId, "actor ID");
   const revision = await AdminCampaignRevision.findById(revisionId);
   if (!revision) throw new Error("Administrative campaign revision not found");
+  if (String(revision.campaignId) !== String(campaignId)) {
+    throw new Error("Administrative campaign revision not found");
+  }
   if (revision.publishedAt) throw new Error("Published administrative campaign revisions are immutable");
   const campaign = await AdminCampaign.findById(revision.campaignId).lean();
   if (!campaign || ["ended", "archived"].includes(campaign.status)) {
     throw new Error("Revision campaign is not editable");
   }
 
-  const allowed = new Set(EDITABLE_REVISION_FIELDS);
+  const allowed = new Set([...EDITABLE_REVISION_FIELDS, "changeSummary"]);
   const changed = {};
   for (const [field, value] of Object.entries(updates || {})) {
     if (!allowed.has(field)) throw new Error(`Revision field ${field} is not editable`);

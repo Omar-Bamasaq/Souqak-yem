@@ -1,0 +1,619 @@
+import { Router } from "express";
+import Joi from "joi";
+import auth from "../middleware/auth.js";
+import { requireRole } from "../middleware/roles.js";
+import rateLimit from "../middleware/rateLimit.js";
+import { validateBody, validateParams, validateQuery } from "../middleware/validate.js";
+import { requireAdminCampaignPermission } from "../middleware/adminCampaignPermissions.js";
+import AdminAuditLog from "../models/AdminAuditLog.js";
+import AdminCampaign from "../models/AdminCampaign.js";
+import AdminCampaignPlacement from "../models/AdminCampaignPlacement.js";
+import {
+  ADMIN_CAMPAIGN_STATUSES,
+  ADMIN_CAMPAIGN_TYPES,
+  ADMIN_CAMPAIGN_PLACEMENTS
+} from "../config/adminCampaigns.js";
+import {
+  createAdministrativeCampaignDraft,
+  duplicateAdministrativeCampaign,
+  getAdministrativeCampaign,
+  getAdministrativeCampaignPreview,
+  listAdministrativeCampaignRevisions,
+  listAdministrativeCampaigns,
+  updateAdministrativeCampaignDraft
+} from "../services/adminCampaignAdmin.js";
+import {
+  createAdministrativeCampaignRevision,
+  publishAdministrativeCampaignRevision,
+  restoreAdministrativeCampaignRevision,
+  updateAdministrativeCampaignDraftRevision
+} from "../services/adminCampaignRevisions.js";
+import {
+  resumeAdministrativeCampaign,
+  transitionAdministrativeCampaign,
+  stopAdministrativeCampaignEmergency
+} from "../services/adminCampaignLifecycle.js";
+import {
+  ensureAdministrativeCampaignPlacement,
+  ensureDefaultAdministrativeCampaignPlacements
+} from "../services/adminCampaignPlacements.js";
+import {
+  getAdministrativeCampaignEmergencyState,
+  setAdministrativeCampaignEmergency
+} from "../services/adminCampaignEmergency.js";
+
+const router = Router();
+const objectId = Joi.string().hex().length(24);
+const safeText = Joi.string().trim().max(5_000).pattern(/^[^<>{}\u0000-\u001f]*$/u);
+const campaignKey = Joi.string().trim().lowercase().max(120).pattern(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/);
+const safeUrl = Joi.string().max(2_048).pattern(/^(?:\/(?!\/)[^\\\u0000-\u001f]*|https?:\/\/[^\\\u0000-\u001f]+)$/u);
+const placementKey = Joi.string().trim().lowercase().max(120).pattern(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/);
+
+const revisionSchema = Joi.object({
+  content: Joi.object({
+    title: safeText.required().max(160),
+    description: safeText.allow("").max(1_000),
+    icon: Joi.string().allow(null).max(128),
+    imageMediaId: objectId.allow(null)
+  }).required(),
+  design: Joi.object({
+    theme: Joi.string().valid("light", "dark", "adaptive"),
+    backgroundColor: Joi.string().allow(null).max(24),
+    textColor: Joi.string().allow(null).max(24),
+    accentColor: Joi.string().allow(null).max(24),
+    layout: Joi.string().valid("standard", "compact", "hero", "modal", "notice")
+  }).default({}),
+  cta: Joi.object({
+    label: safeText.allow("").max(100),
+    url: safeUrl.allow(null, "").default(null),
+    kind: Joi.string().valid("internal", "external").default("internal")
+  }).default({}),
+  links: Joi.array().max(20).items(Joi.object({
+    label: safeText.required().max(100),
+    url: safeUrl.required(),
+    kind: Joi.string().valid("internal", "external").required()
+  }).custom((value, helpers) => {
+    const internal = value.kind === "internal" && value.url.startsWith("/");
+    const external = value.kind === "external" && /^https?:\/\//i.test(value.url);
+    return internal || external ? value : helpers.error("any.invalid");
+  })).default([]),
+  mediaIds: Joi.array().max(20).items(objectId).default([]),
+  placements: Joi.array().min(1).max(20).unique().items(placementKey).required(),
+  targeting: Joi.object({
+    audience: Joi.string().valid("all", "guest", "authenticated").default("all"),
+    categoryIds: Joi.array().max(100).items(objectId).unique().default([]),
+    platforms: Joi.array().min(1).max(2).unique().items(Joi.string().valid("web", "native")).default(["web", "native"])
+  }).default({}),
+  frequency: Joi.object({
+    mode: Joi.string().valid("always").default("always")
+  }).default({}),
+  schedule: Joi.object({
+    mode: Joi.string().valid("campaign_window").default("campaign_window"),
+    timezone: Joi.string().max(64).allow(null)
+  }).default({}),
+  campaignType: Joi.string().valid(...ADMIN_CAMPAIGN_TYPES),
+  experimentId: objectId.allow(null),
+  sequenceId: objectId.allow(null),
+  changeSummary: safeText.allow("").max(1_000)
+});
+
+const idParams = Joi.object({ id: objectId.required() });
+const revisionParams = Joi.object({
+  id: objectId.required(),
+  revisionId: objectId.required()
+});
+const revisionUpdateSchema = revisionSchema.fork(
+  [
+    "content",
+    "design",
+    "cta",
+    "links",
+    "mediaIds",
+    "placements",
+    "targeting",
+    "frequency",
+    "schedule",
+    "campaignType",
+    "experimentId",
+    "sequenceId",
+    "changeSummary"
+  ],
+  (schema) => schema.optional()
+).min(1);
+
+function redact(value) {
+  const clone = JSON.parse(JSON.stringify(value || {}));
+  const keys = new Set(["password", "token", "secret", "authorization", "eligibilityToken"]);
+  const walk = (item) => {
+    if (!item || typeof item !== "object") return;
+    for (const [key, child] of Object.entries(item)) {
+      if (keys.has(key.toLowerCase())) item[key] = "***";
+      else walk(child);
+    }
+  };
+  walk(clone);
+  return clone;
+}
+
+async function audit(req, action, {
+  campaignId,
+  revisionId,
+  result = "success",
+  changes = {}
+} = {}) {
+  await AdminAuditLog.create({
+    adminId: req.user.id,
+    action,
+    method: req.method,
+    route: `${req.baseUrl}${req.path}`,
+    params: redact(req.params),
+    query: redact(req.query),
+    body: redact(req.body),
+    ip: req.ip,
+    resourceType: "admin_campaign",
+    resourceId: campaignId ? String(campaignId) : null,
+    revisionId: revisionId ? String(revisionId) : null,
+    result,
+    changes
+  });
+}
+
+async function errorResponse(res, error, fallback = "Administrative campaign operation failed") {
+  const req = res.locals?.campaignRequest || res.req;
+  if (req?.user) {
+    try {
+      await audit(req, "campaign.operation_failure", {
+        campaignId: req.params?.id,
+        revisionId: req.params?.revisionId,
+        result: "failure",
+        changes: { errorCode: error?.code || "CAMPAIGN_OPERATION_FAILED" }
+      });
+    } catch (auditError) {
+      console.error("Administrative campaign failure audit could not be recorded:", auditError);
+      return res.status(500).json({ error: "Audit logging failed", code: "AUDIT_LOG_FAILED" });
+    }
+  }
+  if (error?.code === 11000) {
+    return res.status(409).json({ error: "A campaign or revision with the same key already exists", code: "DUPLICATE" });
+  }
+  const message = error?.message || fallback;
+  const known = [
+    "not editable",
+    "cannot",
+    "requires",
+    "cannot be",
+    "does not",
+    "invalid",
+    "only ",
+    "no editable",
+    "references",
+    "must",
+    "immutable",
+    "changed concurrently",
+    "unpublished",
+    "not an"
+  ];
+  const normalized = message.toLowerCase();
+  const status = normalized.includes("not found")
+    ? 404
+    : normalized.includes("changed concurrently")
+      ? 409
+      : known.some((fragment) => normalized.includes(fragment))
+        ? 400
+        : 500;
+  return res.status(status).json({
+    error: status === 500 ? fallback : message,
+    code: status === 500 ? "INTERNAL_ERROR" : "CAMPAIGN_VALIDATION_FAILED"
+  });
+}
+
+router.use(auth, requireRole(["admin", "supervisor"]));
+router.use((req, res, next) => {
+  res.locals.campaignRequest = req;
+  next();
+});
+router.use(rateLimit({
+  windowMs: 60_000,
+  max: 120,
+  message: "لقد تجاوزت الحد المسموح به لطلبات إدارة الحملات."
+}));
+
+router.get(
+  "/",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(Joi.object({
+    page: Joi.number().integer().min(1).max(10_000).default(1),
+    limit: Joi.number().integer().min(1).max(100).default(20),
+    q: Joi.string().trim().max(120).allow("").default(""),
+    status: Joi.string().valid(...ADMIN_CAMPAIGN_STATUSES),
+    type: Joi.string().valid(...ADMIN_CAMPAIGN_TYPES),
+    sort: Joi.string().valid("updatedAt", "createdAt", "priority", "startAt").default("updatedAt")
+  })),
+  async (req, res) => {
+    try {
+      res.json(await listAdministrativeCampaigns(req.query));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateBody(Joi.object({
+    key: campaignKey.required(),
+    name: safeText.required().max(160),
+    type: Joi.string().valid(...ADMIN_CAMPAIGN_TYPES).required(),
+    priority: Joi.number().integer().min(0).max(1_000).default(100),
+    startAt: Joi.date().iso().required(),
+    endAt: Joi.date().iso().greater(Joi.ref("startAt")).required(),
+    timezone: Joi.string().trim().max(64).pattern(/^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)*$/).required(),
+    ownerId: objectId
+  })),
+  async (req, res) => {
+    try {
+      const campaign = await createAdministrativeCampaignDraft({
+        actorId: req.user.id,
+        input: req.body
+      });
+      await audit(req, "campaign.create", { campaignId: campaign._id, changes: { key: campaign.key, status: campaign.status } });
+      res.status(201).json(campaign);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.get(
+  "/placements",
+  requireAdminCampaignPermission("campaigns_placements"),
+  async (_req, res) => {
+    try {
+      await ensureDefaultAdministrativeCampaignPlacements();
+      const placements = await AdminCampaignPlacement.find().sort({ key: 1 }).lean();
+      res.json(placements);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.put(
+  "/placements/:key",
+  requireAdminCampaignPermission("campaigns_placements"),
+  validateParams(Joi.object({ key: placementKey.required() })),
+  validateBody(Joi.object({
+    channel: Joi.string().valid("web", "native", "both"),
+    surface: Joi.string().valid("home", "category", "search", "service", "global", "app", "web"),
+    client: Joi.string().valid("web", "native", "both"),
+    layout: Joi.string().valid("hero", "carousel", "card", "feed", "top", "notice", "modal", "fullscreen"),
+    allowedTypes: Joi.array().min(1).max(8).unique().items(Joi.string().valid(...ADMIN_CAMPAIGN_TYPES)),
+    maxPerPage: Joi.number().integer().min(1).max(10),
+    popupPolicy: Joi.string().valid("allow", "single", "blocked"),
+    priorityRule: Joi.string().valid("priority_then_created", "priority_then_revision"),
+    enabled: Joi.boolean(),
+    version: Joi.number().integer().min(1)
+  }).min(1)),
+  async (req, res) => {
+    try {
+      const definition = ADMIN_CAMPAIGN_PLACEMENTS.find(({ key }) => key === req.params.key);
+      if (!definition) return res.status(404).json({ error: "Administrative campaign placement not found", code: "PLACEMENT_NOT_FOUND" });
+      const placement = await ensureAdministrativeCampaignPlacement({ ...definition, ...req.body, key: req.params.key });
+      await audit(req, "campaign.placement.update", { changes: req.body });
+      res.json(placement);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.put(
+  "/emergency-stop",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateBody(Joi.object({
+    enabled: Joi.boolean().required(),
+    reason: Joi.when("enabled", { is: true, then: Joi.string().trim().min(3).max(1_000).required(), otherwise: Joi.forbidden() })
+  })),
+  async (req, res) => {
+    try {
+      const state = await setAdministrativeCampaignEmergency({
+        enabled: req.body.enabled,
+        actorId: req.user.id,
+        reason: req.body.reason
+      });
+      await audit(req, "campaign.emergency_stop", { changes: { enabled: state.enabled } });
+      res.json(state);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.get(
+  "/emergency-stop",
+  requireAdminCampaignPermission("campaigns_read"),
+  async (_req, res) => {
+    try {
+      res.json((await getAdministrativeCampaignEmergencyState()) || { key: "global", enabled: false });
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.get(
+  "/:id",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      res.json(await getAdministrativeCampaign(req.params.id));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.patch(
+  "/:id",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(idParams),
+  validateBody(Joi.object({
+    name: safeText.max(160),
+    priority: Joi.number().integer().min(0).max(1_000),
+    startAt: Joi.date().iso(),
+    endAt: Joi.date().iso(),
+    timezone: Joi.string().trim().max(64).pattern(/^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)*$/),
+    ownerId: objectId
+  }).min(1)),
+  async (req, res) => {
+    try {
+      const campaign = await updateAdministrativeCampaignDraft({
+        campaignId: req.params.id,
+        actorId: req.user.id,
+        updates: req.body
+      });
+      await audit(req, "campaign.update", { campaignId: campaign._id, changes: req.body });
+      res.json(campaign);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.get(
+  "/:id/preview",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  validateQuery(Joi.object({ revisionId: objectId })),
+  async (req, res) => {
+    try {
+      res.json(await getAdministrativeCampaignPreview({
+        campaignId: req.params.id,
+        revisionId: req.query.revisionId
+      }));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.get(
+  "/:id/revisions",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      res.json(await listAdministrativeCampaignRevisions(req.params.id));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/:id/revisions",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(idParams),
+  validateBody(revisionSchema),
+  async (req, res) => {
+    try {
+      await ensureDefaultAdministrativeCampaignPlacements();
+      const revision = await createAdministrativeCampaignRevision({
+        campaignId: req.params.id,
+        actorId: req.user.id,
+        changeSummary: req.body.changeSummary,
+        revision: req.body
+      });
+      await audit(req, "campaign.revision.create", {
+        campaignId: req.params.id,
+        revisionId: revision._id,
+        changes: { version: revision.version }
+      });
+      res.status(201).json(revision);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.patch(
+  "/:id/revisions/:revisionId",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(revisionParams),
+  validateBody(revisionUpdateSchema),
+  async (req, res) => {
+    try {
+      const revision = await updateAdministrativeCampaignDraftRevision({
+        campaignId: req.params.id,
+        revisionId: req.params.revisionId,
+        actorId: req.user.id,
+        updates: req.body
+      });
+      await audit(req, "campaign.revision.update", {
+        campaignId: req.params.id,
+        revisionId: revision._id,
+        changes: Object.keys(req.body)
+      });
+      res.json(revision);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/:id/revisions/:revisionId/restore",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(revisionParams),
+  validateBody(Joi.object({ changeSummary: safeText.allow("").max(1_000) }).default({})),
+  async (req, res) => {
+    try {
+      const revision = await restoreAdministrativeCampaignRevision({
+        campaignId: req.params.id,
+        sourceRevisionId: req.params.revisionId,
+        actorId: req.user.id,
+        changeSummary: req.body.changeSummary
+      });
+      await audit(req, "campaign.revision.restore", {
+        campaignId: req.params.id,
+        revisionId: revision._id,
+        changes: { sourceRevisionId: req.params.revisionId, version: revision.version }
+      });
+      res.status(201).json(revision);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/:id/publish",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  validateBody(Joi.object({ revisionId: objectId.required() })),
+  async (req, res) => {
+    try {
+      const result = await publishAdministrativeCampaignRevision({
+        campaignId: req.params.id,
+        revisionId: req.body.revisionId,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.publish", {
+        campaignId: req.params.id,
+        revisionId: req.body.revisionId,
+        changes: { status: result.campaign.status }
+      });
+      res.json(result);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/:id/pause",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const campaign = await transitionAdministrativeCampaign({
+        campaignId: req.params.id,
+        toStatus: "paused",
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.pause", { campaignId: req.params.id, changes: { status: campaign.status } });
+      res.json(campaign);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/:id/resume",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const campaign = await resumeAdministrativeCampaign({
+        campaignId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.resume", { campaignId: req.params.id, changes: { status: campaign.status } });
+      res.json(campaign);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/:id/archive",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const campaign = await transitionAdministrativeCampaign({
+        campaignId: req.params.id,
+        toStatus: "archived",
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.archive", { campaignId: req.params.id, changes: { status: campaign.status } });
+      res.json(campaign);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/:id/duplicate",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(idParams),
+  validateBody(Joi.object({
+    key: campaignKey.required(),
+    name: safeText.max(160)
+  })),
+  async (req, res) => {
+    try {
+      const campaign = await duplicateAdministrativeCampaign({
+        campaignId: req.params.id,
+        actorId: req.user.id,
+        key: req.body.key,
+        name: req.body.name
+      });
+      await audit(req, "campaign.duplicate", {
+        campaignId: campaign._id,
+        changes: { sourceCampaignId: req.params.id, key: campaign.key }
+      });
+      res.status(201).json(campaign);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.post(
+  "/:id/emergency-stop",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const campaign = await stopAdministrativeCampaignEmergency({
+        campaignId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.emergency_stop_individual", {
+        campaignId: req.params.id,
+        changes: { status: campaign.status, emergencyStopped: campaign.emergencyStopped }
+      });
+      res.json(campaign);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+export default router;

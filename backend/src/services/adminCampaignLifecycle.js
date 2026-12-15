@@ -114,6 +114,22 @@ export async function resumeAdministrativeCampaignAfterEmergency({ campaignId, a
   return updateCampaignStatus(campaign, "published", actorId, { emergencyStopped: false });
 }
 
+export async function resumeAdministrativeCampaign({ campaignId, actorId, now = new Date() }) {
+  const campaign = await findCampaign(campaignId);
+  if (campaign.status !== "paused") {
+    throw new Error("Only paused administrative campaigns can be resumed");
+  }
+  if (campaign.emergencyStopped) {
+    return resumeAdministrativeCampaignAfterEmergency({ campaignId, actorId, now });
+  }
+  await assertPublishedRevision(campaign);
+  if (campaign.endAt <= now) {
+    return updateCampaignStatus(campaign, "ended", actorId);
+  }
+  const status = campaign.startAt > now ? "scheduled" : "published";
+  return updateCampaignStatus(campaign, status, actorId);
+}
+
 export async function expireAdministrativeCampaigns({ now = new Date(), limit = 100 } = {}) {
   const candidates = await AdminCampaign.find({
     status: { $in: ["scheduled", "published", "paused"] },

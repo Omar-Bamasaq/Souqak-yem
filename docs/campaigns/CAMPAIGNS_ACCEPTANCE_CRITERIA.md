@@ -25,12 +25,12 @@
 
 ## 3. CAM-002
 
-- [ ] admin APIs محمية بـauth/role/permission/audit.
-- [ ] public APIs validate وrate limit وCORS.
-- [ ] supervisor لا يحصل على campaigns إلا عبر permission صريح.
-- [ ] content/link validation يمنع XSS وschemes خطرة.
-- [ ] error contract موحد؛ لا silent fallback.
-- [ ] API tests تغطي authorization، validation، idempotency.
+- [x] admin APIs محمية بـauth/role/permission/audit.
+- [x] public APIs validate وrate limit وCORS.
+- [x] supervisor لا يحصل على campaigns إلا عبر permission صريح.
+- [x] content/link validation يمنع XSS وschemes خطرة.
+- [x] error contract موحد؛ لا silent fallback.
+- [x] API tests تغطي authorization، validation، idempotency.
 
 ## 4. CAM-003
 
