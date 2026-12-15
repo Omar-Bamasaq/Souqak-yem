@@ -1,19 +1,21 @@
-﻿import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { CampaignPosition } from '../../api/marketplace';
 import { AppText } from '../../components/AppText';
 import { AppIcon } from '../../components/AppIcon';
 import { useAppTheme } from '../../design/theme';
+import { useScreenFocused } from '../../navigation/focus';
 import { radius, size, space } from '../../design/tokens';
 import { MarketImage } from './Cards';
 import { freshness, useCampaign, useClock } from './queries';
 
-export function SponsoredSlot({ position }: { position: CampaignPosition }) {
+export const SponsoredSlot = memo(function SponsoredSlot({ position }: { position: CampaignPosition }) {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const { data, dataUpdatedAt, isError } = useCampaign(position, true);
-  const now = useClock(1000);
+  const focused = useScreenFocused();
+  const { data, dataUpdatedAt, isError } = useCampaign(position, focused);
+  const now = useClock(1000, Boolean(data?.some((item) => item.endsAt > Date.now())));
   const [selected, select] = useState<string>();
   const [reduceMotion, setReduceMotion] = useState(true);
   useEffect(() => {
@@ -29,39 +31,49 @@ export function SponsoredSlot({ position }: { position: CampaignPosition }) {
   const next = active[(selectedIndex + 1) % active.length];
   const previous = active[(selectedIndex - 1 + active.length) % active.length];
   useEffect(() => {
-    if (reduceMotion || !campaign || !next || next.id === campaign.id) return;
+    if (reduceMotion || !focused || !campaign || !next || next.id === campaign.id) return;
     const timer = setTimeout(() => select(next.id), campaign.delay);
     return () => clearTimeout(timer);
-  }, [reduceMotion, campaign, next]);
+  }, [reduceMotion, campaign, focused, next]);
   if (!campaign) return null;
   return (
-    <View style={[styles.slot, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+    <View testID={`market-campaign-${position}`} style={[styles.slot, { borderColor: colors.border, backgroundColor: colors.surface }]}>
       <Pressable accessibilityRole="link" accessibilityLabel={`إعلان ممول، ${campaign.title}`}
         onPress={() => router.push({ pathname: '/market/ad/[id]', params: { id: campaign.adId } })}
         style={({ pressed }) => [styles.link, pressed && { backgroundColor: colors.pressed }]}>
-        <View style={styles.photo}><MarketImage image={campaign.image} /></View>
+        <View style={styles.photo}>
+          <MarketImage image={campaign.image} />
+          <View style={styles.badge}><AppText variant="caption" color="#fff">إعلان ممول</AppText></View>
+        </View>
         <View style={styles.copy}>
-          <AppText variant="caption" color={colors.warning}>إعلان ممول</AppText>
           <AppText variant="label" numberOfLines={2}>{campaign.title}</AppText>
+          <AppText variant="caption" color={colors.muted}>شاهد تفاصيل الإعلان</AppText>
         </View>
       </Pressable>
       {next?.id !== campaign.id && previous && <View style={styles.controls}>
         <Pressable accessibilityRole="button" accessibilityLabel="الإعلان الممول السابق" onPress={() => select(previous.id)} style={styles.control}>
           <AppIcon name="chevron-forward" size={16} />
         </Pressable>
+        {active.map((item, index) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`إعلان ${index + 1}`}
+          accessibilityState={{ selected: item.id === campaign.id }} onPress={() => select(item.id)} style={styles.dotTouch}>
+          <View style={[styles.dot, { backgroundColor: item.id === campaign.id ? colors.selected : colors.border }]} />
+        </Pressable>)}
         <Pressable accessibilityRole="button" accessibilityLabel="الإعلان الممول التالي" onPress={() => select(next.id)} style={styles.control}>
           <AppIcon name="chevron-back" size={16} />
         </Pressable>
       </View>}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  slot: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: radius.card, overflow: 'hidden' },
-  link: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.sm },
-  photo: { width: 72, height: 60, borderRadius: radius.control, overflow: 'hidden' },
-  copy: { flex: 1, gap: space.xs },
-  controls: { flexDirection: 'row' },
+  slot: { borderWidth: 1, borderRadius: radius.card, overflow: 'hidden' },
+  link: { alignSelf: 'stretch' },
+  photo: { aspectRatio: 1.6, overflow: 'hidden' },
+  badge: { position: 'absolute', top: 8, start: 8, borderRadius: 20, paddingHorizontal: 7, backgroundColor: '#020617bf' },
+  copy: { padding: space.sm, gap: space.xs },
+  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  dotTouch: { width: 22, height: 38, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 7, height: 7, borderRadius: 5 },
   control: { minHeight: size.touch, minWidth: 42, justifyContent: 'center', alignItems: 'center' },
 });

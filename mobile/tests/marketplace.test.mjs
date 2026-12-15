@@ -28,6 +28,34 @@ test('keeps server ordering, deduplicates pages, and drops a superseded placemen
   assert.deepEqual(collapsePages([page([ad]), page([{ ...ad, _id: b }])]).map(({ id }) => id), [b]);
 });
 
+test('displays only explicitly supplied seller and commerce metadata', () => {
+  const absent = page([ad]).items[0];
+  assert.equal(absent.sellerName, '');
+  assert.equal(absent.contacts, null);
+  const listed = page([{ ...ad, contactsCount: 0, inventoryEnabled: true, stockQuantity: 0,
+    userId: { name: 'بائع', avatar: 'seller.png' },
+    storeProfileId: { storeName: 'منتجات يمنية', storeType: 'family-production', logo: 'family.png' } }]).items[0];
+  assert.equal(listed.sellerName, 'منتجات يمنية');
+  assert.equal(listed.sellerStore, 'أسرة منتجة');
+  assert.equal(listed.sellerImage, 'family.png');
+  assert.equal(listed.stock, 0);
+  assert.equal(listed.contacts, 0);
+  assert.equal(marketMoney(135000, 'USD'), '135,000 $');
+});
+
+test('platform rating is public and invalid aggregate data is rejected', async () => {
+  let body = { avgRating: 4.75, totalCount: 12 };
+  const client = createApiClient({ development: true, transport: async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/platform-reviews/stats');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.headers.Authorization, undefined);
+    return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+  } });
+  assert.deepEqual(await client.platformRating(), { average: 4.75, count: 12 });
+  body = { avgRating: 6, totalCount: 12 };
+  await assert.rejects(client.platformRating());
+});
+
 test('rejects private, external, encoded and malformed image paths', () => {
   for (const path of ['https://elsewhere.test/uploads/item.png', 'receipts/a.png', '../x.png',
     '%2e%2e/x.png', 'public-img.php', origin + '/api/private/a.png', origin + '/uploads/a.png?token=abc']) {

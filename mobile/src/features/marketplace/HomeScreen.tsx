@@ -1,244 +1,389 @@
-import { useScreenFocused } from '../../navigation/focus';
-import { useRouter } from 'expo-router';
-import { useMemo, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, AppState, FlatList, Image, Pressable, RefreshControl, StyleSheet, View,
+  type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppHeader } from '../../components/AppHeader';
-import { AppIcon, type IconName } from '../../components/AppIcon';
+import { useRouter } from 'expo-router';
+import { AppearanceButton } from '../../components/AppHeader';
+import { useAuth } from '../../auth/AuthProvider';
+import { AppIcon } from '../../components/AppIcon';
+import { AppModal } from '../../components/AppModal';
 import { AppText } from '../../components/AppText';
 import { usePublicCategories } from '../../data/public-queries';
 import { useAppTheme } from '../../design/theme';
-import { radius, size, space } from '../../design/tokens';
+import { useScreenFocused } from '../../navigation/focus';
 import type { Ad, CampaignPosition } from '../../api/marketplace';
 import { AdCard, AuctionCard, StoreCard } from './Cards';
+import { Gradient, HomeTrustCards, InFeedPromotion, ServiceCarousel } from './HomePromotions';
 import { SponsoredSlot } from './SponsoredSlot';
 import { freshness, useAdsFeed, useClock, useMarketplaceSections } from './queries';
-import { serviceBanners } from './service-content';
+import { homeGradients } from './service-content';
+import { categoryIconBySlug, categoryIcons, serviceIcons } from './site-icons';
 
 const shortcuts = [
-  { name: 'متاجر', icon: 'storefront-outline', href: '/market/stores' },
-  { name: 'أسر منتجة', icon: 'home-outline' },
-  { name: 'الخدمات الرقمية', icon: 'card-outline' },
-  { name: 'تسعيرة', icon: 'pricetag-outline' },
-  { name: 'مزادات', icon: 'hammer-outline', href: '/market/auctions' },
-  { name: 'حجوزات', icon: 'calendar-outline' },
+  { name: 'متاجر', icon: 'store', href: '/market/stores', ink: '#2563eb', tint: '#eff6ff' },
+  { name: 'أسر منتجة', icon: 'family', ink: '#c026d3', tint: '#fdf4ff' },
+  { name: 'الخدمات الرقمية', icon: 'payment', ink: '#0891b2', tint: '#ecfeff' },
+  { name: 'تسعيرة', icon: 'quote', ink: '#7c3aed', tint: '#f5f3ff' },
+  { name: 'مزادات', icon: 'auction', href: '/market/auctions', ink: '#d97706', tint: '#fffbeb' },
+  { name: 'حجوزات', icon: 'booking', ink: '#059669', tint: '#ecfdf5' },
 ] as const;
 
-const categoryIcons: { match: RegExp; icon: IconName }[] = [
-  { match: /إلكترون|هاتف|جوال|أجهزة|حاسوب/i, icon: 'phone-portrait-outline' },
-  { match: /سيار|مركب|نقل/i, icon: 'car-sport-outline' },
-  { match: /أثاث|منزل|مفروش/i, icon: 'bed-outline' },
-  { match: /عقار|أراض/i, icon: 'home-outline' },
-  { match: /أزياء|ملابس/i, icon: 'shirt-outline' },
-];
+const countFormat = new Intl.NumberFormat('ar-EG');
+const brand = require('../../../assets/souqak.png');
+const lookupCategory = (slug: string, name: string) => categoryIcons[categoryIconBySlug[slug] ??
+  (/إلكترون|هاتف|جوال/u.test(name) ? 'marketElectronics' : /سيار|مركب/u.test(name) ? 'marketCars' :
+    /أثاث|منزل/u.test(name) ? 'marketFurniture' : /عقار/u.test(name) ? 'marketProperty' :
+      /تصوير|صوتيات/u.test(name) ? 'camera' : 'marketOther')] ?? categoryIcons.other;
 
-function SectionHeading({ title, action, onPress }: { title: string; action?: string; onPress?: () => void }) {
-  const { colors } = useAppTheme();
-  return (
-    <View style={styles.horizontal}>
-      <AppText variant="subtitle" accessibilityRole="header" style={styles.grow}>{title}</AppText>
-      {action && onPress && <Pressable accessibilityRole="link" onPress={onPress} style={styles.inlineAction}>
-        <AppText variant="caption" color={colors.selected}>{action}</AppText>
-        <AppIcon name="chevron-back" size={14} color={colors.selected} />
-      </Pressable>}
+function SectionHeading({ title, subtitle, action, onPress }: {
+  title: string; subtitle?: string; action?: string; onPress?: () => void;
+}) {
+  const { colors, scheme } = useAppTheme();
+  const blue = scheme === 'light' ? '#2563eb' : '#60a5fa';
+  return <View style={styles.horizontal}>
+    <View style={styles.grow}>
+      <AppText variant="subtitle" accessibilityRole="header">{title}</AppText>
+      {subtitle ? <AppText variant="caption" color={colors.muted}>{subtitle}</AppText> : null}
     </View>
-  );
+    {action && onPress && <Pressable accessibilityRole="link" onPress={onPress} style={styles.inlineAction}>
+      <AppText variant="caption" color={blue}>{action}</AppText>
+      <AppIcon name="chevron-back" size={14} color={blue} />
+    </Pressable>}
+  </View>;
 }
 
-function HomeHeader({ notice }: { notice?: string }) {
+const MarketNav = memo(function MarketNav() {
   const router = useRouter();
-  const { colors } = useAppTheme();
+  const { state } = useAuth();
+  const [open, setOpen] = useState(false);
+  const authenticated = state.kind === 'authenticated';
+  return <View style={styles.nav}>
+    <View style={styles.brand}>
+      <Image source={brand} style={styles.logo} accessible={false} />
+      <AppText variant="subtitle" color="#1d4ed8" accessibilityRole="header" numberOfLines={1}>سوقك</AppText>
+    </View>
+    <Pressable accessibilityRole="link" accessibilityLabel="ابحث في سوقك" testID="market-search"
+      onPress={() => router.navigate('/search')} style={({ pressed }) => [styles.search, pressed && styles.searchPressed]}>
+      <AppIcon name="search-outline" size={16} color="#cbd5e1" />
+      <AppText variant="caption" color="#cbd5e1" style={styles.grow} numberOfLines={1}>ابحث في سوقك..</AppText>
+      <View style={styles.searchButton}><AppIcon name="search-outline" size={18} color="#fff" /></View>
+    </Pressable>
+    {authenticated && <View accessible accessibilityLabel="الإشعارات غير متاحة في هذا الإصدار" style={styles.notifications}>
+      <AppIcon name="notifications-outline" color="#94a3b8" size={20} />
+    </View>}
+    <Pressable accessibilityRole="button" accessibilityLabel={authenticated ? 'قائمة الحساب' : 'القائمة'}
+      testID="market-menu" onPress={() => setOpen(true)} style={({ pressed }) => [styles.menu, pressed && styles.searchPressed]}>
+      {authenticated ? <Image source={brand} style={styles.logo} accessible={false} /> :
+        <AppIcon name="menu-outline" color="#fff" size={21} />}
+    </Pressable>
+    {open && <AppModal open title="سوقك" onClose={() => setOpen(false)}>
+      <Pressable accessibilityRole="link" style={styles.serviceOption} onPress={() => {
+        setOpen(false); router.navigate('/account');
+      }}><AppText>{authenticated ? 'حسابي' : 'تسجيل الدخول'}</AppText></Pressable>
+      <Pressable accessibilityRole="link" style={styles.serviceOption} onPress={() => {
+        setOpen(false); router.push('/market/categories');
+      }}><AppText>تصفح حسب الفئة</AppText></Pressable>
+      <AppearanceButton />
+    </AppModal>}
+  </View>;
+});
+
+const HomeHeader = memo(function HomeHeader({ notice, promotionsVisible, onPromotionsLayout }: {
+  notice?: string; promotionsVisible: boolean; onPromotionsLayout: (height: number) => void;
+}) {
+  const router = useRouter();
+  const { colors, scheme } = useAppTheme();
+  const [servicesOpen, setServicesOpen] = useState(false);
   const categories = usePublicCategories(useScreenFocused());
-  return (
-    <View style={styles.header}>
-      <AppHeader />
-      <Pressable accessibilityRole="link" accessibilityLabel="ابحث في سوقك" testID="market-search"
-        onPress={() => router.navigate('/search')} style={({ pressed }) => [styles.search,
-          { backgroundColor: pressed ? colors.pressed : colors.surface, borderColor: colors.border }]}>
-        <AppIcon name="search-outline" color={colors.selected} />
-        <AppText color={colors.muted} style={styles.grow}>عن ماذا تبحث؟</AppText>
-        <AppIcon name="chevron-back" size={16} color={colors.muted} />
-      </Pressable>
-      <FlatList horizontal data={serviceBanners} keyExtractor={(item) => item.id}
-        showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}
-        renderItem={({ item }) => <View style={[styles.hero, { backgroundColor: item.color }]}>
-          <AppText variant="subtitle" color="#fff" accessibilityRole="header">{item.title}</AppText>
-          <AppText variant="caption" color="#fff">{item.description}</AppText>
-        </View>} />
-      <DiscoveryShelf section="auctions" />
-      <View style={styles.section}>
-        <SectionHeading title="أقسام السوق" action="عرض الكل" onPress={() => router.push('/market/categories')} />
-        {categories.data?.length ? (
-          <FlatList horizontal data={categories.data} keyExtractor={(item) => item.id}
-            showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}
-            renderItem={({ item }) => (
-              <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/market/results',
-                params: { category: item.id, title: item.name } })} style={({ pressed }) => [styles.category,
-                  { backgroundColor: pressed ? colors.pressed : colors.surface, borderColor: colors.border }]}>
-                <View style={[styles.categoryIcon, { backgroundColor: colors.tint }]}>
-                  <AppIcon name={categoryIcons.find(({ match }) => match.test(item.name))?.icon ?? 'grid-outline'}
-                    color={colors.selected} size={21} />
-                </View>
-                <AppText variant="caption" numberOfLines={2} style={styles.center}>{item.name}</AppText>
-              </Pressable>
-            )} />
-        ) : categories.isPending ? <Skeleton count={3} /> :
-          <AppText variant="caption" color={colors.muted}>تعذّر تحميل الأقسام الآن.</AppText>}
-      </View>
-      <SectionHeading title="خدمات سوقك" />
-      <FlatList horizontal data={shortcuts} keyExtractor={(item) => item.name}
-        showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}
-        renderItem={({ item }) => {
+  return <View style={styles.header}>
+    <View style={styles.promotions} onLayout={(event) => onPromotionsLayout(event.nativeEvent.layout.height)}>
+      <ServiceCarousel visible={promotionsVisible} />
+      <DiscoveryShelf section="auctions" visible={promotionsVisible} />
+    </View>
+    <HomeTrustCards />
+    <View style={styles.section}>
+      <SectionHeading title="تصفح حسب الفئة" action="عرض الكل" onPress={() => router.push('/market/categories')} />
+      {categories.data?.length ? <FlatList horizontal data={categories.data} keyExtractor={(item) => item.id}
+        showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}
+        renderItem={({ item }) => <Pressable accessibilityRole="link" accessibilityLabel={item.name + '، ' + item.adCount + ' إعلان'}
+          testID={'market-category-' + item.slug} onPress={() => router.push({ pathname: '/market/results',
+            params: { category: item.id, title: item.name } })} style={({ pressed }) => [styles.category, pressed && styles.pressed]}>
+          <View style={[styles.categoryOrb, { backgroundColor: scheme === 'light' ? '#f8fafc' : '#1e293b', borderColor: colors.border }]}>
+            <Image source={lookupCategory(item.slug, item.name)} style={styles.categoryArt} accessible={false} />
+          </View>
+          <AppText variant="label" numberOfLines={2} style={styles.categoryLabel}>{item.name}</AppText>
+          <AppText variant="caption" style={[styles.count, { borderColor: colors.border }]} color={colors.muted}>
+            {countFormat.format(item.adCount)} إعلان
+          </AppText>
+        </Pressable>} /> : categories.isPending ? <Skeleton count={3} /> :
+        <AppText variant="caption" color={colors.muted}>تعذّر تحميل الأقسام الآن.</AppText>}
+    </View>
+    <View style={styles.section}>
+      <SectionHeading title="خدمات سوقك" subtitle="اكتشف خدمات التسوق والتجارة في سوقك"
+        action="عرض الكل" onPress={() => setServicesOpen(true)} />
+      <FlatList horizontal data={shortcuts} keyExtractor={(item) => item.icon} contentContainerStyle={styles.rail}
+        showsHorizontalScrollIndicator={false} renderItem={({ item }) => {
           const href = 'href' in item ? item.href : undefined;
-          return <Pressable disabled={!href} accessibilityRole={href ? 'link' : undefined}
-            accessibilityLabel={href ? item.name : `${item.name}، غير متاحة في هذا الإصدار`}
-            onPress={() => { if (href) router.push(href); }}
-            style={({ pressed }) => [styles.category, { backgroundColor: pressed ? colors.pressed : colors.surface, borderColor: colors.border }]}>
-            <View style={[styles.categoryIcon, { backgroundColor: colors.tint }]}>
-              <AppIcon name={item.icon} color={colors.selected} />
+          return <Pressable accessibilityRole={href ? 'link' : 'text'} accessibilityState={{ disabled: !href }}
+            accessibilityLabel={href ? item.name : item.name + '، غير متاحة في هذا الإصدار'}
+            disabled={!href} onPress={() => { if (href) router.push(href); }}
+            style={({ pressed }) => [styles.shortcut, { backgroundColor: pressed ? colors.pressed : colors.surface,
+              borderColor: scheme === 'light' ? '#edf1f6' : colors.border }]}>
+            <View style={[styles.serviceOrb, { backgroundColor: scheme === 'light' ? item.tint : item.ink + '33' }]}>
+              <Image source={serviceIcons[item.icon]} style={[styles.serviceArt, { tintColor: item.ink }]} accessible={false} />
             </View>
-            <AppText variant="caption" style={styles.center}>{item.name}</AppText>
-            {!href && <AppText variant="caption" color={colors.muted}>قريبًا</AppText>}
+            <AppText variant="label" numberOfLines={2} style={styles.serviceLabel}>{item.name}</AppText>
           </Pressable>;
         }} />
-      <DiscoveryShelf section="stores" />
-      <SectionHeading title="إعلانات السوق" action="المميزة أولًا" onPress={() => router.push('/market/results?featured=1')} />
-      {notice ? <View style={[styles.notice, { backgroundColor: colors.warningSurface }]}>
-        <AppIcon name="cloud-offline-outline" size={19} color={colors.warning} />
-        <AppText variant="caption" color={colors.warning} accessibilityRole="alert" style={styles.grow}>{notice}</AppText>
-      </View> : null}
     </View>
-  );
-}
+    <DiscoveryShelf section="stores" />
+    <View style={styles.horizontal}>
+      <View style={[styles.latest, styles.grow]}>
+        <AppText variant="title" accessibilityRole="header">أحدث الإعلانات</AppText>
+        <AppText variant="label" color={colors.muted}>إعلانات جديدة تضاف كل دقيقة</AppText>
+      </View>
+      <Pressable accessibilityLabel="الإعلانات المميزة" accessibilityRole="link" style={styles.inlineAction}
+        onPress={() => router.push('/market/results?featured=1')}>
+        <AppIcon name="options-outline" size={19} color={colors.muted} />
+      </Pressable>
+    </View>
+    {notice ? <View style={[styles.notice, { backgroundColor: colors.warningSurface }]}>
+      <AppIcon name="cloud-offline-outline" size={19} color={colors.warning} />
+      <AppText variant="caption" color={colors.warning} accessibilityRole="alert" style={styles.grow}>{notice}</AppText>
+    </View> : null}
+    {servicesOpen && <AppModal open title="خدمات سوقك" onClose={() => setServicesOpen(false)}>
+      {shortcuts.map((item) => 'href' in item ? <Pressable key={item.icon} accessibilityRole="link" style={styles.serviceOption}
+        onPress={() => { setServicesOpen(false); router.push(item.href); }}>
+        <AppText color={colors.selected}>{item.name}</AppText>
+      </Pressable> : <AppText variant="caption" key={item.icon} color={colors.muted}>{item.name} · غير متاحة في هذا الإصدار</AppText>)}
+    </AppModal>}
+  </View>;
+});
 
 function Skeleton({ count = 2 }: { count?: number }) {
   const { colors } = useAppTheme();
-  return <View style={styles.row} accessibilityLabel="جارٍ التحميل">
+  return <View style={styles.skeleton} accessibilityLabel="جارٍ التحميل">
     {Array.from({ length: count }, (_, index) =>
       <View key={index} style={[styles.placeholder, { backgroundColor: colors.skeleton }]} />)}
   </View>;
 }
 
-function DiscoveryShelf({ section }: { section: 'stores' | 'auctions' }) {
-  const router = useRouter();
-  const { colors } = useAppTheme();
+function useDeadline(deadline: number | undefined) {
+  const [, tick] = useState(0);
   const focused = useScreenFocused();
-  const now = useClock(1000);
-  const { verified, auctions, online } = useMarketplaceSections(focused);
-  const stores = online !== false && !verified.isError && now - verified.dataUpdatedAt <= freshness
-    ? verified.data?.items.slice(0, 6) ?? [] : [];
-  const ending = online !== false && !auctions.isError && now - auctions.dataUpdatedAt <= freshness
-    ? (auctions.data ?? []).filter((auction) => auction.status === 'live' && auction.endAt > now &&
-      auction.endAt - now < 86_400_000).slice(0, 2) : [];
-  return (
-    <View style={styles.shelf}>
-      {section === 'stores' && <View style={styles.section}>
-        <SectionHeading title="المتاجر الموثّقة" action="كل المتاجر" onPress={() => router.push('/market/stores')} />
-        {stores.length ? <FlatList horizontal data={stores} keyExtractor={(item) => item.id}
-          showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}
-          renderItem={({ item }) => <StoreCard store={item} verified />} />
-          : verified.isPending && online !== false ? <Skeleton /> :
-            <AppText variant="caption" color={colors.muted}>{verified.isError || online === false
-              ? 'تعذّر تأكيد المتاجر الموثّقة. حاول عند عودة الاتصال.' : 'لا توجد متاجر موثّقة متاحة الآن.'}</AppText>}
-      </View>}
-      {section === 'auctions' && <View style={styles.section}>
-        <SectionHeading title="مزادات تقترب من الانتهاء" action="المزادات" onPress={() => router.push('/market/auctions')} />
-        {ending.length ? ending.map((item) => <AuctionCard key={item.id} auction={item} now={now} />)
-          : auctions.isPending && online !== false ? <Skeleton /> :
-            <AppText variant="caption" color={colors.muted}>{auctions.isError || online === false
-              ? 'تعذّر تحديث المزادات.' : 'لا توجد مزادات تنتهي خلال 24 ساعة.'}</AppText>}
-      </View>}
-    </View>
-  );
+  useEffect(() => {
+    if (!focused) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const update = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (AppState.currentState === 'active' && deadline !== undefined) {
+        timer = setTimeout(() => tick((value) => value + 1), Math.min(Math.max(0, deadline - Date.now()), 2_147_483_647));
+      }
+    };
+    update();
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') tick((value) => value + 1);
+      update();
+    });
+    return () => { if (timer !== undefined) clearTimeout(timer); listener.remove(); };
+  }, [deadline, focused]);
 }
 
-type Row = { key: string; items: Ad[] } | { key: string; position: CampaignPosition };
+const DiscoveryShelf = memo(function DiscoveryShelf({ section, visible = true }: { section: 'stores' | 'auctions'; visible?: boolean }) {
+  const router = useRouter();
+  const { colors } = useAppTheme();
+  const { verified, auctions, online } = useMarketplaceSections(useScreenFocused(), section);
+  if (section === 'auctions') {
+    return <EndingAuctions query={auctions} online={online} visible={visible} />;
+  }
+  return <VerifiedShelf query={verified} online={online} onPress={() => router.push('/market/stores')} colors={colors} />;
+});
+
+function VerifiedShelf({ query, online, onPress, colors }: {
+  query: ReturnType<typeof useMarketplaceSections>['verified']; online: boolean | null; onPress: () => void;
+  colors: ReturnType<typeof useAppTheme>['colors'];
+}) {
+  const deadline = query.dataUpdatedAt + freshness;
+  const fresh = Date.now() < deadline;
+  useDeadline(fresh ? deadline : undefined);
+  const stores = online !== false && !query.isError && fresh ? query.data?.items.slice(0, 6) ?? [] : [];
+  if (!stores.length && !query.isPending && online !== false && !query.isError) return null;
+  return <View style={styles.section}>
+    <SectionHeading title="المتاجر الموثقة" />
+    {stores.length ? <FlatList horizontal data={stores} keyExtractor={(item) => item.id}
+      showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail} onEndReachedThreshold={0.4}
+      renderItem={({ item }) => <StoreCard store={item} verified compact />}
+      ListFooterComponent={query.data?.nextCursor ? <Pressable accessibilityRole="link" onPress={onPress} style={styles.inlineAction}>
+        <AppText variant="caption" color={colors.selected}>كل المتاجر</AppText>
+      </Pressable> : undefined} /> : query.isPending && online !== false ? <Skeleton /> :
+        <AppText variant="caption" color={colors.muted}>تعذّر تأكيد المتاجر الموثقة.</AppText>}
+  </View>;
+}
+
+function EndingAuctions({ query, online, visible }: {
+  query: ReturnType<typeof useMarketplaceSections>['auctions']; online: boolean | null; visible: boolean;
+}) {
+  const router = useRouter();
+  const { colors } = useAppTheme();
+  const now = useClock(1000, visible && Boolean(query.data?.some(({ endAt }) => endAt > Date.now())));
+  if (query.isError || online === false) return <AppText variant="caption" color={colors.muted}>تعذّر تحديث المزادات.</AppText>;
+  const ending = now - query.dataUpdatedAt <= freshness ? (query.data ?? []).filter(
+    (auction) => auction.status === 'live' && auction.endAt > now && auction.endAt - now < 86_400_000,
+  ).slice(0, 4) : [];
+  if (!ending.length) return null;
+  return <View style={styles.auctions}>
+    <Gradient source={homeGradients.auction} />
+    <View style={styles.horizontal}>
+      <AppIcon name="time-outline" color="#fff" size={21} />
+      <View style={styles.grow}>
+        <AppText variant="caption" color="#fef3c7">فرصتك قبل انتهاء المزاد</AppText>
+        <AppText variant="label" color="#fff">مزادات تنتهي خلال 24 ساعة</AppText>
+      </View>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/market/auctions')} style={styles.auctionAction}>
+        <AppText variant="caption" color="#b91c1c">تصفح كل المزادات</AppText>
+        <AppIcon name="arrow-back" size={13} color="#b91c1c" />
+      </Pressable>
+    </View>
+    {ending.map((item) => <AuctionCard key={item.id} auction={item} now={now} inShelf />)}
+  </View>;
+}
+
+type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition } | { key: string; promo: 'referral' | 'secure' };
+const rowKey = (item: Row) => item.key;
 
 export function MarketplaceFeed({ home = false, category, search, featured, heading }: {
   home?: boolean; category?: string; search?: string; featured?: boolean; heading?: ReactNode;
 }) {
-  const { colors } = useAppTheme();
-  const { fontScale, width } = useWindowDimensions();
-  const now = useClock(5000);
+  const { colors, scheme } = useAppTheme();
+  const [promotionsVisible, setPromotionsVisible] = useState(true);
+  const promotionBottom = useRef(0);
+  const scrolled = useRef(0);
+  const visible = useRef(true);
+  const updateVisibility = useCallback(() => {
+    const next = scrolled.current <= promotionBottom.current + 12;
+    if (visible.current === next) return;
+    visible.current = next;
+    setPromotionsVisible(next);
+  }, []);
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrolled.current = event.nativeEvent.contentOffset.y;
+    updateVisibility();
+  }, [updateVisibility]);
+  const onPromotionsLayout = useCallback((height: number) => {
+    promotionBottom.current = height;
+    updateVisibility();
+  }, [updateVisibility]);
   const feed = useAdsFeed({ category, search, featured }, home);
+  const now = Date.now();
+  const deadlines = useMemo(() => [
+    feed.confirmedAt + freshness,
+    ...(feed.data?.pages.flatMap((page) => [page.receivedAt + freshness]) ?? []),
+    ...feed.items.flatMap(({ expiresAt, sponsoredUntil }) => [expiresAt ?? 0, sponsoredUntil ?? 0]),
+  ], [feed.confirmedAt, feed.data?.pages, feed.items]);
+  useDeadline(deadlines.reduce<number | undefined>((next, time) =>
+    time > now && (next === undefined || time < next) ? time : next, undefined));
   const fresh = feed.online !== false && !feed.isRefetchError && !feed.refreshFailed &&
-    feed.confirmedAt > 0 && now - feed.confirmedAt <= freshness;
+    feed.confirmedAt > 0 && now - feed.confirmedAt < freshness;
   const notice = feed.online === false ? 'لا يوجد اتصال. الأسعار والتوفر غير مؤكّدين.'
     : feed.isError || feed.refreshFailed ? 'تعذّر تحديث السوق. الأسعار والتوفر غير مؤكّدين.' : undefined;
-  const columns = width < 330 || fontScale > 1.4 ? 1 : 2;
-  const freshIds = new Set(fresh ? feed.data?.pages
-    .filter((page) => now - page.receivedAt <= freshness)
-    .flatMap((page) => page.items.map(({ id }) => id)) : []);
+  const freshIds = useMemo(() => new Set(fresh ? feed.data?.pages
+    .filter((page) => now - page.receivedAt < freshness)
+    .flatMap((page) => page.items.map(({ id }) => id)) : []), [feed.data?.pages, fresh, now]);
+  const expiration = feed.items.reduce((previous, ad) => ad.expiresAt && ad.expiresAt <= now
+    ? Math.max(previous, ad.expiresAt) : previous, 0);
   const rows = useMemo(() => {
     const result: Row[] = [];
-    const visible = feed.items.filter((item) => !item.expiresAt || item.expiresAt > now);
-    for (let index = 0; index < visible.length; index += columns) {
+    const visible = feed.items.filter((item) => !item.expiresAt || item.expiresAt > expiration);
+    visible.forEach((ad, index) => {
       if (index === 4 && (home || category)) result.push({ key: 'sponsored:first', position: home ? 'home' : 'category' });
+      if (index === 10 && home) result.push({ key: 'promo:referral', promo: 'referral' });
       if (index === 12 && home) result.push({ key: 'sponsored:between', position: 'between_ads' });
-      result.push({ key: visible[index].id, items: visible.slice(index, index + columns) });
-    }
+      if (index === 20 && home) result.push({ key: 'promo:secure', promo: 'secure' });
+      result.push({ key: ad.id, ad });
+    });
     return result;
-  }, [category, columns, feed.items, home, now]);
+  }, [category, expiration, feed.items, home]);
+  const renderRow: ListRenderItem<Row> = useCallback(({ item }) => <View style={styles.cell}>
+    {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
+      sponsored={item.ad.sponsoredUntil !== null && item.ad.sponsoredUntil > now} /> :
+      'promo' in item ? <InFeedPromotion kind={item.promo} /> : <SponsoredSlot position={item.position} />}
+  </View>, [freshIds, now]);
   const next = () => {
     if (feed.hasNextPage && !feed.isFetching && !feed.refreshing && !feed.isFetchNextPageError &&
         feed.online !== false) void feed.fetchNextPage();
   };
-  return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={home ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
-      <FlatList testID="market-feed" data={rows} keyExtractor={(row) => row.key}
-        style={styles.screen} contentContainerStyle={styles.content}
-        initialNumToRender={5} maxToRenderPerBatch={4} windowSize={5}
-        onEndReachedThreshold={0.35} onEndReached={next}
-        keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-        refreshControl={<RefreshControl refreshing={feed.refreshing || feed.isRefetching && !feed.isFetchingNextPage}
-          onRefresh={() => void feed.refresh()} tintColor={colors.primary} colors={[colors.primary]} />}
-        ListHeaderComponent={home ? <HomeHeader notice={notice} /> : <View style={styles.header}>
-          {heading}{notice && <AppText accessibilityRole="alert" color={colors.warning}>{notice}</AppText>}
-        </View>}
-        renderItem={({ item }) => <View style={styles.cell}>
-          {'items' in item ? <View style={styles.row}>{item.items.map((ad) => <AdCard key={ad.id} ad={ad}
-            fresh={freshIds.has(ad.id)} sponsored={ad.sponsoredUntil !== null && ad.sponsoredUntil > now} />)}
-            {item.items.length < columns && <View style={styles.grow} />}</View>
-            : <SponsoredSlot position={item.position} />}
-        </View>}
-        ListFooterComponent={<View style={styles.footer}>
-          {feed.isFetchingNextPage ? <ActivityIndicator accessibilityLabel="تحميل مزيد من الإعلانات" color={colors.primary} /> : null}
-          {!feed.items.length && feed.isPending && feed.online !== false ? <Skeleton /> : null}
-          {!feed.items.length && !feed.isPending && !feed.isError ? <AppText color={colors.muted}>لا توجد إعلانات مطابقة الآن.</AppText> : null}
-          {!feed.items.length && (feed.isError || feed.online === false) ?
-            <AppText accessibilityRole="alert" color={colors.muted}>الإعلانات غير متاحة حاليًا. أعد المحاولة عند عودة الاتصال.</AppText> : null}
-          {feed.isError || feed.refreshFailed ?
-            <Pressable accessibilityRole="button" style={styles.inlineAction} onPress={() => {
-              if (feed.isFetchNextPageError) void feed.fetchNextPage(); else void feed.refresh();
-            }}><AppText variant="label" color={colors.selected}>إعادة المحاولة</AppText></Pressable> : null}
-        </View>}
-      />
-    </SafeAreaView>
-  );
+  return <SafeAreaView style={[styles.screen, { backgroundColor: home
+    ? (scheme === 'light' ? '#f4f7fb' : '#0f172a') : colors.background }]}
+    edges={home ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+    {home && <MarketNav />}
+    <FlatList testID="market-feed" data={rows} keyExtractor={rowKey} renderItem={renderRow}
+      style={styles.screen} contentContainerStyle={styles.content}
+      initialNumToRender={4} maxToRenderPerBatch={4} windowSize={5}
+      scrollEventThrottle={64} onScroll={home ? onScroll : undefined}
+      onEndReachedThreshold={0.35} onEndReached={next}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      refreshControl={<RefreshControl refreshing={feed.refreshing || feed.isRefetching && !feed.isFetchingNextPage}
+        onRefresh={() => void feed.refresh()} tintColor={colors.primary} colors={[colors.primary]} />}
+      ListHeaderComponent={home ? <HomeHeader notice={notice} promotionsVisible={promotionsVisible}
+        onPromotionsLayout={onPromotionsLayout} /> : <View style={styles.header}>
+        {heading}{notice && <AppText accessibilityRole="alert" color={colors.warning}>{notice}</AppText>}
+      </View>}
+      ListFooterComponent={<View style={styles.footer}>
+        {feed.isFetchingNextPage ? <ActivityIndicator accessibilityLabel="تحميل مزيد من الإعلانات" color={colors.primary} /> : null}
+        {!feed.items.length && feed.isPending && feed.online !== false ? <Skeleton /> : null}
+        {!feed.items.length && !feed.isPending && !feed.isError ? <AppText color={colors.muted}>لا توجد إعلانات مطابقة الآن.</AppText> : null}
+        {!feed.items.length && (feed.isError || feed.online === false) ?
+          <AppText accessibilityRole="alert" color={colors.muted}>الإعلانات غير متاحة حاليًا. أعد المحاولة عند عودة الاتصال.</AppText> : null}
+        {feed.isError || feed.refreshFailed || feed.isFetchNextPageError ?
+          <Pressable accessibilityRole="button" style={styles.inlineAction} onPress={() => {
+            if (feed.isFetchNextPageError) void feed.fetchNextPage(); else void feed.refresh();
+          }}><AppText variant="label" color={colors.selected}>إعادة المحاولة</AppText></Pressable> : null}
+      </View>} />
+  </SafeAreaView>;
 }
 
 export function HomeScreen() { return <MarketplaceFeed home />; }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xl },
-  header: { gap: space.md, marginBottom: space.md },
-  hero: { width: 272, borderRadius: radius.card, padding: space.md, gap: space.sm, overflow: 'hidden' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md,
-    minHeight: size.touch, borderRadius: radius.control, borderWidth: 1 },
+  content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 24 },
+  header: { gap: 20, marginBottom: 12 },
+  promotions: { gap: 20 },
+  nav: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 59, paddingHorizontal: 13, backgroundColor: '#0a1a40' },
+  brand: { backgroundColor: '#e3e9f5', borderRadius: 16, paddingHorizontal: 9, minHeight: 44, flexDirection: 'row',
+    gap: 4, alignItems: 'center', borderColor: '#f1f5f9', borderWidth: 1 },
+  logo: { width: 28, height: 28, borderRadius: 9 },
+  search: { backgroundColor: '#1e3154', borderColor: '#3d5071', borderRadius: 15, borderWidth: 1, flexDirection: 'row',
+    alignItems: 'center', paddingStart: 8, paddingEnd: 4, minHeight: 44, gap: 4, flex: 1, minWidth: 0 },
+  searchPressed: { backgroundColor: '#2d4264' },
+  searchButton: { width: 30, height: 34, backgroundColor: '#405374', borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  menu: { width: 44, height: 44, backgroundColor: '#213455', borderWidth: 1, borderColor: '#405374',
+    borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  notifications: { alignItems: 'center', justifyContent: 'center', width: 30, height: 44 },
   grow: { flex: 1, minWidth: 0 },
-  row: { flexDirection: 'row', gap: space.sm, alignItems: 'stretch' },
-  center: { textAlign: 'center' },
-  horizontal: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  horizontalList: { gap: space.sm },
-  inlineAction: { minHeight: size.touch, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs },
-  category: { width: 88, minHeight: 86, alignItems: 'center', justifyContent: 'center', gap: space.xs,
-    borderWidth: 1, borderRadius: radius.card, padding: space.xs },
-  categoryIcon: { height: 35, width: 35, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  notice: { padding: space.sm, borderRadius: radius.control, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  placeholder: { flex: 1, height: 86, borderRadius: radius.card },
-  section: { gap: space.xs },
-  shelf: { gap: space.md, paddingVertical: space.sm },
-  cell: { marginBottom: space.sm },
-  footer: { alignItems: 'center', gap: space.sm, paddingVertical: space.sm },
+  horizontal: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  rail: { gap: 8, paddingVertical: 2 },
+  inlineAction: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 3 },
+  category: { width: 86, minHeight: 117, alignItems: 'center', gap: 5, paddingHorizontal: 2 },
+  categoryOrb: { width: 49, height: 49, borderRadius: 25, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  categoryArt: { width: 39, height: 39 },
+  categoryLabel: { textAlign: 'center', fontSize: 12, lineHeight: 17, minHeight: 34 },
+  count: { textAlign: 'center', borderWidth: 1, borderRadius: 50, paddingHorizontal: 6, fontSize: 10, lineHeight: 17 },
+  pressed: { opacity: 0.72 },
+  shortcut: { width: 88, minHeight: 84, borderWidth: 1, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+    gap: 4, padding: 4, elevation: 1 },
+  serviceOrb: { width: 42, height: 42, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  serviceArt: { width: 25, height: 25 },
+  serviceLabel: { textAlign: 'center', fontSize: 11, lineHeight: 16 },
+  serviceOption: { minHeight: 42, justifyContent: 'center' },
+  auctions: { overflow: 'hidden', padding: 9, gap: 4, borderRadius: 18, backgroundColor: '#be123c' },
+  auctionAction: { minHeight: 37, paddingHorizontal: 7, borderRadius: 11, alignItems: 'center',
+    flexDirection: 'row', gap: 3, backgroundColor: '#fff' },
+  latest: { gap: 3 },
+  notice: { padding: 9, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  skeleton: { flexDirection: 'row', gap: 8 },
+  placeholder: { flex: 1, height: 86, borderRadius: 16 },
+  section: { gap: 6 },
+  cell: { marginBottom: 6 },
+  footer: { alignItems: 'center', gap: 8, paddingVertical: 8 },
 });

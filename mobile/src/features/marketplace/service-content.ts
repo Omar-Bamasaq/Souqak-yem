@@ -1,69 +1,15 @@
-// Text and color families from frontend/src/lib/serviceFeatureBanners.js.
+// Generated from the mobile website artwork by scripts/generate-marketplace-art.mjs.
 export const serviceBanners = [
-  {
-    "id": "promotion",
-    "title": "خلّ إعلانك يلفت الانتباه",
-    "description": "اختر التمييز أو الإعلان المؤقت أو مساحة إعلانية من الباقات المتاحة.",
-    "color": "#1d4ed8"
-  },
-  {
-    "id": "secure-deal",
-    "title": "تعرّف على الشراء الآمن",
-    "description": "تعرّف على خدمة الوساطة عبر أمانة، وتابع الطلب والشحن من سوقك.",
-    "color": "#047857"
-  },
-  {
-    "id": "store",
-    "title": "أنشئ مساحة خاصة لمتجرك",
-    "description": "قدّم طلب إنشاء متجر، وتعرّف على خيارات الباقات المتاحة.",
-    "color": "#ea580c"
-  },
-  {
-    "id": "family-production",
-    "title": "منتجاتك المنزلية تستحق الظهور",
-    "description": "سجّل في صناعات سوقك لعرض منتجاتك ضمن مسارها المخصص.",
-    "color": "#a21caf"
-  },
-  {
-    "id": "wallet-services",
-    "title": "الخدمات الرقمية وتمام باي",
-    "description": "تمام باي شريك مستقل لخدمات الدفع الإلكتروني؛ طلبات هذا الكتالوج لا تزال تستخدم طريقة الدفع الموضحة بكل طلب.",
-    "color": "#0e7490"
-  },
-  {
-    "id": "verification",
-    "title": "وثّق حسابك في سوقك",
-    "description": "أرسل طلب التوثيق واتبع خطوات تقديم بياناتك.",
-    "color": "#1d4ed8"
-  },
-  {
-    "id": "seller-services",
-    "title": "خدمات البائع في سوقك",
-    "description": "أدوات وخدمات تساعدك على إدارة متجرك وتنمية أعمالك.",
-    "color": "#0369a1"
-  },
-  {
-    "id": "wallet",
-    "title": "تابع محفظتك ومعاملاتك",
-    "description": "راجع الأرصدة والحركات وطلبات السحب من محفظتك.",
-    "color": "#047857"
-  },
-  {
-    "id": "referrals",
-    "title": "شارك سوقك واكسب من الإحالات",
-    "description": "تابع رابط الإحالة ونشاط الدعوات والعمولات من لوحة الإحالات.",
-    "color": "#6d28d9"
-  },
-  {
-    "id": "auctions",
-    "title": "شارك في مزادات سوقك",
-    "description": "استعرض المزادات المعتمدة، أو أنشئ مزادًا وتابع عروضك.",
-    "color": "#1d4ed8"
-  },
-  {
-    "id": "quote-requests",
-    "title": "تسعيرة سوقك للتجار والموردين",
-    "description": "اطلب أسعار السلع أو قدّم عروضك كمورد، وتواصل مباشرة لإتمام الاتفاق.",
-    "color": "#4338ca"
-  }
+  { ...{"id":"promotion","title":"خلّ إعلانك يلفت الانتباه","description":"اختر التمييز أو الإعلان المؤقت أو مساحة إعلانية من الباقات المتاحة.","action":"استكشف الترويج","detailHeading":"اختر طريقة الترويج المناسبة لإعلانك","details":["قارن بين باقات التثبيت والتمييز، والإعلان المؤقت، والمساحات الإعلانية.","تعرض الباقات النشطة وأسعارها ومددها وإعداداتها كما تحددها الإدارة.","اختر إعلانًا معتمدًا، ثم أرسل الطلب وسند الدفع لمراجعة الإدارة."]}, art: require('../../../assets/marketplace/promotion.png'), gradient: require('../../../assets/marketplace/promotion-gradient.webp') },
+  { ...{"id":"secure-deal","title":"تعرّف على الشراء الآمن","description":"تعرّف على خدمة الوساطة عبر أمانة، وتابع الطلب والشحن من سوقك.","action":"اكتشف الشراء الآمن","detailHeading":"كيف تساعدك خدمة الشراء الآمن؟","details":["سوقك للإعلانات والطلبات ومتابعة الشحن؛ وخدمة الوساطة المرتبطة بالشراء الآمن تحمل هوية أمانة.","راجع آلية تأكيد الاستلام والتعامل مع حالات النزاع.","اقرأ الشروط والتفاصيل قبل بدء صفقة مؤهلة."]}, art: require('../../../assets/marketplace/amana.png'), gradient: require('../../../assets/marketplace/secure-deal-gradient.webp') },
+  { ...{"id":"store","title":"أنشئ مساحة خاصة لمتجرك","description":"قدّم طلب إنشاء متجر، وتعرّف على خيارات الباقات المتاحة.","action":"إنشاء متجر","detailHeading":"أنشئ واجهة لمتجرك داخل سوقك","details":["قدّم بيانات المتجر واختر الباقة المتاحة المناسبة.","تخضع طلبات إنشاء المتاجر لمراجعة الإدارة.","تختلف خصائص المتجر وحدوده حسب الباقة المعتمدة."]}, art: require('../../../assets/marketplace/store.png'), gradient: require('../../../assets/marketplace/store-gradient.webp') },
+  { ...{"id":"family-production","title":"منتجاتك المنزلية تستحق الظهور","description":"سجّل في صناعات سوقك لعرض منتجاتك ضمن مسارها المخصص.","action":"انضم إلى صناعات سوقك","detailHeading":"اعرض منتجاتك ضمن صناعات سوقك","details":["قدّم طلب تسجيل نشاطك ومنتجاتك المنزلية.","اختر من الباقات المتاحة عند إكمال خطوات التسجيل.","تتم مراجعة الطلب قبل تفعيل ملف المشروع."]}, art: require('../../../assets/marketplace/family-production.png'), gradient: require('../../../assets/marketplace/family-production-gradient.webp') },
+  { ...{"id":"wallet-services","title":"الخدمات الرقمية وتمام باي","description":"تمام باي شريك مستقل لخدمات الدفع الإلكتروني؛ طلبات هذا الكتالوج لا تزال تستخدم طريقة الدفع الموضحة بكل طلب.","action":"تصفّح الخدمات","detailHeading":"تمام باي — شريك سوقك لخدمات الدفع الإلكتروني","details":["تمام باي شريك مستقل لخدمات الدفع الإلكتروني في سوقك.","الدفع عبر تمام باي غير مفعّل في مسارات الكتالوج الحالية؛ اتبع الطريقة الموضحة في كل طلب.","تصفّح الخدمات والأسعار وأرسل طلبك لمراجعته وتنفيذه."]}, art: require('../../../assets/marketplace/tmam.png'), gradient: require('../../../assets/marketplace/wallet-services-gradient.webp') },
+  { ...{"id":"verification","title":"وثّق حسابك في سوقك","description":"أرسل طلب التوثيق واتبع خطوات تقديم بياناتك.","action":"طلب التوثيق","detailHeading":"أرسل طلب توثيق حسابك","details":["أكمل بيانات الهوية المطلوبة وارفع المستندات الداعمة.","تتم مراجعة الطلب من الإدارة قبل تحديث حالة الحساب.","التوثيق مجاني وفق نموذج الطلب الحالي."]}, art: require('../../../assets/marketplace/verification.png'), gradient: require('../../../assets/marketplace/verification-gradient.webp') },
+  { ...{"id":"seller-services","title":"خدمات البائع في سوقك","description":"أدوات وخدمات تساعدك على إدارة متجرك وتنمية أعمالك.","action":"تصفّح الخدمات","detailHeading":"اكتشف أدوات إدارة نشاطك","details":["تابع طلباتك وخدمات البائع من لوحة واحدة.","أنشئ متجرًا أو سجّل في صناعات سوقك.","انتقل إلى الخدمة التي تحتاجها لمعرفة تفاصيلها وخياراتها."]}, art: require('../../../assets/marketplace/seller-services.png'), gradient: require('../../../assets/marketplace/seller-services-gradient.webp') },
+  { ...{"id":"wallet","title":"تابع محفظتك ومعاملاتك","description":"راجع الأرصدة والحركات وطلبات السحب من محفظتك.","action":"عرض المحفظة","detailHeading":"إدارة رصيدك من صفحة المحفظة","details":["راجع الأرصدة المتاحة حسب العملة.","تابع سجل المعاملات وحالة طلباتك.","قدّم طلب سحب وفق الحدود والبيانات المطلوبة."]}, art: require('../../../assets/marketplace/wallet.png'), gradient: require('../../../assets/marketplace/wallet-gradient.webp') },
+  { ...{"id":"referrals","title":"شارك سوقك واكسب من الإحالات","description":"تابع رابط الإحالة ونشاط الدعوات والعمولات من لوحة الإحالات.","action":"عرض الإحالات","detailHeading":"تابع إحالاتك من لوحة واحدة","details":["اعثر على رابط الإحالة الخاص بك وشاركه.","تابع الزيارات والعلاقات الإحالية المسجلة لحسابك.","راجع العمولات المرتبطة بالإحالات وحالتها."]}, art: require('../../../assets/marketplace/referrals.png'), gradient: require('../../../assets/marketplace/referrals-gradient.webp') },
+  { ...{"id":"auctions","title":"شارك في مزادات سوقك","description":"استعرض المزادات المعتمدة، أو أنشئ مزادًا وتابع عروضك.","action":"استعرض المزادات","detailHeading":"اكتشف المزادات وتابعها","details":["تصفّح المزادات المعتمدة وتفاصيلها.","شارك بعروضك على المزادات المتاحة.","أنشئ مزادًا أو تابع حالة مزاداتك من حسابك."]}, art: require('../../../assets/marketplace/auctions.png'), gradient: require('../../../assets/marketplace/auctions-gradient.webp') },
+  { ...{"id":"quote-requests","title":"تسعيرة سوقك للتجار والموردين","description":"اطلب أسعار السلع أو قدّم عروضك كمورد، وتواصل مباشرة لإتمام الاتفاق.","action":"استعرض طلبات التسعير","detailHeading":"اربط المشترين بالتجار والموردين","details":["أنشئ طلبًا يوضح السلعة والكمية والموقع والمواصفات.","قدّم عرضك بسعرك والكمية المتاحة وتكلفة التوصيل.","قارن العروض واختر الأنسب وتواصل مباشرة."]}, art: require('../../../assets/marketplace/quote-requests.png'), gradient: require('../../../assets/marketplace/quote-requests-gradient.webp') },
 ];
+export const homeGradients = { referral: require('../../../assets/marketplace/referral-block.webp'), secure: require('../../../assets/marketplace/secure-block.webp'), auction: require('../../../assets/marketplace/auction-block.webp'), add: require('../../../assets/marketplace/add-tab.webp') };

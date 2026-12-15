@@ -14,15 +14,22 @@ const modes: { mode: ThemeMode; label: string }[] = [
 ];
 
 export function AppHeader() {
+  return <View style={styles.header}>
+    <View style={styles.brand}>
+      <Image source={require('../../assets/souqak.png')} style={styles.logo} />
+      <AppText variant="title" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={styles.wordmark}>سوقك</AppText>
+    </View>
+    <AppearanceButton />
+  </View>;
+}
+
+export function AppearanceButton() {
   const { colors, mode, setMode } = useAppTheme();
   const [open, setOpen] = useState(false);
   return (
-    <View style={styles.header}>
-      <View style={styles.brand}>
-        <Image source={require('../../assets/souqak.png')} style={styles.logo} />
-        <AppText variant="title" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={styles.wordmark}>سوقك</AppText>
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="المظهر" onPress={() => setOpen(true)} style={({ pressed }) => [styles.appearance, { backgroundColor: pressed ? colors.pressed : colors.surface, borderColor: colors.border }]}>
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel="المظهر" testID="appearance-control" onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.appearance, { backgroundColor: pressed ? colors.pressed : colors.surface, borderColor: colors.border }]}>
         <AppIcon name="contrast-outline" size={21} color={colors.selected} />
       </Pressable>
       <AppModal open={open} title="مظهر التطبيق" onClose={() => setOpen(false)}>
@@ -42,7 +49,7 @@ export function AppHeader() {
           );
         })}
       </AppModal>
-    </View>
+    </>
   );
 }
 

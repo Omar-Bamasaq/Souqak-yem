@@ -111,6 +111,14 @@ export function createApiClient({
     campaigns: (position: CampaignPosition, signal?: AbortSignal) =>
       read(`/api/purchase-requests/campaigns?position=${position}`, decodeCampaigns, signal),
     categories: (signal?: AbortSignal) => read('/api/categories/main', decodeCategories, signal),
+    platformRating: (signal?: AbortSignal) => read('/api/platform-reviews/stats', (value) => {
+      const { avgRating, totalCount } = asRecord(value) ?? {};
+      if (typeof avgRating !== 'number' || !(avgRating >= 0 && avgRating <= 5) ||
+          typeof totalCount !== 'number' || !Number.isSafeInteger(totalCount) || totalCount < 0) {
+        throw new Error('Invalid platform rating');
+      }
+      return { average: avgRating, count: totalCount };
+    }, signal),
     liveness: (signal?: AbortSignal) => read('/api/health/liveness', decodeLiveness, signal),
     readiness: (signal?: AbortSignal) => read('/api/health/readiness', decodeReadiness, signal, true),
     nativeLogin: (body: { mode: 'email' | 'identifier'; identifier: string; password: string }, signal?: AbortSignal) =>

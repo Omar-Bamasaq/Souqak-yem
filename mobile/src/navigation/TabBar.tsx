@@ -1,18 +1,19 @@
 import type { Tabs } from 'expo-router';
 import { useEffect, useState, type ComponentProps } from 'react';
-import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../components/AppIcon';
 import { AppText } from '../components/AppText';
 import { useAppTheme } from '../design/theme';
 import { radius, shadow, size, space } from '../design/tokens';
 import { getTabs } from './model';
 import { useViewer } from './viewer';
+import { homeGradients } from '../features/marketplace/service-content';
+import { tabIcons } from '../features/marketplace/site-icons';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
 export function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
-  const { colors } = useAppTheme();
+  const { colors, scheme } = useAppTheme();
   const viewer = useViewer();
   const { width } = useWindowDimensions();
   const items = getTabs(viewer);
@@ -34,7 +35,7 @@ export function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
           if (!route) return null;
           const selected = state.routes[state.index]?.key === route.key;
           const add = item.name === 'add';
-          const foreground = selected ? colors.selected : colors.muted;
+          const foreground = selected ? (scheme === 'light' ? '#1d4ed8' : '#93c5fd') : colors.muted;
           return (
             <Pressable
               key={route.key}
@@ -51,12 +52,16 @@ export function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
             >
               <View style={[
                 styles.icon,
-                { backgroundColor: add ? colors.primary : (selected ? colors.tint : 'transparent') },
+                { backgroundColor: add ? '#2563eb' : 'transparent' },
                 add && styles.add,
               ]}>
-                <AppIcon name={selected ? item.activeIcon : item.icon} color={add ? colors.onPrimary : foreground} size={add ? 27 : 21} />
+                {add && <Image source={homeGradients.add} accessible={false} resizeMode="stretch" style={styles.addBackground} />}
+                {item.name === 'account' && viewer.kind === 'member'
+                  ? <Image source={require('../../assets/souqak.png')} accessible={false} style={styles.account} />
+                  : <Image source={tabIcons[item.name]} accessible={false}
+                    style={[styles.tabImage, add && styles.addImage, { tintColor: add ? '#fff' : foreground }]} />}
               </View>
-              <AppText
+              {!add && <AppText
                 variant="caption"
                 color={foreground}
                 numberOfLines={1}
@@ -64,8 +69,8 @@ export function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
                 minimumFontScale={0.65}
                 style={[styles.label, compact && styles.compactLabel]}
               >
-                {item.label}
-              </AppText>
+                {item.name === 'search' ? 'بحث' : item.label}
+              </AppText>}
             </Pressable>
           );
         })}
@@ -79,7 +84,11 @@ const styles = StyleSheet.create({
   row: { width: '100%', maxWidth: size.page, flexDirection: 'row', alignItems: 'stretch', paddingHorizontal: space.xs, paddingVertical: space.xs },
   item: { flex: 1, minWidth: 0, minHeight: 58, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control, paddingVertical: space.xs, gap: 2 },
   icon: { width: 36, height: 36, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center' },
-  add: { width: 44, height: 44, marginTop: -10, ...shadow.floating },
+  add: { width: 44, height: 44, marginTop: -6, overflow: 'hidden', ...shadow.floating },
+  addBackground: { ...StyleSheet.absoluteFill, width: '100%', height: '100%', borderRadius: radius.round },
+  account: { width: 26, height: 26, borderRadius: 10 },
+  tabImage: { width: 23, height: 23 },
+  addImage: { width: 29, height: 29 },
   label: { width: '100%', textAlign: 'center', paddingHorizontal: 1 },
   compactLabel: { fontSize: 11 },
 });

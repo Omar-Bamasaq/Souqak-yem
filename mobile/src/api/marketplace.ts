@@ -29,6 +29,8 @@ export function decodeAd(value: unknown) {
   const unitPrice = number(data.unitPrice);
   const discount = data.discountEnabled === true && originalPrice !== null && unitPrice !== null && unitPrice < originalPrice;
   const user = asRecord(data.userId);
+  const store = asRecord(data.storeProfileId);
+  const storeName = str(store?.storeName);
   return {
     id: data._id, title, images: pictures(data.images), description: str(data.description, 12000),
     currency: currency(data.currency), price: discount ? unitPrice : price,
@@ -37,6 +39,10 @@ export function decodeAd(value: unknown) {
     sellerVerified: user?.isVerifiedSeller === true && user.verificationStatus === 'verified',
     condition: str(data.condition), adType: data.adType === 'order' ? 'order' : 'sell',
     location: [named(data.governorateId), named(data.cityId)].filter(Boolean).join(' · '),
+    sellerName: storeName || str(data.sellerName) || str(user?.name),
+    sellerImage: str(storeName ? store?.logo : user?.avatar, 600),
+    sellerStore: storeName ? (store?.storeType === 'family-production' ? 'أسرة منتجة' : 'متجر') : '',
+    contacts: number(data.contactsCount),
     available: typeof data.isAvailable === 'boolean' ? data.isAvailable : null,
     delivery: data.isAvailableForDelivery === true,
     stock: data.inventoryEnabled === true ? number(data.stockQuantity) : null,

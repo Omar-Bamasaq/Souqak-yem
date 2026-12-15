@@ -1,14 +1,19 @@
 ﻿import type { AdsPage, Currency } from '../../api/marketplace.ts';
 
 const labels: Record<Currency, string> = {
-  YER: 'ر.ي', YER_ADEN: 'ر.ي عدن', YER_SANAA: 'ر.ي صنعاء', SAR: 'ر.س', USD: 'دولار',
+  YER: 'ر.ي', YER_ADEN: 'ر.ي (عدن)', YER_SANAA: 'ر.ي (صنعاء)', SAR: 'ر.س', USD: '$',
 };
+const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
 
 export function marketMoney(value: number | string | null, currency: Currency | null) {
   if (value === null || !currency) return '';
   const formatted = typeof value === 'number'
-    ? new Intl.NumberFormat('ar', { maximumFractionDigits: 4 }).format(value) : value;
+    ? numberFormat.format(value) : value.replace(/\B(?=(\d{3})+(?!\d)(?:\.|$))/g, ',');
   return `${formatted} ${labels[currency]}`;
+}
+
+export function marketPriceParts(value: number, currency: Currency) {
+  return { amount: numberFormat.format(value), currency: labels[currency] };
 }
 
 export function publicImage(origin: string | null, candidate: string, variant: 'thumb' | 'full' = 'thumb') {

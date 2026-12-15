@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useScreenFocused } from '../../navigation/focus';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { api } from '../../api/api';
 import { asRecord } from '../../api/contracts';
@@ -15,18 +15,22 @@ export const freshness = 90_000;
 const first = { page: 1, revision: undefined as string | undefined };
 type Criteria = { search?: string; category?: string; featured?: boolean };
 
-export function useClock(interval = 10_000) {
+export function useClock(interval = 10_000, enabled = true) {
   const focused = useScreenFocused();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (!focused) return;
-    setNow(Date.now());
-    const intervalId = setInterval(() => setNow(Date.now()), interval);
-    const listener = AppState.addEventListener('change', (status) => {
-      if (status === 'active') setNow(Date.now());
-    });
-    return () => { clearInterval(intervalId); listener.remove(); };
-  }, [focused, interval]);
+    if (!focused || !enabled) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const update = (active: boolean) => {
+      clearInterval(timer);
+      if (!active) return;
+      setNow(Date.now());
+      timer = setInterval(() => setNow(Date.now()), interval);
+    };
+    update(AppState.currentState === 'active');
+    const listener = AppState.addEventListener('change', (status) => update(status === 'active'));
+    return () => { clearInterval(timer); listener.remove(); };
+  }, [focused, interval, enabled]);
   return now;
 }
 
@@ -140,17 +144,18 @@ export function useAdsFeed(criteria: Criteria = {}, home = false) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data, last, signature]);
 
-  const pages = query.data?.pages ?? (snapshot ? [snapshot] : []);
-  return { ...query, items: collapsePages(pages), refresh, refreshing, refreshFailed, confirmedAt, online };
+  const pages = query.data?.pages;
+  const items = useMemo(() => collapsePages(pages ?? (snapshot ? [snapshot] : [])), [pages, snapshot]);
+  return { ...query, items, refresh, refreshing, refreshFailed, confirmedAt, online };
 }
 
-export function useMarketplaceSections(enabled: boolean) {
+export function useMarketplaceSections(enabled: boolean, section?: 'stores' | 'auctions') {
   const { online } = useDataState();
   const options = { enabled: enabled && online !== false, staleTime: 45_000,
     refetchInterval: 60_000, refetchOnReconnect: 'always' as const };
-  const verified = useQuery({ ...options, queryKey: [...publicKey, 'verified'],
+  const verified = useQuery({ ...options, enabled: options.enabled && section !== 'auctions', queryKey: [...publicKey, 'verified'],
     queryFn: ({ signal }) => api.verifiedStores(undefined, signal) });
-  const auctions = useQuery({ ...options, queryKey: [...publicKey, 'auctions'],
+  const auctions = useQuery({ ...options, enabled: options.enabled && section !== 'stores', queryKey: [...publicKey, 'auctions'],
     queryFn: ({ signal }) => api.auctions(signal) });
   return { verified, auctions, online };
 }
