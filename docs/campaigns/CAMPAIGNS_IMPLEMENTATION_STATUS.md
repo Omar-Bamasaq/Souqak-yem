@@ -8,7 +8,7 @@
 
 **CAM-002: مكتمل برمجيًا ومرفوع على الفرع المستقل.**
 
-**CAM-003: مكتمل برمجيًا، في انتظار commit/push النهائي.**
+**CAM-003: مكتمل برمجيًا ومرفوع على الفرع المستقل.**
 
 ## نطاق هذه المرحلة
 
@@ -141,6 +141,7 @@ CAM-000 وCAM-001 وCAM-002 مكتملة. CAM-003 جاهز للانتقال إل
 - الالتزام الأساسي: `b3fe126` بالرسالة `docs(campaigns): complete CAM-000 audit and implementation specification`.
 - الالتزام البرمجي: `8070a15` بالرسالة `feat(campaigns): implement CAM-001 database and core engine`.
 - الالتزام البرمجي CAM-002: `27bbcc1` بالرسالة `feat(campaigns): implement CAM-002 APIs permissions and security`.
+- الالتزام البرمجي CAM-003: `3b65479` بالرسالة `feat(campaigns): implement CAM-003 admin dashboard and campaign editor`.
 - الفرع مرفوع إلى `origin/feature/admin-campaign-manager`.
 - الالتزام الأساسي غيّر Markdown فقط؛ الالتزامان البرمجيان غيّرا backend وMarkdown الخاصة بالمراحل.
 - لا تعديل في frontend أو mobile أو منطق الإعلانات المدفوعة.
