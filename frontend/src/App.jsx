@@ -117,6 +117,9 @@ const AdminCampaigns = lazy(() => import("./pages/AdminCampaigns.jsx"));
 const AdminCampaignEditor = lazy(() => import("./pages/AdminCampaignEditor.jsx"));
 const AdminCampaignDetails = lazy(() => import("./pages/AdminCampaignDetails.jsx"));
 const AdminCampaignPlacements = lazy(() => import("./pages/AdminCampaignPlacements.jsx"));
+const AdminCampaignMedia = lazy(() => import("./pages/AdminCampaignMedia.jsx"));
+const AdminCampaignTemplates = lazy(() => import("./pages/AdminCampaignTemplates.jsx"));
+const AdminCampaignPlacementMap = lazy(() => import("./pages/AdminCampaignPlacementMap.jsx"));
 const AdminDeletedAds = lazy(() => import("./pages/AdminDeletedAds.jsx"));
 const AdminArchivedAds = lazy(() => import("./pages/AdminArchivedAds.jsx"));
 const AdminPlatformReviews = lazy(() => import("./pages/AdminPlatformReviews.jsx"));
@@ -403,6 +406,9 @@ export default function App() {
           <Route path="campaigns/:id/edit" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
           <Route path="campaigns/:id" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignDetails /></RequireCampaignPermission>} />
           <Route path="campaigns/placements" element={<RequireCampaignPermission permission="campaigns_placements"><AdminCampaignPlacements /></RequireCampaignPermission>} />
+          <Route path="campaigns/placements/map" element={<RequireCampaignPermission permission="campaigns_placements"><AdminCampaignPlacementMap /></RequireCampaignPermission>} />
+          <Route path="campaign-media" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignMedia /></RequireCampaignPermission>} />
+          <Route path="campaign-templates" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignTemplates /></RequireCampaignPermission>} />
           <Route path="deleted-ads" element={<AdminDeletedAds />} />
           <Route path="archived-ads" element={<AdminArchivedAds />} />
           <Route path="brokerage" element={<AdminBrokerage />} />

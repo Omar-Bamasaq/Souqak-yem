@@ -37,7 +37,7 @@ test("campaign editor uses CAM-002 contracts and blocks unsafe links", () => {
   assert.match(source, /\/publish/);
   assert.match(source, /startsWith\("\/"\)/);
   assert.match(source, /https\?:/);
-  assert.match(source, /رفع الصور ومكتبة الوسائط ضمن CAM-004/);
+  assert.match(source, /اختيار من المكتبة/);
   assert.match(source, /التكرار المتقدم والاستهداف حسب النشاط/);
   assert.match(source, /createCampaignKey/);
   assert.match(source, /السابق/);
@@ -86,4 +86,24 @@ test("admin campaign pages use the full admin shell and responsive internal grid
   assert.match(campaignList, /2xl:grid-cols-\[minmax\(240px/);
   assert.match(editor, /xl:grid-cols-\[minmax\(0,1fr\)_360px\]/);
   assert.match(editor, /grid-cols-2 gap-2[\s\S]*lg:grid-cols-6/);
+});
+
+test("CAM-004 pages and editor integrations are routed and reusable", () => {
+  const app = read("App.jsx");
+  const editor = read("pages/AdminCampaignEditor.jsx");
+  const media = read("pages/AdminCampaignMedia.jsx");
+  const templates = read("pages/AdminCampaignTemplates.jsx");
+  const map = read("pages/AdminCampaignPlacementMap.jsx");
+  const preview = read("components/CampaignPreview.jsx");
+  assert.match(app, /AdminCampaignMedia/);
+  assert.match(app, /AdminCampaignTemplates/);
+  assert.match(app, /AdminCampaignPlacementMap/);
+  assert.match(editor, /CampaignMediaPicker/);
+  assert.match(editor, /CampaignVisualMap/);
+  assert.match(editor, /حفظ كقالب/);
+  assert.match(media, /أسحب الصور|اسحب الصور/);
+  assert.match(media, /onUploadProgress/);
+  assert.match(templates, /إنشاء مسودة/);
+  assert.match(map, /خريطة مساحات الحملات/);
+  assert.match(preview, /mode === "tablet"/);
 });

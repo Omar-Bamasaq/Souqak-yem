@@ -108,6 +108,32 @@
 - Response: سجل التدقيق المخصص للحملة، مع اسم البريد للمشرف، والنتيجة والتغييرات.
 - لا يعرض body الخام أو أسرار الطلب.
 
+## 8. واجهات الوسائط والقوالب (CAM-004)
+
+### الوسائط
+
+- `GET /api/admin/campaign-media` — قائمة الوسائط.
+- `POST /api/admin/campaign-media` — رفع متعدد، حتى 5 صور.
+- `GET /api/admin/campaign-media/:id` — تفاصيل الوسائط والاستخدام.
+- `GET /api/admin/campaign-media/:id/file/:variant` — ملف أصلي أو مصغر، للمخول فقط.
+- `PATCH /api/admin/campaign-media/:id` — الاسم والوصف والنص البديل والوسوم.
+- `POST /api/admin/campaign-media/:id/archive` — أرشفة.
+- `DELETE /api/admin/campaign-media/:id` — حذف إذا لم تستخدم في أي حملة أو نسخة.
+
+الصيغ: JPEG، PNG، WebP. الحد: 10MB و5 ملفات وقيود الأبعاد المعتمدة في image pipeline. الصور تُعالج إلى variants صغيرة ومتوسطة وكبيرة ولا تُحفظ Base64.
+
+### القوالب
+
+- `GET /api/admin/campaign-templates`
+- `GET /api/admin/campaign-templates/:id`
+- `POST /api/admin/campaign-templates`
+- `PATCH /api/admin/campaign-templates/:id`
+- `POST /api/admin/campaign-templates/:id/duplicate`
+- `POST /api/admin/campaign-templates/:id/archive`
+- `POST /api/admin/campaign-templates/:id/create-campaign`
+
+القوالب الأساسية ثابتة، والقوالب المخصصة محفوظة في MongoDB مستقلة. إنشاء حملة من قالب ينشئ مسودة فقط ولا ينشرها.
+
 ### `POST /api/admin/campaigns/:id/revisions`
 
 - الصلاحية: `campaigns_write`.
@@ -249,6 +275,32 @@
 - الصلاحية: `campaigns_placements`.
 - يسمح بتعديل `channel`, `surface`, `client`, `layout`, `allowedTypes`, `maxPerPage`, `popupPolicy`, `priorityRule`, `enabled`, و`version`.
 - لا يسمح بتغيير المفتاح أو استخدام مفتاح غير مسجل.
+
+## واجهات CAM-004 الإضافية
+
+### الوسائط
+
+- `GET /api/admin/campaign-media`
+- `POST /api/admin/campaign-media`
+- `GET /api/admin/campaign-media/:id`
+- `GET /api/admin/campaign-media/:id/file/:variant`
+- `PATCH /api/admin/campaign-media/:id`
+- `POST /api/admin/campaign-media/:id/archive`
+- `DELETE /api/admin/campaign-media/:id`
+
+رفع الوسائط يدعم حتى 5 ملفات، وكل ملف بحد 10MB. الأنواع المقيدة JPEG/PNG/WebP، ويتم إنشاء variants وتخزينها خارج MongoDB. حذف الوسائط يرفض إذا كانت مضافة إلى أي نسخة حملة أو مرجعًا إلى محتوى تاريخي.
+
+### القوالب
+
+- `GET /api/admin/campaign-templates`
+- `GET /api/admin/campaign-templates/:id`
+- `POST /api/admin/campaign-templates`
+- `PATCH /api/admin/campaign-templates/:id`
+- `POST /api/admin/campaign-templates/:id/duplicate`
+- `POST /api/admin/campaign-templates/:id/archive`
+- `POST /api/admin/campaign-templates/:id/create-campaign`
+
+القوالب الأساسية تُعرّف ثابتة من إعدادات الخادم، والقوالب المخصصة محفوظة في MongoDB. إنشاء حملة من قالب ينشئ مسودة ولا ينشر الحملة.
 
 ## 4. واجهات عامة
 

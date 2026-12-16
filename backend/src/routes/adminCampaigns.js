@@ -62,7 +62,10 @@ const revisionSchema = Joi.object({
     backgroundColor: Joi.string().allow(null).max(24),
     textColor: Joi.string().allow(null).max(24),
     accentColor: Joi.string().allow(null).max(24),
-    layout: Joi.string().valid("standard", "compact", "hero", "modal", "notice")
+    layout: Joi.string().valid("standard", "compact", "hero", "modal", "notice"),
+    textAlign: Joi.string().valid("right", "center", "left"),
+    imageFit: Joi.string().valid("cover", "contain"),
+    imagePosition: Joi.string().valid("right", "center", "left", "top", "bottom")
   }).default({}),
   cta: Joi.object({
     label: safeText.allow("").max(100),

@@ -59,7 +59,10 @@ const adminCampaignRevisionSchema = new mongoose.Schema(
       backgroundColor: { type: String, default: null, maxlength: 24 },
       textColor: { type: String, default: null, maxlength: 24 },
       accentColor: { type: String, default: null, maxlength: 24 },
-      layout: { type: String, enum: ["standard", "compact", "hero", "modal", "notice"], default: "standard" }
+      layout: { type: String, enum: ["standard", "compact", "hero", "modal", "notice"], default: "standard" },
+      textAlign: { type: String, enum: ["right", "center", "left"], default: "right" },
+      imageFit: { type: String, enum: ["cover", "contain"], default: "cover" },
+      imagePosition: { type: String, enum: ["right", "center", "left", "top", "bottom"], default: "center" }
     },
     cta: {
       label: {

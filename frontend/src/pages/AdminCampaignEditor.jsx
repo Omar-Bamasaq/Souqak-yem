@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import CampaignPreview from "../components/CampaignPreview.jsx";
+import CampaignMediaPicker from "../components/CampaignMediaPicker.jsx";
+import CampaignVisualMap from "../components/CampaignVisualMap.jsx";
 import {
   CAMPAIGN_TYPES,
   createCampaignKey,
@@ -24,7 +26,7 @@ const createDraft = {
 
 const createRevision = {
   content: { title: "", description: "", icon: null, imageMediaId: null },
-  design: { theme: "adaptive", layout: "standard", backgroundColor: "#ffffff", textColor: "#0f172a", accentColor: "#2563eb" },
+  design: { theme: "adaptive", layout: "standard", backgroundColor: "#ffffff", textColor: "#0f172a", accentColor: "#2563eb", textAlign: "right", imageFit: "cover", imagePosition: "center" },
   cta: { label: "", url: "", kind: "internal" },
   links: [],
   mediaIds: [],
@@ -45,6 +47,7 @@ export default function AdminCampaignEditor() {
   const api = useApi();
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const isEdit = Boolean(id);
   const [campaign, setCampaign] = useState({ ...createDraft, key: createCampaignKey("campaign") });
   const [revision, setRevision] = useState(createRevision);
@@ -61,6 +64,8 @@ export default function AdminCampaignEditor() {
   const [errors, setErrors] = useState({});
   const [dirty, setDirty] = useState(false);
   const [keyEdited, setKeyEdited] = useState(false);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const [selectedMedia, setSelectedMedia] = useState(null);
 
   useEffect(() => {
     let mounted = true;
@@ -73,6 +78,35 @@ export default function AdminCampaignEditor() {
         if (!mounted) return;
         setPlacements(placementResponse.data || []);
         setCategories(flattenCategories(categoryResponse.data || []));
+        const requestedPlacement = searchParams.get("placement");
+        if (requestedPlacement) {
+          setRevision((current) => ({
+            ...current,
+            placements: [requestedPlacement]
+          }));
+        }
+        const templateId = searchParams.get("templateId");
+        if (templateId && !id) {
+          const templateResponse = await api.get(`/admin/campaign-templates/${templateId}`);
+          const template = templateResponse.data;
+          setCampaign((current) => ({
+            ...current,
+            name: template.name,
+            key: createCampaignKey(template.name),
+            type: template.type
+          }));
+          setRevision({
+            ...createRevision,
+            ...template.snapshot,
+            content: { ...createRevision.content, ...template.snapshot.content },
+            design: { ...createRevision.design, ...template.snapshot.design },
+            cta: { ...createRevision.cta, ...template.snapshot.cta },
+            targeting: { ...createRevision.targeting, ...template.snapshot.targeting },
+            frequency: { ...createRevision.frequency, ...template.snapshot.frequency },
+            schedule: { ...createRevision.schedule, ...template.snapshot.schedule },
+            changeSummary: `أنشئت من قالب ${template.name}`
+          });
+        }
         if (id) {
           const [campaignResponse, revisionsResponse] = await Promise.all([
             api.get(`/admin/campaigns/${id}`),
@@ -103,6 +137,14 @@ export default function AdminCampaignEditor() {
               schedule: { ...createRevision.schedule, ...sourceRevision.schedule }
             });
             setRevisionId(sourceRevision.publishedAt ? null : sourceRevision._id);
+            if (sourceRevision.content?.imageMediaId) {
+              try {
+                const mediaResponse = await api.get(`/admin/campaign-media/${sourceRevision.content.imageMediaId}`);
+                setSelectedMedia(mediaResponse.data);
+              } catch {
+                setSelectedMedia(null);
+              }
+            }
           }
         }
       } catch (requestError) {
@@ -112,7 +154,7 @@ export default function AdminCampaignEditor() {
       }
     })();
     return () => { mounted = false; };
-  }, [api, id]);
+  }, [api, id, searchParams]);
 
   useEffect(() => {
     const handler = (event) => {
@@ -206,6 +248,37 @@ export default function AdminCampaignEditor() {
         endAt: fromLocalDateTime(campaign.endAt),
         timezone: campaign.timezone
       };
+
+      const saveTemplate = async () => {
+        const name = window.prompt("اسم القالب المخصص:");
+        if (!name?.trim()) return;
+        const category = window.prompt("تصنيف القالب (banner, popup, feature, service, notice, seasonal, fullscreen):", "banner");
+        if (!category) return;
+        try {
+          await api.post("/admin/campaign-templates", {
+            key: createCampaignKey(name),
+            name: name.trim(),
+            description: revision.content.description || "",
+            type: campaign.type,
+            category,
+            snapshot: {
+              content: revision.content,
+              design: revision.design,
+              cta: revision.cta,
+              links: revision.links,
+              placements: revision.placements,
+              targeting: revision.targeting,
+              frequency: revision.frequency,
+              schedule: revision.schedule
+            }
+          });
+          window.dispatchEvent(new CustomEvent("admin:toast", {
+            detail: { message: "تم حفظ القالب المخصص.", type: "success" }
+          }));
+        } catch (requestError) {
+          setError(requestError.response?.data?.error || "تعذر حفظ القالب.");
+        }
+      };
       if (!activeCampaignId) {
         const response = await api.post("/admin/campaigns", base);
         activeCampaignId = response.data._id;
@@ -289,6 +362,7 @@ export default function AdminCampaignEditor() {
             <span className="block">حفظ المسودة</span>
             <span className="block text-[10px] font-bold text-slate-400">لا تُنشر الحملة</span>
           </button>
+          <button type="button" disabled={saving} onClick={saveTemplate} className="min-h-11 rounded-xl border border-violet-200 px-4 text-sm font-black text-violet-700 disabled:opacity-60 dark:border-violet-900 dark:text-violet-300">حفظ كقالب</button>
           <button type="button" disabled={saving} onClick={async () => {
             const result = await save({ publish: true });
             if (result) navigate(`/admin/campaigns/${result.campaignId}`);
@@ -328,7 +402,16 @@ export default function AdminCampaignEditor() {
               <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">العنوان الظاهر للمستخدم</label><input value={revision.content.title} onChange={(event) => updateRevision("content", "title", event.target.value)} className={inputClass} />{fieldError(errors, "title")}</div>
               <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">الوصف</label><textarea rows="4" value={revision.content.description} onChange={(event) => updateRevision("content", "description", event.target.value)} className={`${inputClass} py-3`} /></div>
               <div><label className="text-xs font-black text-slate-500">الأيقونة (رمز نصي)</label><input value={revision.content.icon || ""} onChange={(event) => updateRevision("content", "icon", event.target.value)} placeholder="مثال: 🎉" className={inputClass} /></div>
-              <div><label className="text-xs font-black text-slate-500">الصورة</label><div className="min-h-11 rounded-xl border border-dashed border-slate-300 px-4 py-3 text-xs font-bold text-slate-400">رفع الصور ومكتبة الوسائط ضمن CAM-004.</div></div>
+              <div>
+                <label className="text-xs font-black text-slate-500">الصورة</label>
+                <div className="mt-2 flex items-center gap-3 rounded-xl border border-dashed border-slate-300 p-3 dark:border-slate-700">
+                  {selectedMedia?.urls?.medium ? <img src={selectedMedia.urls.medium} alt={selectedMedia.altText || selectedMedia.name} className="h-16 w-24 rounded-lg object-cover" /> : <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-bold text-slate-400 dark:bg-slate-800">لا توجد صورة</div>}
+                  <div className="flex flex-1 flex-wrap gap-2">
+                    <button type="button" onClick={() => setMediaPickerOpen(true)} className="min-h-10 rounded-xl bg-blue-600 px-4 text-xs font-black text-white">اختيار من المكتبة</button>
+                    {revision.content.imageMediaId && <button type="button" onClick={() => { updateRevision("content", "imageMediaId", null); setSelectedMedia(null); }} className="min-h-10 rounded-xl border border-red-200 px-4 text-xs font-black text-red-700">إزالة الصورة</button>}
+                  </div>
+                </div>
+              </div>
               <div><label className="text-xs font-black text-slate-500">نص زر CTA</label><input value={revision.cta.label} onChange={(event) => updateRevision("cta", "label", event.target.value)} className={inputClass} /></div>
               <div><label className="text-xs font-black text-slate-500">نوع الرابط</label><select value={revision.cta.kind} onChange={(event) => updateRevision("cta", "kind", event.target.value)} className={inputClass}><option value="internal">داخلي</option><option value="external">خارجي</option></select></div>
               <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">رابط CTA</label><input value={revision.cta.url || ""} onChange={(event) => updateRevision("cta", "url", event.target.value)} placeholder="/wallet أو https://..." className={inputClass} />{fieldError(errors, "ctaUrl")}</div>
@@ -340,6 +423,9 @@ export default function AdminCampaignEditor() {
             <div className="grid gap-5 md:grid-cols-2">
               <div><label className="text-xs font-black text-slate-500">نمط العرض</label><select value={revision.design.theme} onChange={(event) => updateRevision("design", "theme", event.target.value)} className={inputClass}><option value="adaptive">تكيّف تلقائي</option><option value="light">فاتح</option><option value="dark">داكن</option></select></div>
               <div><label className="text-xs font-black text-slate-500">التخطيط</label><select value={revision.design.layout} onChange={(event) => updateRevision("design", "layout", event.target.value)} className={inputClass}><option value="standard">قياسي</option><option value="compact">مضغوط</option><option value="hero">رئيسي</option><option value="modal">منبثق</option><option value="notice">تنبيه</option></select></div>
+              <div><label className="text-xs font-black text-slate-500">محاذاة النص</label><select value={revision.design.textAlign || "right"} onChange={(event) => updateRevision("design", "textAlign", event.target.value)} className={inputClass}><option value="right">يمين</option><option value="center">وسط</option><option value="left">يسار</option></select></div>
+              <div><label className="text-xs font-black text-slate-500">طريقة احتواء الصورة</label><select value={revision.design.imageFit || "cover"} onChange={(event) => updateRevision("design", "imageFit", event.target.value)} className={inputClass}><option value="cover">ملء المساحة مع القص</option><option value="contain">إظهار الصورة كاملة</option></select></div>
+              <div><label className="text-xs font-black text-slate-500">موضع القص</label><select value={revision.design.imagePosition || "center"} onChange={(event) => updateRevision("design", "imagePosition", event.target.value)} className={inputClass}><option value="center">وسط</option><option value="right">يمين</option><option value="left">يسار</option><option value="top">أعلى</option><option value="bottom">أسفل</option></select></div>
               {["backgroundColor", "textColor", "accentColor"].map((key) => (
                 <div key={key}><label className="text-xs font-black text-slate-500">{key === "backgroundColor" ? "لون الخلفية" : key === "textColor" ? "لون النص" : "اللون المميز"}</label><div className="flex gap-2"><input type="color" value={revision.design[key]} onChange={(event) => updateRevision("design", key, event.target.value)} className="h-11 w-14 rounded-xl border p-1" /><input value={revision.design[key]} onChange={(event) => updateRevision("design", key, event.target.value)} className={inputClass} /></div></div>
               ))}
@@ -349,14 +435,7 @@ export default function AdminCampaignEditor() {
           {step === 3 && (
             <div className="space-y-5">
               <div><p className="text-sm font-black text-slate-900 dark:text-white">المساحات الإدارية المتوافقة</p><p className="mt-1 text-xs font-bold text-slate-500">لا تشمل المساحات المدفوعة للمستخدمين.</p></div>
-              <div className="grid gap-3 md:grid-cols-2">
-                {compatiblePlacements.map((placement) => (
-                  <label key={placement.key} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm font-bold ${revision.placements.includes(placement.key) ? "border-blue-300 bg-blue-50 text-blue-800 dark:bg-blue-950" : "border-slate-200 dark:border-slate-700"}`}>
-                    <input type="checkbox" checked={revision.placements.includes(placement.key)} onChange={() => togglePlacement(placement.key)} className="h-5 w-5 accent-blue-600" />
-                    <span><span className="block">{PLACEMENT_NAMES[placement.key] || placement.key}</span><span className="mt-1 block font-mono text-[10px] text-slate-400">{placement.key}</span></span>
-                  </label>
-                ))}
-              </div>
+              <CampaignVisualMap placements={compatiblePlacements} selected={revision.placements} onSelect={togglePlacement} page="home" platform={revision.targeting.platforms.includes("native") && !revision.targeting.platforms.includes("web") ? "native" : "web"} />
               {fieldError(errors, "placements")}
               <div><label className="text-xs font-black text-slate-500">المنصة</label><div className="mt-2 flex flex-wrap gap-2">{["web", "native"].map((platform) => <button key={platform} type="button" onClick={() => updateRevision("targeting", "platforms", revision.targeting.platforms.includes(platform) ? revision.targeting.platforms.filter((item) => item !== platform) : [...revision.targeting.platforms, platform])} className={`rounded-xl border px-4 py-2 text-sm font-black ${revision.targeting.platforms.includes(platform) ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-500"}`}>{platform === "web" ? "الموقع" : "التطبيق"}</button>)}</div></div>
             </div>
@@ -382,11 +461,15 @@ export default function AdminCampaignEditor() {
         </section>
 
         <aside className="min-w-0 space-y-3 xl:sticky xl:top-24 xl:self-start">
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setPreviewMode(previewMode === "desktop" ? "mobile" : "desktop")} className="rounded-xl border px-3 py-2 text-xs font-black">{previewMode === "desktop" ? "معاينة جوال" : "معاينة سطح مكتب"}</button>
+          <div className="flex flex-wrap gap-2">
+            {["desktop", "tablet", "mobile"].map((mode) => (
+              <button key={mode} type="button" onClick={() => setPreviewMode(mode)} className={`rounded-xl border px-3 py-2 text-xs font-black ${previewMode === mode ? "border-blue-600 bg-blue-50 text-blue-700" : ""}`}>
+                {mode === "desktop" ? "كمبيوتر" : mode === "tablet" ? "لوحي" : "جوال"}
+              </button>
+            ))}
             <select value={previewTheme} onChange={(event) => setPreviewTheme(event.target.value)} className="rounded-xl border px-3 py-2 text-xs font-black"><option value="adaptive">تكيّف</option><option value="light">فاتح</option><option value="dark">داكن</option></select>
           </div>
-          <CampaignPreview campaign={{ ...campaign, type: campaign.type }} revision={revision} mode={previewMode} theme={previewTheme} />
+          <CampaignPreview campaign={{ ...campaign, type: campaign.type }} revision={revision} mediaUrl={selectedMedia?.urls?.medium} mode={previewMode} theme={previewTheme} />
         </aside>
       </div>
 
@@ -395,6 +478,15 @@ export default function AdminCampaignEditor() {
         <p className="text-center text-xs font-bold text-slate-400">الخطوة {step + 1} من {STEPS.length}</p>
         <button type="button" disabled={step === STEPS.length - 1} onClick={goNext} className="min-h-11 rounded-xl bg-slate-900 px-5 text-sm font-black text-white disabled:opacity-40 dark:bg-blue-600">التالي</button>
       </div>
+      <CampaignMediaPicker
+        open={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        onSelect={(media) => {
+          setSelectedMedia(media);
+          updateRevision("content", "imageMediaId", media._id);
+          setMediaPickerOpen(false);
+        }}
+      />
     </div>
   );
 }

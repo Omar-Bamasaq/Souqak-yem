@@ -33,6 +33,17 @@ const adminCampaignMediaSchema = new mongoose.Schema(
       lowercase: true,
       validate: { validator: (value) => /^[a-f0-9]{64}$/.test(value), message: "Invalid media checksum" }
     },
+    name: { type: String, required: true, trim: true, maxlength: 160 },
+    description: { type: String, default: "", trim: true, maxlength: 1_000 },
+    altText: { type: String, default: "", trim: true, maxlength: 300 },
+    tags: {
+      type: [{ type: String, trim: true, lowercase: true, maxlength: 40 }],
+      default: [],
+      validate: {
+        validator: (values) => values.length <= 20 && new Set(values).size === values.length,
+        message: "Media tags must be unique"
+      }
+    },
     ownerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, immutable: true },
     status: { type: String, enum: ["draft", "ready", "archived"], default: "draft" },
     usage: {
@@ -50,6 +61,7 @@ adminCampaignMediaSchema.index({ storageKey: 1 }, { unique: true, name: "admin_c
 adminCampaignMediaSchema.index({ checksum: 1 }, { name: "admin_campaign_media_checksum" });
 adminCampaignMediaSchema.index({ ownerId: 1, createdAt: -1 }, { name: "admin_campaign_media_owner" });
 adminCampaignMediaSchema.index({ status: 1 }, { name: "admin_campaign_media_status" });
+adminCampaignMediaSchema.index({ name: "text", description: "text", tags: "text" }, { default_language: "none" });
 
 export const AdminCampaignMedia =
   mongoose.models.AdminCampaignMedia ||
