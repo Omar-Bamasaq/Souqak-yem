@@ -52,7 +52,8 @@ test("campaign preview is non-publishing and reusable", () => {
   const source = read("components/CampaignPreview.jsx");
   assert.match(source, /معاينة غير منشورة/);
   assert.match(source, /لا تسجل المعاينة أحداثًا ولا تفتح الروابط/);
-  assert.match(source, /disabled/);
+  assert.match(source, /CampaignDeliveryCard/);
+  assert.match(source, /preview/);
   assert.doesNotMatch(source, /api\.post|api\.get/);
   assert.match(source, /flex-wrap items-center justify-between/);
   assert.doesNotMatch(source, /gap-1\.5 truncate/);
@@ -151,7 +152,7 @@ test("CAM-005 web delivery uses eligible API and separate shared rendering", () 
   assert.match(hook, /campaigns\/eligible/);
   assert.match(hook, /platform:\s*"web"/);
   assert.match(hook, /recordEvent/);
-  assert.match(card, /campaignTypeLabel/);
+  assert.match(card, /if \(banner\)/);
   assert.doesNotMatch(card, /dangerouslySetInnerHTML/);
   assert.match(popup, /sessionStorage/);
   assert.match(popup, /paidInterstitialActive/);
@@ -170,6 +171,32 @@ test("CAM-005 delivery card protects destinations and campaign events", () => {
   assert.match(card, /isSafeExternal/);
   assert.match(card, /recordEvent\?\.\(campaign,\s*"click"/);
   assert.match(card, /onError/);
+});
+
+test("CAM-005-FIX uses distinct campaign presentation variants", () => {
+  const card = read("components/CampaignDeliveryCard.jsx");
+  assert.match(card, /if \(notice\)/);
+  assert.match(card, /if \(banner\)/);
+  assert.match(card, /popup \?/);
+  assert.match(card, /حملة مميزة/);
+  assert.doesNotMatch(card, /حملة إدارية —/);
+  assert.match(card, /onLoad=\{\(\) => setImageLoaded\(true\)\}/);
+  assert.match(card, /setImageFailed\(true\)/);
+});
+
+test("CAM-005-FIX coordinates promotional overlays centrally", () => {
+  const overlay = read("lib/promotionOverlay.js");
+  const popup = read("components/AdministrativeCampaignPopup.jsx");
+  const pwa = read("components/PWAInstallPrompt.jsx");
+  const paid = read("components/InterstitialCampaign.jsx");
+  assert.match(overlay, /paid:\s*300/);
+  assert.match(overlay, /pwa:\s*250/);
+  assert.match(overlay, /admin:\s*200/);
+  assert.match(popup, /acquirePromotionOverlay/);
+  assert.match(popup, /aria-modal="true"/);
+  assert.match(popup, /document\.body\.style\.overflow/);
+  assert.match(pwa, /acquirePromotionOverlay/);
+  assert.match(paid, /acquirePromotionOverlay/);
 });
 
 test("CAM-005 paid interstitial coordination remains separate", () => {

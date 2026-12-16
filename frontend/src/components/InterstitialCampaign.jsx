@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import { useAuth } from "../store/AuthContext.jsx";
 import { uploadsUrl } from "../lib/uploads.js";
+import { acquirePromotionOverlay, releasePromotionOverlay } from "../lib/promotionOverlay.js";
 
 function getStorage(key) {
   try {
@@ -30,6 +31,24 @@ export default function InterstitialCampaign() {
   const allowedRoute = location.pathname === "/"
     || location.pathname === "/search"
     || location.pathname.startsWith("/category/");
+  const paidOwnerId = "paid-interstitial";
+
+  useEffect(() => {
+    if (!campaign) {
+      releasePromotionOverlay(paidOwnerId);
+      return undefined;
+    }
+    if (!acquirePromotionOverlay(paidOwnerId, "paid")) {
+      setCampaign(null);
+      return undefined;
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      releasePromotionOverlay(paidOwnerId);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [campaign]);
 
   useEffect(() => {
     if (loading) return undefined;

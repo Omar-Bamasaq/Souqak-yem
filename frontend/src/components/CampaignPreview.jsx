@@ -1,15 +1,6 @@
 import React from "react";
-import { campaignTypeLabel } from "../lib/adminCampaigns.js";
-import CampaignTypeIcon from "./CampaignTypeIcon.jsx";
 import CampaignMediaImage from "./CampaignMediaImage.jsx";
-
-function safeStyle(design = {}) {
-  return {
-    backgroundColor: design.backgroundColor || undefined,
-    color: design.textColor || undefined,
-    borderColor: design.accentColor || undefined
-  };
-}
+import CampaignDeliveryCard from "./CampaignDeliveryCard.jsx";
 
 export default function CampaignPreview({ revision, campaign, mode = "desktop", theme = "adaptive", mediaUrl = null, mediaId = null, context = "standalone" }) {
   const content = revision?.content || {};
@@ -17,10 +8,6 @@ export default function CampaignPreview({ revision, campaign, mode = "desktop", 
   const cta = revision?.cta || {};
   const type = campaign?.type || revision?.campaignType;
   const dark = theme === "dark" || (theme === "adaptive" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
-  const isNotice = type === "notice";
-  const isPopup = type === "popup" || type === "fullscreen";
-  const isCard = ["service_card", "inline", "feed"].includes(type);
-  const isBanner = type === "banner" || type === "welcome" || type === "seasonal" || type === "feature_launch";
 
   return (
     <section
@@ -32,11 +19,19 @@ export default function CampaignPreview({ revision, campaign, mode = "desktop", 
           <span className="rounded-full bg-blue-50 px-2 py-1 text-blue-700 dark:bg-blue-950 dark:text-blue-300">معاينة غير منشورة</span>
           <span className="flex min-w-0 items-center gap-1.5"><CampaignTypeIcon type={type} className="h-4 w-4 shrink-0" />{campaignTypeLabel(type)}</span>
         </div>
-        <div
-          className={`${isNotice ? "rounded-xl border-r-4 px-4 py-3" : isCard ? "rounded-2xl border p-4" : isBanner ? "rounded-2xl border p-5 shadow-lg" : "rounded-2xl border p-5"} ${dark ? "bg-slate-800 text-white" : "bg-white text-slate-900"} ${isPopup ? "mx-auto max-w-md" : ""}`}
-          style={{ ...safeStyle(design), textAlign: design.textAlign || "right" }}
-        >
-          {mediaId ? (
+        <CampaignDeliveryCard
+          campaign={{
+            id: "preview",
+            type,
+            content,
+            design,
+            cta,
+            media: null
+          }}
+          placement="معاينة"
+          preview
+          compact={mode === "mobile"}
+          previewMediaElement={mediaId ? (
             <CampaignMediaImage
               mediaId={mediaId}
               variant="medium"
@@ -48,20 +43,7 @@ export default function CampaignPreview({ revision, campaign, mode = "desktop", 
           ) : mediaUrl ? (
             <img src={mediaUrl} alt={content.title || "صورة الحملة"} loading="lazy" className="mb-3 max-h-64 w-full rounded-2xl" style={{ objectFit: design.imageFit || "cover", objectPosition: design.imagePosition || "center" }} />
           ) : null}
-          {content.icon && <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-2xl" aria-hidden="true">{content.icon}</span>}
-          <h3 className="break-words text-base font-black leading-7 sm:text-lg">{content.title || "عنوان الحملة"}</h3>
-          {content.description && <p className="mt-2 break-words text-sm font-medium leading-6 opacity-80">{content.description}</p>}
-          {cta.label && (
-            <button
-              type="button"
-              disabled
-              className="mt-4 min-h-10 max-w-full rounded-xl px-4 py-2 text-sm font-black text-white opacity-95"
-              style={{ backgroundColor: design.accentColor || "#2563eb" }}
-            >
-              {cta.label}
-            </button>
-          )}
-        </div>
+        />
         <p className="mt-3 text-[10px] font-bold text-slate-400">{context === "page" ? "معاينة تمثيلية داخل سياق الصفحة؛ " : ""}لا تسجل المعاينة أحداثًا ولا تفتح الروابط.</p>
       </div>
     </section>
