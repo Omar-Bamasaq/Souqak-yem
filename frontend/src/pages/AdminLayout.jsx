@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo.jsx";
 import AdminNotificationBell from "../components/AdminNotificationBell.jsx";
 import { useApi } from "../api/axios.js";
@@ -14,6 +14,7 @@ export default function AdminLayout() {
   const { socket } = useChat();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     fetchUnreadSupport();
@@ -287,12 +288,15 @@ export default function AdminLayout() {
               <NavLink
                 key={link.to}
                 to={link.to}
+                end={link.to === "/admin/campaigns"
+                  ? location.pathname === "/admin/campaigns" || location.pathname === "/admin/campaigns/placements/map"
+                  : link.to.startsWith("/admin/campaign-") || link.to === "/admin/campaigns/placements/map"}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) => `
                   flex items-center justify-between px-4 py-3 rounded-xl text-sm font-bold transition-all mb-1
                   ${isActive 
                     ? "bg-blue-600 text-white shadow-lg shadow-blue-100 translate-x-1" 
-                    : "text-gray-500 hover:bg-gray-50 hover:text-gray-900"}
+                    : "text-gray-500 hover:bg-gray-50 hover:text-gray-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"}
                 `}
               >
                 <div className="flex items-center gap-3">
@@ -337,6 +341,9 @@ export default function AdminLayout() {
                             ? "bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400" 
                             : "text-gray-500 hover:text-gray-900 dark:hover:text-slate-300"}
                         `}
+                        end={link.to === "/admin/campaigns"
+                          ? location.pathname === "/admin/campaigns/placements/map"
+                          : link.to === "/admin/campaigns/placements/map" || link.to === "/admin/campaign-media" || link.to === "/admin/campaign-templates"}
                       >
                         {link.label}
                       </NavLink>

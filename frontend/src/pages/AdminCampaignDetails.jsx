@@ -175,7 +175,7 @@ export default function AdminCampaignDetails() {
         </section>
 
         <aside>
-          <CampaignPreview campaign={campaign} revision={draftRevision || currentRevision} mode="desktop" theme={draftRevision?.design?.theme || currentRevision?.design?.theme || "adaptive"} />
+          <CampaignPreview campaign={campaign} revision={draftRevision || currentRevision} mediaId={(draftRevision || currentRevision)?.content?.imageMediaId} mode="desktop" theme={draftRevision?.design?.theme || currentRevision?.design?.theme || "adaptive"} />
         </aside>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useApi } from "../api/axios.js";
+import CampaignMediaImage from "./CampaignMediaImage.jsx";
 
 export default function CampaignMediaPicker({ open, onClose, onSelect }) {
   const api = useApi();
@@ -41,7 +42,7 @@ export default function CampaignMediaPicker({ open, onClose, onSelect }) {
     try {
       const form = new FormData();
       files.slice(0, 5).forEach((file) => form.append("files", file));
-      form.append("name", files[0].name.replace(/\.[^.]+$/, ""));
+      if (files.length === 1) form.append("name", files[0].name.replace(/\.[^.]+$/, ""));
       const response = await api.post("/admin/campaign-media", form, {
         headers: { "Content-Type": "multipart/form-data" }
       });
@@ -83,7 +84,7 @@ export default function CampaignMediaPicker({ open, onClose, onSelect }) {
               {filtered.map((media) => (
                 <button key={media._id} type="button" onClick={() => onSelect(media)} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 text-right shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-900">
                   <div className="aspect-video overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
-                    {media.urls?.medium ? <img src={media.urls.medium} alt={media.altText || media.name} loading="lazy" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-slate-400">لا توجد معاينة</span>}
+                    <CampaignMediaImage mediaId={media._id} alt={media.altText || media.name} className="h-full w-full" />
                   </div>
                   <p className="mt-3 truncate text-sm font-black text-slate-900 dark:text-white">{media.name}</p>
                   <p className="mt-1 text-[10px] font-bold text-slate-400">{media.width}×{media.height} · {media.mimeType}</p>

@@ -1,15 +1,20 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/axios.js";
+import { useAuth } from "../store/AuthContext.jsx";
 import CampaignPreview from "../components/CampaignPreview.jsx";
 import CampaignMediaPicker from "../components/CampaignMediaPicker.jsx";
+import CampaignMediaImage from "../components/CampaignMediaImage.jsx";
 import CampaignVisualMap from "../components/CampaignVisualMap.jsx";
 import {
+  CAMPAIGN_TEMPLATE_CATEGORIES,
   CAMPAIGN_TYPES,
+  campaignActionPermissions,
   createCampaignKey,
   flattenCategories,
   fromLocalDateTime,
   PLACEMENT_NAMES,
+  SURFACE_LABELS,
   toLocalDateTime
 } from "../lib/adminCampaigns.js";
 
@@ -20,8 +25,8 @@ const createDraft = {
   priority: 100,
   startAt: "",
   endAt: "",
-  timezone: "Asia/Aden"
-  , status: "draft"
+  timezone: "Asia/Aden",
+  status: "draft"
 };
 
 const createRevision = {
@@ -43,11 +48,24 @@ function fieldError(errors, key) {
   return errors[key] ? <p className="mt-1 text-xs font-bold text-red-600">{errors[key]}</p> : null;
 }
 
+function placementPageForKey(key) {
+  if (key?.startsWith("category.")) return "category";
+  if (key?.startsWith("search.") || key === "popup.search") return "search";
+  if (key === "service.detail") return "service";
+  if (key === "global.notice") return "global";
+  if (key === "app.launch") return "app";
+  if (key === "web.session") return "web";
+  return "home";
+}
+
 export default function AdminCampaignEditor() {
   const api = useApi();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const [placementPage, setPlacementPage] = useState(() => placementPageForKey(searchParams.get("placement")));
+  const [placementPlatform, setPlacementPlatform] = useState("web");
   const isEdit = Boolean(id);
   const [campaign, setCampaign] = useState({ ...createDraft, key: createCampaignKey("campaign") });
   const [revision, setRevision] = useState(createRevision);
@@ -66,6 +84,12 @@ export default function AdminCampaignEditor() {
   const [keyEdited, setKeyEdited] = useState(false);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState(null);
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templateForm, setTemplateForm] = useState({ name: "", category: "banner", description: "" });
+  const [templateErrors, setTemplateErrors] = useState({});
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const savingTemplateRef = useRef(false);
+  const canWriteCampaigns = campaignActionPermissions(user).write;
 
   useEffect(() => {
     let mounted = true;
@@ -80,9 +104,20 @@ export default function AdminCampaignEditor() {
         setCategories(flattenCategories(categoryResponse.data || []));
         const requestedPlacement = searchParams.get("placement");
         if (requestedPlacement) {
+          const selectedPlacement = (placementResponse.data || []).find((item) => item.key === requestedPlacement);
+          setPlacementPage(placementPageForKey(requestedPlacement));
+          setPlacementPlatform(selectedPlacement?.client === "native" ? "native" : "web");
           setRevision((current) => ({
             ...current,
-            placements: [requestedPlacement]
+            placements: [requestedPlacement],
+            targeting: {
+              ...current.targeting,
+              platforms: selectedPlacement?.client === "native"
+                ? ["native"]
+                : selectedPlacement?.client === "web"
+                  ? ["web"]
+                  : ["web", "native"]
+            }
           }));
         }
         const templateId = searchParams.get("templateId");
@@ -141,8 +176,9 @@ export default function AdminCampaignEditor() {
               try {
                 const mediaResponse = await api.get(`/admin/campaign-media/${sourceRevision.content.imageMediaId}`);
                 setSelectedMedia(mediaResponse.data);
-              } catch {
+              } catch (requestError) {
                 setSelectedMedia(null);
+                setError(requestError.response?.data?.error || "تعذر تحميل بيانات الصورة المرتبطة بالحملة.");
               }
             }
           }
@@ -230,6 +266,7 @@ export default function AdminCampaignEditor() {
   };
 
   const save = async ({ publish = false } = {}) => {
+    if (savingTemplateRef.current) return null;
     if (!validate()) {
       setStep(0);
       setError("راجع الحقول المطلوبة قبل الحفظ.");
@@ -249,36 +286,6 @@ export default function AdminCampaignEditor() {
         timezone: campaign.timezone
       };
 
-      const saveTemplate = async () => {
-        const name = window.prompt("اسم القالب المخصص:");
-        if (!name?.trim()) return;
-        const category = window.prompt("تصنيف القالب (banner, popup, feature, service, notice, seasonal, fullscreen):", "banner");
-        if (!category) return;
-        try {
-          await api.post("/admin/campaign-templates", {
-            key: createCampaignKey(name),
-            name: name.trim(),
-            description: revision.content.description || "",
-            type: campaign.type,
-            category,
-            snapshot: {
-              content: revision.content,
-              design: revision.design,
-              cta: revision.cta,
-              links: revision.links,
-              placements: revision.placements,
-              targeting: revision.targeting,
-              frequency: revision.frequency,
-              schedule: revision.schedule
-            }
-          });
-          window.dispatchEvent(new CustomEvent("admin:toast", {
-            detail: { message: "تم حفظ القالب المخصص.", type: "success" }
-          }));
-        } catch (requestError) {
-          setError(requestError.response?.data?.error || "تعذر حفظ القالب.");
-        }
-      };
       if (!activeCampaignId) {
         const response = await api.post("/admin/campaigns", base);
         activeCampaignId = response.data._id;
@@ -293,16 +300,17 @@ export default function AdminCampaignEditor() {
         });
       }
 
-      const payload = {
-        ...revision,
-        campaignType: campaign.type,
-        schedule: { ...revision.schedule, timezone: campaign.timezone }
-      };
+      const payload = { ...revision };
+      delete payload.campaignType;
+      payload.schedule = { ...revision.schedule, timezone: campaign.timezone };
       let activeRevisionId = revisionId;
       if (activeRevisionId) {
         await api.patch(`/admin/campaigns/${activeCampaignId}/revisions/${activeRevisionId}`, payload);
       } else {
-        const response = await api.post(`/admin/campaigns/${activeCampaignId}/revisions`, payload);
+        const response = await api.post(`/admin/campaigns/${activeCampaignId}/revisions`, {
+          ...payload,
+          campaignType: campaign.type
+        });
         activeRevisionId = response.data._id;
         setRevisionId(activeRevisionId);
       }
@@ -320,6 +328,81 @@ export default function AdminCampaignEditor() {
       return null;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openTemplateDialog = () => {
+    const categoryByType = {
+      popup: "popup",
+      banner: "banner",
+      inline: "feed",
+      feed: "feed",
+      notice: "notice",
+      fullscreen: "fullscreen",
+      service_card: "service",
+      push: "update",
+      welcome: "welcome",
+      seasonal: "seasonal",
+      feature_launch: "feature"
+    };
+    const defaultCategory = categoryByType[campaign.type] || "banner";
+    setTemplateForm({
+      name: campaign.name.trim() ? `${campaign.name.trim()} — قالب` : "",
+      category: CAMPAIGN_TEMPLATE_CATEGORIES.some(([value]) => value === defaultCategory) ? defaultCategory : "banner",
+      description: revision.content.description || ""
+    });
+    setTemplateErrors({});
+    setTemplateDialogOpen(true);
+  };
+
+  const saveTemplate = async (event) => {
+    event.preventDefault();
+    if (savingTemplateRef.current || saving || !templateDialogOpen) return;
+    const nextErrors = {};
+    if (!canWriteCampaigns) nextErrors.permission = "لا تملك صلاحية إنشاء قوالب الحملات.";
+    if (!templateForm.name.trim()) nextErrors.name = "اسم القالب مطلوب.";
+    if (templateForm.name.trim().length > 160) nextErrors.name = "اسم القالب لا يتجاوز 160 حرفًا.";
+    if (!CAMPAIGN_TEMPLATE_CATEGORIES.some(([value]) => value === templateForm.category)) {
+      nextErrors.category = "اختر تصنيفًا عربيًا من القائمة.";
+    }
+    if (templateForm.description.length > 1_000) nextErrors.description = "الوصف لا يتجاوز 1000 حرف.";
+    if (!revision.content.title.trim()) nextErrors.content = "أضف عنوان المحتوى قبل حفظه كقالب.";
+    if (!revision.placements.length) nextErrors.placements = "اختر مساحة واحدة على الأقل قبل حفظ القالب.";
+    setTemplateErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+
+    savingTemplateRef.current = true;
+    setSavingTemplate(true);
+    setTemplateErrors({});
+    try {
+      await api.post("/admin/campaign-templates", {
+        key: createCampaignKey(templateForm.name),
+        name: templateForm.name.trim(),
+        description: templateForm.description.trim(),
+        type: campaign.type,
+        category: templateForm.category,
+        snapshot: {
+          content: revision.content,
+          design: revision.design,
+          cta: revision.cta,
+          links: revision.links,
+          placements: revision.placements,
+          targeting: revision.targeting,
+          frequency: revision.frequency,
+          schedule: revision.schedule
+        }
+      });
+      setTemplateDialogOpen(false);
+      window.dispatchEvent(new CustomEvent("admin:toast", {
+        detail: { message: "تم حفظ القالب المخصص.", type: "success" }
+      }));
+    } catch (requestError) {
+      setTemplateErrors({
+        request: requestError.response?.data?.error || "تعذر حفظ القالب. تحقق من الصلاحية والاتصال ثم أعد المحاولة."
+      });
+    } finally {
+      savingTemplateRef.current = false;
+      setSavingTemplate(false);
     }
   };
 
@@ -358,12 +441,12 @@ export default function AdminCampaignEditor() {
           <h1 className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{isEdit ? "تعديل الحملة" : "إنشاء حملة جديدة"}</h1>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="button" disabled={saving} onClick={() => save()} className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-black disabled:opacity-60 dark:border-slate-700">
+          <button type="button" disabled={saving || savingTemplate} onClick={() => save()} className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-black disabled:opacity-60 dark:border-slate-700">
             <span className="block">حفظ المسودة</span>
             <span className="block text-[10px] font-bold text-slate-400">لا تُنشر الحملة</span>
           </button>
-          <button type="button" disabled={saving} onClick={saveTemplate} className="min-h-11 rounded-xl border border-violet-200 px-4 text-sm font-black text-violet-700 disabled:opacity-60 dark:border-violet-900 dark:text-violet-300">حفظ كقالب</button>
-          <button type="button" disabled={saving} onClick={async () => {
+          {canWriteCampaigns && <button type="button" disabled={saving || savingTemplate} onClick={openTemplateDialog} className="min-h-11 rounded-xl border border-violet-200 px-4 text-sm font-black text-violet-700 disabled:opacity-60 dark:border-violet-900 dark:text-violet-300">حفظ كقالب</button>}
+          <button type="button" disabled={saving || savingTemplate} onClick={async () => {
             const result = await save({ publish: true });
             if (result) navigate(`/admin/campaigns/${result.campaignId}`);
           }} className="min-h-11 rounded-xl bg-blue-600 px-5 text-sm font-black text-white disabled:opacity-60">
@@ -405,7 +488,7 @@ export default function AdminCampaignEditor() {
               <div>
                 <label className="text-xs font-black text-slate-500">الصورة</label>
                 <div className="mt-2 flex items-center gap-3 rounded-xl border border-dashed border-slate-300 p-3 dark:border-slate-700">
-                  {selectedMedia?.urls?.medium ? <img src={selectedMedia.urls.medium} alt={selectedMedia.altText || selectedMedia.name} className="h-16 w-24 rounded-lg object-cover" /> : <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-bold text-slate-400 dark:bg-slate-800">لا توجد صورة</div>}
+                  {selectedMedia?._id ? <CampaignMediaImage mediaId={selectedMedia._id} alt={selectedMedia.altText || selectedMedia.name} className="h-16 w-24 overflow-hidden rounded-lg" /> : <div className="flex h-16 w-24 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-bold text-slate-400 dark:bg-slate-800">لا توجد صورة</div>}
                   <div className="flex flex-1 flex-wrap gap-2">
                     <button type="button" onClick={() => setMediaPickerOpen(true)} className="min-h-10 rounded-xl bg-blue-600 px-4 text-xs font-black text-white">اختيار من المكتبة</button>
                     {revision.content.imageMediaId && <button type="button" onClick={() => { updateRevision("content", "imageMediaId", null); setSelectedMedia(null); }} className="min-h-10 rounded-xl border border-red-200 px-4 text-xs font-black text-red-700">إزالة الصورة</button>}
@@ -435,7 +518,19 @@ export default function AdminCampaignEditor() {
           {step === 3 && (
             <div className="space-y-5">
               <div><p className="text-sm font-black text-slate-900 dark:text-white">المساحات الإدارية المتوافقة</p><p className="mt-1 text-xs font-bold text-slate-500">لا تشمل المساحات المدفوعة للمستخدمين.</p></div>
-              <CampaignVisualMap placements={compatiblePlacements} selected={revision.placements} onSelect={togglePlacement} page="home" platform={revision.targeting.platforms.includes("native") && !revision.targeting.platforms.includes("web") ? "native" : "web"} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-black text-slate-500">صفحة المخطط
+                  <select value={placementPage} onChange={(event) => setPlacementPage(event.target.value)} className={`${inputClass} mt-1`}>
+                    {Object.entries(SURFACE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-black text-slate-500">منصة عرض المخطط
+                  <select value={placementPlatform} onChange={(event) => setPlacementPlatform(event.target.value)} className={`${inputClass} mt-1`}>
+                    <option value="web">الموقع</option><option value="native">التطبيق</option>
+                  </select>
+                </label>
+              </div>
+              <CampaignVisualMap placements={compatiblePlacements} selected={revision.placements} onSelect={togglePlacement} page={placementPage} platform={placementPlatform} />
               {fieldError(errors, "placements")}
               <div><label className="text-xs font-black text-slate-500">المنصة</label><div className="mt-2 flex flex-wrap gap-2">{["web", "native"].map((platform) => <button key={platform} type="button" onClick={() => updateRevision("targeting", "platforms", revision.targeting.platforms.includes(platform) ? revision.targeting.platforms.filter((item) => item !== platform) : [...revision.targeting.platforms, platform])} className={`rounded-xl border px-4 py-2 text-sm font-black ${revision.targeting.platforms.includes(platform) ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-500"}`}>{platform === "web" ? "الموقع" : "التطبيق"}</button>)}</div></div>
             </div>
@@ -469,7 +564,7 @@ export default function AdminCampaignEditor() {
             ))}
             <select value={previewTheme} onChange={(event) => setPreviewTheme(event.target.value)} className="rounded-xl border px-3 py-2 text-xs font-black"><option value="adaptive">تكيّف</option><option value="light">فاتح</option><option value="dark">داكن</option></select>
           </div>
-          <CampaignPreview campaign={{ ...campaign, type: campaign.type }} revision={revision} mediaUrl={selectedMedia?.urls?.medium} mode={previewMode} theme={previewTheme} />
+          <CampaignPreview campaign={{ ...campaign, type: campaign.type }} revision={revision} mediaId={selectedMedia?._id || revision.content.imageMediaId} mode={previewMode} theme={previewTheme} />
         </aside>
       </div>
 
@@ -487,6 +582,40 @@ export default function AdminCampaignEditor() {
           setMediaPickerOpen(false);
         }}
       />
+      {templateDialogOpen && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="campaign-template-dialog-title">
+          <form onSubmit={saveTemplate} className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:p-7">
+            <h2 id="campaign-template-dialog-title" className="text-xl font-black text-slate-900 dark:text-white">حفظ المحتوى كقالب</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-500">يحفظ نسخة مستقلة من المحتوى والتصميم والمساحات. التعديلات اللاحقة على الحملة لن تغيّر القالب أو الحملات التي أُنشئت منه.</p>
+            {(templateErrors.request || templateErrors.permission) && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">{templateErrors.request || templateErrors.permission}</div>}
+            {templateErrors.content && <p role="alert" className="mt-3 text-xs font-bold text-red-600">{templateErrors.content}</p>}
+            {templateErrors.placements && <p role="alert" className="mt-2 text-xs font-bold text-red-600">{templateErrors.placements}</p>}
+            <div className="mt-5 space-y-4">
+              <div>
+                <label htmlFor="campaign-template-name" className="mb-1.5 block text-xs font-black text-slate-500">اسم القالب</label>
+                <input id="campaign-template-name" autoFocus maxLength={160} value={templateForm.name} onChange={(event) => setTemplateForm({ ...templateForm, name: event.target.value })} className={inputClass} aria-invalid={Boolean(templateErrors.name)} />
+                {fieldError(templateErrors, "name")}
+              </div>
+              <div>
+                <label htmlFor="campaign-template-category" className="mb-1.5 block text-xs font-black text-slate-500">تصنيف القالب</label>
+                <select id="campaign-template-category" value={templateForm.category} onChange={(event) => setTemplateForm({ ...templateForm, category: event.target.value })} className={inputClass} aria-invalid={Boolean(templateErrors.category)}>
+                  {CAMPAIGN_TEMPLATE_CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                {fieldError(templateErrors, "category")}
+              </div>
+              <div>
+                <label htmlFor="campaign-template-description" className="mb-1.5 block text-xs font-black text-slate-500">وصف القالب</label>
+                <textarea id="campaign-template-description" maxLength={1_000} rows={3} value={templateForm.description} onChange={(event) => setTemplateForm({ ...templateForm, description: event.target.value })} className={`${inputClass} py-3`} aria-invalid={Boolean(templateErrors.description)} />
+                {fieldError(templateErrors, "description")}
+              </div>
+            </div>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row">
+              <button type="button" disabled={savingTemplate} onClick={() => setTemplateDialogOpen(false)} className="min-h-11 flex-1 rounded-xl border border-slate-200 text-sm font-black disabled:opacity-50 dark:border-slate-700">إلغاء</button>
+              <button type="submit" disabled={savingTemplate || saving} className="min-h-11 flex-1 rounded-xl bg-violet-600 text-sm font-black text-white disabled:opacity-50">{savingTemplate ? "جارٍ حفظ القالب..." : "حفظ القالب"}</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

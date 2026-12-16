@@ -51,6 +51,39 @@ export const SURFACE_LABELS = {
   web: "الموقع"
 };
 
+export const CAMPAIGN_TEMPLATE_CATEGORIES = [
+  ["update", "تحديث جديد"],
+  ["feature", "إطلاق ميزة"],
+  ["welcome", "ترحيبية"],
+  ["popup", "منبثق"],
+  ["banner", "بانر رئيسي"],
+  ["category", "بانر فئة"],
+  ["feed", "بين النتائج"],
+  ["service", "خدمة أو شريك"],
+  ["notice", "تنبيه"],
+  ["maintenance", "صيانة"],
+  ["seasonal", "موسمية"],
+  ["fullscreen", "شاشة كاملة"]
+];
+
+export const CAMPAIGN_PLACEMENT_DESCRIPTIONS = {
+  "home.hero": "موضع بانر الحملة في أعلى الصفحة الرئيسية.",
+  "home.services": "موضع حملة ضمن قسم خدمات سوقك.",
+  "home.partner": "بطاقة حملة في قسم تعريف شركاء سوقك.",
+  "home.feed": "موضع بين بطاقات المنتجات في موجز الصفحة الرئيسية.",
+  "category.top": "موضع أعلى صفحة الفئة قبل نتائج المنتجات.",
+  "category.subcategory": "موضع بعد شريط الفئات الفرعية.",
+  "category.feed": "موضع بين نتائج المنتجات في صفحة الفئة.",
+  "search.feed": "موضع بين نتائج البحث.",
+  "global.notice": "شريط تنبيه إداري أعلى محتوى الصفحة.",
+  "service.detail": "بطاقة تعريفية ضمن صفحة خدمة.",
+  "popup.home": "نافذة حملة منبثقة على الصفحة الرئيسية.",
+  "popup.category": "نافذة حملة منبثقة على صفحة الفئة.",
+  "popup.search": "نافذة حملة منبثقة على نتائج البحث.",
+  "app.launch": "شاشة حملة عند فتح التطبيق.",
+  "web.session": "شاشة حملة عند بدء جلسة الموقع."
+};
+
 export function campaignTypeLabel(value) {
   return CAMPAIGN_TYPES.find((item) => item.value === value)?.label || value || "غير محدد";
 }

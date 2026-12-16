@@ -43,6 +43,8 @@ test("campaign editor uses CAM-002 contracts and blocks unsafe links", () => {
   assert.match(source, /السابق/);
   assert.match(source, /التالي/);
   assert.match(source, /حفظ المسودة[\s\S]*لا تُنشر الحملة/);
+  assert.match(source, /delete payload\.campaignType/);
+  assert.match(source, /if \(activeRevisionId\) \{\s*await api\.patch[\s\S]*?else \{\s*const response = await api\.post[\s\S]*\.\.\.payload,\s*campaignType: campaign\.type/);
   assert.doesNotMatch(source, /dangerouslySetInnerHTML/);
 });
 
@@ -52,6 +54,8 @@ test("campaign preview is non-publishing and reusable", () => {
   assert.match(source, /لا تسجل المعاينة أحداثًا ولا تفتح الروابط/);
   assert.match(source, /disabled/);
   assert.doesNotMatch(source, /api\.post|api\.get/);
+  assert.match(source, /flex-wrap items-center justify-between/);
+  assert.doesNotMatch(source, /gap-1\.5 truncate/);
 });
 
 test("campaign details expose only actual lifecycle actions and audit data", () => {
@@ -106,4 +110,45 @@ test("CAM-004 pages and editor integrations are routed and reusable", () => {
   assert.match(templates, /إنشاء مسودة/);
   assert.match(map, /خريطة مساحات الحملات/);
   assert.match(preview, /mode === "tablet"/);
+});
+
+test("campaign template saving stays in editor scope and uses validated Arabic categories", () => {
+  const editor = read("pages/AdminCampaignEditor.jsx");
+  const templates = read("pages/AdminCampaignTemplates.jsx");
+  const shared = read("lib/adminCampaigns.js");
+  assert.match(editor, /const saveTemplate = async/);
+  assert.match(editor, /onSubmit={saveTemplate}/);
+  assert.match(editor, /CAMPAIGN_TEMPLATE_CATEGORIES\.some/);
+  assert.doesNotMatch(editor, /window\.prompt/);
+  assert.match(templates, /CAMPAIGN_TEMPLATE_CATEGORIES\.map/);
+  assert.doesNotMatch(templates, /\bCATEGORIES\.map/);
+  assert.match(shared, /export const CAMPAIGN_TEMPLATE_CATEGORIES = \[/);
+});
+
+test("campaign placement navigation does not also mark the campaign list active", () => {
+  const layout = read("pages/AdminLayout.jsx");
+  assert.match(layout, /end=\{link\.to === "\/admin\/campaigns"\s*\?\s*location\.pathname === "\/admin\/campaigns\/placements\/map"/);
+});
+
+test("native placement map follows screen order and does not invent paid search slots", () => {
+  const source = read("components/CampaignVisualMap.jsx");
+  const nativeSearch = source.split("search: {")[1]?.split("service: {")[0]?.split("native: [")[1]?.split("]")[0];
+  assert.ok(nativeSearch);
+  assert.doesNotMatch(nativeSearch, /kind: "paid"/);
+  assert.match(nativeSearch, /لا يوجد موضع إعلان مدفوع في نتائج البحث بالتطبيق حاليًا/);
+  assert.match(source, /موضع الإعلان الممول بين النتائج بعد النتيجة 12/);
+  assert.match(source, /بعد النتيجة 20: بطاقة الشراء الآمن/);
+  assert.match(source, /وفق مصادر الصفحات المتاحة/);
+});
+
+test("campaign media images use authenticated blob requests and report failures", () => {
+  const image = read("components/CampaignMediaImage.jsx");
+  const preview = read("components/CampaignPreview.jsx");
+  const details = read("pages/AdminCampaignDetails.jsx");
+  assert.match(image, /responseType: "blob"/);
+  assert.match(image, /URL\.createObjectURL/);
+  assert.match(image, /تعذر تحميل الصورة/);
+  assert.match(preview, /<CampaignMediaImage/);
+  assert.match(preview, /mediaId=\{mediaId\}/);
+  assert.match(details, /mediaId=\{\(draftRevision \|\| currentRevision\)\?\.content\?\.imageMediaId\}/);
 });
