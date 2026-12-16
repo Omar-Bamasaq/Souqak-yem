@@ -17,3 +17,17 @@ export function parseMapCoordinates(latitude, longitude) {
   }
   return { valid: true, lat, lng };
 }
+
+export function parsePastedMapCoordinates(value) {
+  const text = String(value || "").trim();
+  if (!text) {
+    return { valid: false, error: "الصق الإحداثيات بصيغة: 14.52098, 49.08873" };
+  }
+
+  const match = text.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (!match) {
+    return { valid: false, error: "الصق الإحداثيات بصيغة Google Maps، مثل: 14.52098, 49.08873" };
+  }
+
+  return parseMapCoordinates(match[1], match[2]);
+}
