@@ -87,32 +87,58 @@ export async function findEligibleAdministrativeCampaigns({
 
   const placement = await AdminCampaignPlacement.findOne({ key: placementKey, enabled: true }).lean();
   if (!placement) return [];
-  const campaigns = await AdminCampaign.find({
-    status: "published",
-    emergencyStopped: false,
-    startAt: { $lte: now },
-    endAt: { $gt: now },
-    currentRevisionId: { $ne: null }
-  })
-    .sort({ priority: -1, createdAt: 1, _id: 1 })
-    .limit(Math.min(Math.max(Number(limit) || 1, 1), 100))
-    .lean();
-
+  const maxResults = Math.min(Math.max(Number(limit) || 1, 1), 100);
+  const cursor = AdminCampaign.aggregate([
+    {
+      $match: {
+        status: "published",
+        emergencyStopped: false,
+        startAt: { $lte: now },
+        endAt: { $gt: now },
+        currentRevisionId: { $ne: null }
+      }
+    },
+    { $sort: { priority: -1, createdAt: 1, _id: 1 } },
+    {
+      $lookup: {
+        from: AdminCampaignRevision.collection.name,
+        let: { campaignId: "$_id", revisionId: "$currentRevisionId" },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ["$_id", "$$revisionId"] },
+                  { $eq: ["$campaignId", "$$campaignId"] },
+                  { $ne: ["$publishedAt", null] },
+                  { $in: [placementKey, "$placements"] }
+                ]
+              }
+            }
+          },
+          { $limit: 1 }
+        ],
+        as: "revision"
+      }
+    },
+    { $unwind: "$revision" }
+  ]).cursor({ batchSize: 100 });
   const eligible = [];
-  for (const campaign of campaigns) {
-    const revision = await AdminCampaignRevision.findOne({
-      _id: campaign.currentRevisionId,
-      campaignId: campaign._id,
-      publishedAt: { $ne: null }
-    }).lean();
-    const result = evaluateAdministrativeCampaignEligibility({
-      campaign,
-      revision,
-      placement,
-      context: { platform, authenticated, categoryId },
-      now
-    });
-    if (result.eligible) eligible.push({ campaign, revision, placement });
+  try {
+    for await (const candidate of cursor) {
+      const { revision, ...campaign } = candidate;
+      const result = evaluateAdministrativeCampaignEligibility({
+        campaign,
+        revision,
+        placement,
+        context: { platform, authenticated, categoryId },
+        now
+      });
+      if (result.eligible) eligible.push({ campaign, revision, placement });
+      if (eligible.length >= maxResults) break;
+    }
+  } finally {
+    await cursor.close();
   }
   return eligible;
 }

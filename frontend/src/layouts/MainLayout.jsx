@@ -14,8 +14,8 @@ import InterstitialCampaign from "../components/InterstitialCampaign.jsx";
 import { useAuth } from "../store/AuthContext.jsx";
 import { getWalletServicesBackTarget } from "../lib/walletServicesNavigation.js";
 import { AD_COMMISSION_ENABLED } from "../config/commission.js";
-import ServiceFeatureCarousel from "../components/ServiceFeatureCarousel.jsx";
-import { getServicePageBanner } from "../lib/serviceFeatureBanners.js";
+import PaidPromotionBanner from "../components/PaidPromotionBanner.jsx";
+import { getServiceCampaignPlacement, isPaidPromotionPath } from "../lib/serviceCampaignRoutes.js";
 import { CHROME_NOTICE_DISMISSED_KEY, shouldShowChromeBrowserNotice } from "../utils/chromeBrowserNotice.js";
 import { ensureCsrfToken } from "../api/csrf.js";
 import AdministrativeCampaignPopup from "../components/AdministrativeCampaignPopup.jsx";
@@ -61,7 +61,8 @@ export default function MainLayout() {
   const navigate = useNavigate();
   const isMessagesRoute = location.pathname.startsWith("/messages");
   const isAdminRoute = location.pathname.startsWith("/admin");
-  const serviceBanner = getServicePageBanner(location.pathname);
+  const servicePlacementKey = getServiceCampaignPlacement(location.pathname);
+  const showPaidPromotion = isPaidPromotionPath(location.pathname);
   const hasDedicatedBackLink = location.pathname.startsWith("/wallet-services/order/")
     || location.pathname === "/wallet-services/custom-order";
   const backTarget = getWalletServicesBackTarget(location.pathname, location.search);
@@ -72,10 +73,10 @@ export default function MainLayout() {
   const showBack = location.pathname !== "/" && !location.pathname.startsWith("/admin") && !hasDedicatedBackLink;
   const trackedVisitorRef = useRef(false);
   const globalNotice = useCampaignPlacement("global.notice");
-  const serviceCampaign = useCampaignPlacement(
-    "service.detail",
-    null
-  );
+  const serviceCampaign = useCampaignPlacement(servicePlacementKey);
+  const legacyServiceCampaign = useCampaignPlacement(servicePlacementKey ? "service.detail" : null);
+  const activeServiceCampaign = serviceCampaign.campaigns.length ? serviceCampaign : legacyServiceCampaign;
+  const activeServicePlacement = serviceCampaign.campaigns.length ? servicePlacementKey : "service.detail";
 
   const [toast, setToast] = useState({ open: false, message: "", type: "info" });
   const [showChromeBrowserNotice, setShowChromeBrowserNotice] = useState(() => shouldShowChromeBrowserNotice());
@@ -227,17 +228,17 @@ export default function MainLayout() {
             </button>
           </div>
         )}
-        {!isAdminRoute && serviceBanner && serviceCampaign.campaigns.map((campaign) => (
+        {!isAdminRoute && servicePlacementKey && activeServiceCampaign.campaigns.map((campaign) => (
           <div key={`service-${campaign.id}`} className="mb-4 sm:mb-6">
             <CampaignDeliveryCard
               campaign={campaign}
-              placement="service.detail"
-              recordEvent={serviceCampaign.recordEvent}
+              placement={activeServicePlacement}
+              recordEvent={activeServiceCampaign.recordEvent}
             />
           </div>
         ))}
-        {!isChatRoom && serviceBanner && location.pathname !== "/seller/subscriptions" && (
-          <ServiceFeatureCarousel variant="service" className="mb-4 sm:mb-6" />
+        {!isChatRoom && !isAdminRoute && showPaidPromotion && (
+          <PaidPromotionBanner variant="service" className="mb-4 sm:mb-6" />
         )}
         <div id="service-page-content" className={isChatRoom ? "min-h-0 flex-1 overflow-hidden" : ""}><Outlet /></div>
       </main>

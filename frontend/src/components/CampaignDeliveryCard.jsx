@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import CampaignTypeIcon from "./CampaignTypeIcon.jsx";
+import ServiceIllustration from "./ServiceIllustration.jsx";
 import { getExternalLinkHost } from "../utils/untrustedExternalLink.js";
+
+const isSafeHexColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 
 function campaignApiUrl(path) {
   if (!path) return "";
@@ -34,6 +37,7 @@ export default function CampaignDeliveryCard({
   const content = campaign?.content || {};
   const design = campaign?.design || {};
   const cta = campaign?.cta || {};
+  const layout = design?.layout || "standard";
   const image = previewMediaElement
     ? "preview"
     : campaign?.media?.urls?.medium || campaign?.media?.urls?.large || campaign?.media?.urls?.original;
@@ -47,8 +51,6 @@ export default function CampaignDeliveryCard({
   }, [campaign, categoryId, dismissed, image, imageLoaded, preview, recordEvent]);
 
   if (!campaign || dismissed) return null;
-  if (image && imageFailed) return null;
-
   const destination = cta.url || null;
   const isSafeExternal = destination && /^https?:\/\//i.test(destination) && getExternalLinkHost(destination);
   const isSafeInternal = isInternalUrl(destination);
@@ -77,12 +79,15 @@ export default function CampaignDeliveryCard({
   const banner = ["banner", "welcome", "seasonal", "feature_launch"].includes(type);
   const popup = type === "popup";
 
+  const structuredCampaign = layout === "service_promo" || layout === "partner";
+  const actionBackground = layout === "service_promo" ? "#ffffff" : design.accentColor || "#2563eb";
+  const actionColor = layout === "service_promo" ? "#0f172a" : "#ffffff";
   const actionElement = cta.label && (isSafeInternal || isSafeExternal)
     ? isSafeInternal
       ? preview
-        ? <span className="inline-flex min-h-10 max-w-full items-center justify-center rounded-xl px-4 py-2 text-sm font-black text-white" style={{ backgroundColor: design.accentColor || "#2563eb" }}>{cta.label}</span>
-        : <Link to={destination} onClick={followDestination} className="inline-flex min-h-10 max-w-full items-center justify-center rounded-xl px-4 py-2 text-sm font-black text-white" style={{ backgroundColor: design.accentColor || "#2563eb" }}>{cta.label}</Link>
-      : <button type="button" onClick={preview ? undefined : followDestination} disabled={preview} className="min-h-10 max-w-full rounded-xl px-4 py-2 text-sm font-black text-white disabled:opacity-90" style={{ backgroundColor: design.accentColor || "#2563eb" }}>{cta.label}</button>
+        ? <span className="inline-flex min-h-10 max-w-full items-center justify-center rounded-xl px-4 py-2 text-sm font-black" style={{ backgroundColor: actionBackground, color: actionColor }}>{cta.label}</span>
+        : <Link to={destination} onClick={followDestination} className="inline-flex min-h-10 max-w-full items-center justify-center rounded-xl px-4 py-2 text-sm font-black" style={{ backgroundColor: actionBackground, color: actionColor }}>{cta.label}</Link>
+      : <button type="button" onClick={preview ? undefined : followDestination} disabled={preview} className="min-h-10 max-w-full rounded-xl px-4 py-2 text-sm font-black disabled:opacity-90" style={{ backgroundColor: actionBackground, color: actionColor }}>{cta.label}</button>
     : null;
 
   if (notice) {
@@ -137,7 +142,7 @@ export default function CampaignDeliveryCard({
               className="h-44 w-full sm:h-full sm:min-h-52"
               onLoad={() => setImageLoaded(true)}
               style={{ objectFit: design.imageFit === "contain" ? "contain" : "cover", objectPosition: design.imagePosition || "center" }}
-              onError={(event) => { event.currentTarget.hidden = true; setImageFailed(true); if (!preview) recordEvent?.(campaign, "error", categoryId); }}
+              onError={(event) => { event.currentTarget.hidden = true; setImageFailed(true); setImageLoaded(true); if (!preview) recordEvent?.(campaign, "error", categoryId); }}
             />}
             <div className="flex min-w-0 flex-col justify-center p-4 text-right sm:p-6">
               {content.title && <h2 className="break-words text-lg font-black leading-7 sm:text-2xl sm:leading-9">{content.title}</h2>}
@@ -152,6 +157,95 @@ export default function CampaignDeliveryCard({
             {actionElement && <div className="mt-4">{actionElement}</div>}
           </div>
         )}
+      </article>
+    );
+  }
+
+  if (structuredCampaign) {
+    const gradient = design.gradient || {};
+    const gradientStops = [gradient.start, gradient.middle, gradient.end];
+    const surfaceStyle = layout === "service_promo" && gradientStops.every(isSafeHexColor)
+      ? {
+          backgroundColor: gradientStops[0],
+          backgroundImage: `linear-gradient(110deg, ${gradientStops.join(", ")})`,
+          color: design.textColor || "#ffffff"
+        }
+      : {
+          backgroundColor: design.backgroundColor || undefined,
+          color: design.textColor || undefined,
+          borderColor: design.accentColor || undefined
+        };
+    const imageElement = image && !imageFailed
+      ? previewMediaElement || (
+          <img
+            src={campaignApiUrl(image)}
+            alt={content.altText || content.title || "صورة الحملة"}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full rounded-2xl bg-white/90 p-3 object-contain sm:p-5"
+            onLoad={() => setImageLoaded(true)}
+            onError={(event) => {
+              event.currentTarget.hidden = true;
+              setImageFailed(true);
+              setImageLoaded(true);
+              if (!preview) recordEvent?.(campaign, "error", categoryId);
+            }}
+          />
+        )
+      : content.illustration
+        ? <ServiceIllustration id={content.illustration} className="h-full w-full drop-shadow-xl" />
+        : null;
+
+    return (
+      <article
+        dir="rtl"
+        className={`relative min-w-0 overflow-hidden rounded-2xl border shadow-sm sm:rounded-3xl ${
+          layout === "service_promo"
+            ? "border-white/20"
+            : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+        }`}
+        style={surfaceStyle}
+        aria-label={layout === "partner" ? "شريك سوقك" : "خدمة من سوقك"}
+        data-placement={placement}
+      >
+        <div className={`grid min-w-0 grid-cols-1 items-center gap-3 p-4 sm:gap-6 sm:p-6 ${
+          imageElement ? "sm:grid-cols-[minmax(0,1.15fr)_minmax(200px,0.85fr)]" : ""
+        }`}>
+          <div className="min-w-0">
+            {content.eyebrow && (
+              <p className={`mb-1 inline-flex max-w-full items-center rounded-full px-3 py-1 text-[10px] font-black sm:mb-2 sm:text-xs ${
+                layout === "service_promo" ? "bg-white/15 text-white" : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+              }`}>
+                {content.eyebrow}
+              </p>
+            )}
+            {content.title && <h2 className="break-words text-base font-black leading-7 sm:text-2xl sm:leading-9">{content.title}</h2>}
+            {content.description && <p className="mt-1 break-words text-xs font-medium leading-5 opacity-90 sm:mt-2 sm:text-sm sm:leading-6">{content.description}</p>}
+            {content.detailHeading && <h3 className="mt-3 break-words text-xs font-black leading-5 sm:mt-4 sm:text-sm">{content.detailHeading}</h3>}
+            {Array.isArray(content.detailPoints) && content.detailPoints.length > 0 && (
+              <ul className={`mt-2 grid min-w-0 gap-1.5 text-[11px] font-semibold leading-5 sm:grid-cols-2 sm:gap-2 sm:text-xs ${
+                layout === "service_promo" ? "text-white/95" : "text-slate-600 dark:text-slate-300"
+              }`}>
+                {content.detailPoints.map((point, index) => (
+                  <li key={`${campaign.id}-detail-${index}`} className="flex min-w-0 items-start gap-2">
+                    <span aria-hidden="true" className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
+                      layout === "service_promo" ? "bg-white" : "bg-blue-500"
+                    }`} />
+                    <span className="min-w-0 break-words">{point}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {actionElement && <div className="mt-4">{actionElement}</div>}
+          </div>
+          {imageElement && (
+            <div className={`mx-auto flex h-28 w-full max-w-sm items-center justify-center sm:h-40 ${
+              layout === "service_promo" ? "text-white" : ""
+            }`}>
+              {imageElement}
+            </div>
+          )}
+        </div>
       </article>
     );
   }

@@ -258,8 +258,10 @@ export async function runAtomicPrerender({ distDirectory, generate }) {
       await fs.rename(stagingDirectory, resolvedDist);
       stagingPromoted = true;
     } catch (error) {
-      await fs.rename(backupDirectory, resolvedDist);
-      oldDistMoved = false;
+      if (oldDistMoved && !(await pathExists(resolvedDist))) {
+        await fs.rename(backupDirectory, resolvedDist);
+        oldDistMoved = false;
+      }
       throw error;
     }
 

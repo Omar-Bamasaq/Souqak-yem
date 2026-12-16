@@ -11,9 +11,11 @@ function assertObjectId(value, name) {
   if (!mongoose.isObjectIdOrHexString(value)) throw new Error(`Invalid ${name}`);
 }
 
-export async function createAdministrativeCampaignDraft({ actorId, input }) {
+export async function createAdministrativeCampaignDraft({ actorId, input, campaignId = null }) {
   assertObjectId(actorId, "actor ID");
+  if (campaignId) assertObjectId(campaignId, "campaign ID");
   return AdminCampaign.create({
+    ...(campaignId ? { _id: campaignId } : {}),
     key: input.key,
     name: input.name,
     type: input.type,

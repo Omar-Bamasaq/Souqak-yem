@@ -12,13 +12,12 @@ const PAGE_LAYOUTS = {
     web: [
       { kind: "section", label: "البانر الرئيسي وعبارة الترحيب والبحث" },
       { kind: "placement", key: "home.hero" },
-      { kind: "section", label: "شريط الخدمات والميزات" },
+      { kind: "section", label: "شرائح الخدمات الترويجية" },
+      { kind: "placement", key: "home.services" },
       { kind: "section", label: "المزادات وتقييم المنصة" },
       { kind: "placement", key: "home.partner" },
-      { kind: "section", label: "تعريف شركاء سوقك وبطاقات الثقة" },
+      { kind: "section", label: "بطاقات الثقة" },
       { kind: "section", label: "تصفح الفئات" },
-      { kind: "section", label: "خدمات سوقك" },
-      { kind: "placement", key: "home.services" },
       { kind: "section", label: "المتاجر الموثقة والعناصر التي شوهدت مؤخرًا" },
       { kind: "section", label: "الفئات الرئيسية وأحدث الإعلانات" },
       { kind: "placement", key: "home.feed" },
@@ -87,6 +86,16 @@ const PAGE_LAYOUTS = {
     web: [
       { kind: "section", label: "عنوان صفحة الخدمة ووصفها" },
       { kind: "placement", key: "service.detail" },
+      { kind: "placement", key: "service.secure-deal" },
+      { kind: "placement", key: "service.store" },
+      { kind: "placement", key: "service.family-production" },
+      { kind: "placement", key: "service.wallet-services" },
+      { kind: "placement", key: "service.verification" },
+      { kind: "placement", key: "service.seller-services" },
+      { kind: "placement", key: "service.wallet" },
+      { kind: "placement", key: "service.referrals" },
+      { kind: "placement", key: "service.auctions" },
+      { kind: "placement", key: "service.quote-requests" },
       { kind: "section", label: "التفاصيل والإجراءات" }
     ],
     native: [

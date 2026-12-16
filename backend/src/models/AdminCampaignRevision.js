@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
-import { ADMIN_CAMPAIGN_TYPES } from "../config/adminCampaigns.js";
+import {
+  ADMIN_CAMPAIGN_ILLUSTRATIONS,
+  ADMIN_CAMPAIGN_TYPES
+} from "../config/adminCampaigns.js";
 import { isCampaignKey, isSafeCampaignText, isSafeCampaignUrl } from "../utils/adminCampaignValidation.js";
 
 const linkSchema = new mongoose.Schema(
@@ -18,6 +21,15 @@ const linkSchema = new mongoose.Schema(
       validate: { validator: isSafeCampaignUrl, message: "Unsafe campaign URL" }
     },
     kind: { type: String, enum: ["internal", "external"], required: true }
+  },
+  { _id: false }
+);
+
+const gradientSchema = new mongoose.Schema(
+  {
+    start: { type: String, match: /^#[0-9a-fA-F]{6}$/ },
+    middle: { type: String, match: /^#[0-9a-fA-F]{6}$/ },
+    end: { type: String, match: /^#[0-9a-fA-F]{6}$/ }
   },
   { _id: false }
 );
@@ -48,6 +60,38 @@ const adminCampaignRevisionSchema = new mongoose.Schema(
         validate: { validator: isSafeCampaignText, message: "Unsafe campaign description" }
       },
       icon: { type: String, default: null, maxlength: 128 },
+      eyebrow: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 100,
+        validate: { validator: isSafeCampaignText, message: "Unsafe campaign eyebrow" }
+      },
+      detailHeading: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 160,
+        validate: { validator: isSafeCampaignText, message: "Unsafe campaign detail heading" }
+      },
+      detailPoints: {
+        type: [{
+          type: String,
+          trim: true,
+          maxlength: 1_000,
+          validate: { validator: isSafeCampaignText, message: "Unsafe campaign detail point" }
+        }],
+        default: [],
+        validate: {
+          validator: (values) => values.length <= 3,
+          message: "Campaign detail points are limited to three"
+        }
+      },
+      illustration: {
+        type: String,
+        enum: [...ADMIN_CAMPAIGN_ILLUSTRATIONS, null],
+        default: null
+      },
       imageMediaId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "AdminCampaignMedia",
@@ -59,7 +103,8 @@ const adminCampaignRevisionSchema = new mongoose.Schema(
       backgroundColor: { type: String, default: null, maxlength: 24 },
       textColor: { type: String, default: null, maxlength: 24 },
       accentColor: { type: String, default: null, maxlength: 24 },
-      layout: { type: String, enum: ["standard", "compact", "hero", "modal", "notice"], default: "standard" },
+      gradient: { type: gradientSchema, default: undefined },
+      layout: { type: String, enum: ["standard", "compact", "hero", "modal", "notice", "service_promo", "partner"], default: "standard" },
       textAlign: { type: String, enum: ["right", "center", "left"], default: "right" },
       imageFit: { type: String, enum: ["cover", "contain"], default: "cover" },
       imagePosition: { type: String, enum: ["right", "center", "left", "top", "bottom"], default: "center" }
@@ -149,6 +194,10 @@ adminCampaignRevisionSchema.pre("validate", function () {
     const internal = this.cta.kind === "internal" && this.cta.url.startsWith("/");
     const external = this.cta.kind === "external" && /^https?:\/\//i.test(this.cta.url);
     if (!internal && !external) this.invalidate("cta.url", "CTA kind does not match its URL");
+  }
+  if (this.design?.layout === "service_promo"
+    && !["start", "middle", "end"].every((key) => /^#[0-9a-fA-F]{6}$/.test(this.design.gradient?.[key] || ""))) {
+    this.invalidate("design.gradient", "Service promo layouts require a complete safe gradient");
   }
 });
 

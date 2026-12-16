@@ -30,8 +30,8 @@ const createDraft = {
 };
 
 const createRevision = {
-  content: { title: "", description: "", icon: null, imageMediaId: null },
-  design: { theme: "adaptive", layout: "standard", backgroundColor: "#ffffff", textColor: "#0f172a", accentColor: "#2563eb", textAlign: "right", imageFit: "cover", imagePosition: "center" },
+  content: { title: "", description: "", icon: null, eyebrow: "", detailHeading: "", detailPoints: [], illustration: null, imageMediaId: null },
+  design: { theme: "adaptive", layout: "standard", backgroundColor: "#ffffff", textColor: "#0f172a", accentColor: "#2563eb", gradient: null, textAlign: "right", imageFit: "cover", imagePosition: "center" },
   cta: { label: "", url: "", kind: "internal" },
   links: [],
   mediaIds: [],
@@ -43,6 +43,18 @@ const createRevision = {
 };
 
 const STEPS = ["المعلومات", "المحتوى", "التصميم", "المكان", "الجمهور", "المراجعة"];
+const ILLUSTRATIONS = [
+  ["secure-deal", "الشراء الآمن — أمانة"],
+  ["store", "إنشاء متجر"],
+  ["family-production", "صناعات سوقك"],
+  ["wallet-services", "الخدمات الرقمية — تمام باي"],
+  ["verification", "توثيق الحسابات"],
+  ["seller-services", "خدمات البائع"],
+  ["wallet", "المحفظة"],
+  ["referrals", "الإحالات والسفراء"],
+  ["auctions", "المزادات"],
+  ["quote-requests", "تسعيرة سوقك"]
+];
 
 function fieldError(errors, key) {
   return errors[key] ? <p className="mt-1 text-xs font-bold text-red-600">{errors[key]}</p> : null;
@@ -51,7 +63,7 @@ function fieldError(errors, key) {
 function placementPageForKey(key) {
   if (key?.startsWith("category.")) return "category";
   if (key?.startsWith("search.") || key === "popup.search") return "search";
-  if (key === "service.detail") return "service";
+  if (key === "service.detail" || key?.startsWith("service.")) return "service";
   if (key === "global.notice") return "global";
   if (key === "app.launch") return "app";
   if (key === "web.session") return "web";
@@ -228,6 +240,10 @@ export default function AdminCampaignEditor() {
     if (!campaign.startAt || !campaign.endAt || new Date(campaign.endAt) <= new Date(campaign.startAt)) next.endAt = "تاريخ النهاية يجب أن يكون بعد البداية.";
     if (!revision.content.title.trim()) next.title = "عنوان المحتوى مطلوب.";
     if (!revision.placements.length) next.placements = "اختر مساحة واحدة على الأقل.";
+    if (revision.design.layout === "service_promo"
+      && !["start", "middle", "end"].every((key) => /^#[0-9a-f]{6}$/i.test(revision.design.gradient?.[key] || ""))) {
+      next.gradient = "أكمل ألوان التدرج الثلاثة قبل الحفظ.";
+    }
     if (revision.cta.url && revision.cta.kind === "internal" && !revision.cta.url.startsWith("/")) next.ctaUrl = "الرابط الداخلي يجب أن يبدأ بـ /.";
     if (revision.cta.url && revision.cta.kind === "external" && !/^https?:\/\//i.test(revision.cta.url)) next.ctaUrl = "الرابط الخارجي يجب أن يبدأ بـ http أو https.";
     setErrors(next);
@@ -242,6 +258,10 @@ export default function AdminCampaignEditor() {
       if (!campaign.startAt || !campaign.endAt || new Date(campaign.endAt) <= new Date(campaign.startAt)) next.endAt = "تاريخ النهاية يجب أن يكون بعد البداية.";
     }
     if (index === 1 && !revision.content.title.trim()) next.title = "عنوان المحتوى مطلوب.";
+    if (index === 2 && revision.design.layout === "service_promo"
+      && !["start", "middle", "end"].every((key) => /^#[0-9a-f]{6}$/i.test(revision.design.gradient?.[key] || ""))) {
+      next.gradient = "أكمل ألوان التدرج الثلاثة قبل الانتقال.";
+    }
     if (index === 3 && !revision.placements.length) next.placements = "اختر مساحة واحدة على الأقل.";
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -250,7 +270,9 @@ export default function AdminCampaignEditor() {
   const stepComplete = (index) => {
     if (index === 0) return Boolean(campaign.name.trim() && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(campaign.key) && campaign.startAt && campaign.endAt && new Date(campaign.endAt) > new Date(campaign.startAt));
     if (index === 1) return Boolean(revision.content.title.trim());
-    if (index === 2) return Boolean(revision.design.theme && revision.design.layout);
+    if (index === 2) return Boolean(revision.design.theme && revision.design.layout
+      && (revision.design.layout !== "service_promo"
+        || ["start", "middle", "end"].every((key) => /^#[0-9a-f]{6}$/i.test(revision.design.gradient?.[key] || ""))));
     if (index === 3) return revision.placements.length > 0 && revision.targeting.platforms.length > 0;
     if (index === 4) return Boolean(revision.targeting.audience);
     return false;
@@ -300,7 +322,8 @@ export default function AdminCampaignEditor() {
         });
       }
 
-      const payload = { ...revision };
+      const payload = { ...revision, design: { ...revision.design } };
+      if (!payload.design.gradient) delete payload.design.gradient;
       delete payload.campaignType;
       payload.schedule = { ...revision.schedule, timezone: campaign.timezone };
       let activeRevisionId = revisionId;
@@ -375,6 +398,8 @@ export default function AdminCampaignEditor() {
     setSavingTemplate(true);
     setTemplateErrors({});
     try {
+      const templateDesign = { ...revision.design };
+      if (!templateDesign.gradient) delete templateDesign.gradient;
       await api.post("/admin/campaign-templates", {
         key: createCampaignKey(templateForm.name),
         name: templateForm.name.trim(),
@@ -383,7 +408,7 @@ export default function AdminCampaignEditor() {
         category: templateForm.category,
         snapshot: {
           content: revision.content,
-          design: revision.design,
+          design: templateDesign,
           cta: revision.cta,
           links: revision.links,
           placements: revision.placements,
@@ -484,7 +509,11 @@ export default function AdminCampaignEditor() {
             <div className="grid gap-5 md:grid-cols-2">
               <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">العنوان الظاهر للمستخدم</label><input value={revision.content.title} onChange={(event) => updateRevision("content", "title", event.target.value)} className={inputClass} />{fieldError(errors, "title")}</div>
               <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">الوصف</label><textarea rows="4" value={revision.content.description} onChange={(event) => updateRevision("content", "description", event.target.value)} className={`${inputClass} py-3`} /></div>
+              <div><label className="text-xs font-black text-slate-500">عبارة تمهيدية</label><input value={revision.content.eyebrow || ""} onChange={(event) => updateRevision("content", "eyebrow", event.target.value)} className={inputClass} /></div>
+              <div><label className="text-xs font-black text-slate-500">عنوان النقاط التوضيحية</label><input value={revision.content.detailHeading || ""} onChange={(event) => updateRevision("content", "detailHeading", event.target.value)} className={inputClass} /></div>
+              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">النقاط التوضيحية</label><textarea rows="3" value={(revision.content.detailPoints || []).join("\n")} onChange={(event) => updateRevision("content", "detailPoints", event.target.value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean).slice(0, 3))} placeholder={"اكتب نقطة في كل سطر (حتى 3 نقاط)"} className={`${inputClass} py-3`} /></div>
               <div><label className="text-xs font-black text-slate-500">الأيقونة (رمز نصي)</label><input value={revision.content.icon || ""} onChange={(event) => updateRevision("content", "icon", event.target.value)} placeholder="مثال: 🎉" className={inputClass} /></div>
+              <div><label className="text-xs font-black text-slate-500">رسم توضيحي جاهز</label><select value={revision.content.illustration || ""} onChange={(event) => updateRevision("content", "illustration", event.target.value || null)} className={inputClass}><option value="">بدون رسم توضيحي</option>{ILLUSTRATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><p className="mt-1 text-[10px] font-bold text-slate-400">رسوم موثوقة ومحددة مسبقًا؛ لا يقبل النظام شيفرات رسومية يرفعها المستخدم.</p></div>
               <div>
                 <label className="text-xs font-black text-slate-500">الصورة</label>
                 <div className="mt-2 flex items-center gap-3 rounded-xl border border-dashed border-slate-300 p-3 dark:border-slate-700">
@@ -505,13 +534,29 @@ export default function AdminCampaignEditor() {
           {step === 2 && (
             <div className="grid gap-5 md:grid-cols-2">
               <div><label className="text-xs font-black text-slate-500">نمط العرض</label><select value={revision.design.theme} onChange={(event) => updateRevision("design", "theme", event.target.value)} className={inputClass}><option value="adaptive">تكيّف تلقائي</option><option value="light">فاتح</option><option value="dark">داكن</option></select></div>
-              <div><label className="text-xs font-black text-slate-500">التخطيط</label><select value={revision.design.layout} onChange={(event) => updateRevision("design", "layout", event.target.value)} className={inputClass}><option value="standard">قياسي</option><option value="compact">مضغوط</option><option value="hero">رئيسي</option><option value="modal">منبثق</option><option value="notice">تنبيه</option></select></div>
+              <div><label className="text-xs font-black text-slate-500">التخطيط</label><select value={revision.design.layout} onChange={(event) => {
+                const layout = event.target.value;
+                updateRevision("design", "layout", layout);
+                if (layout === "service_promo" && !revision.design.gradient) {
+                  updateRevision("design", "gradient", { start: "#047857", middle: "#0f766e", end: "#155e75" });
+                }
+              }} className={inputClass}><option value="standard">قياسي</option><option value="compact">مضغوط</option><option value="hero">رئيسي</option><option value="modal">منبثق</option><option value="notice">تنبيه</option><option value="service_promo">ترويج خدمة بتدرج</option><option value="partner">تعريف بشريك</option></select></div>
               <div><label className="text-xs font-black text-slate-500">محاذاة النص</label><select value={revision.design.textAlign || "right"} onChange={(event) => updateRevision("design", "textAlign", event.target.value)} className={inputClass}><option value="right">يمين</option><option value="center">وسط</option><option value="left">يسار</option></select></div>
               <div><label className="text-xs font-black text-slate-500">طريقة احتواء الصورة</label><select value={revision.design.imageFit || "cover"} onChange={(event) => updateRevision("design", "imageFit", event.target.value)} className={inputClass}><option value="cover">ملء المساحة مع القص</option><option value="contain">إظهار الصورة كاملة</option></select></div>
               <div><label className="text-xs font-black text-slate-500">موضع القص</label><select value={revision.design.imagePosition || "center"} onChange={(event) => updateRevision("design", "imagePosition", event.target.value)} className={inputClass}><option value="center">وسط</option><option value="right">يمين</option><option value="left">يسار</option><option value="top">أعلى</option><option value="bottom">أسفل</option></select></div>
               {["backgroundColor", "textColor", "accentColor"].map((key) => (
                 <div key={key}><label className="text-xs font-black text-slate-500">{key === "backgroundColor" ? "لون الخلفية" : key === "textColor" ? "لون النص" : "اللون المميز"}</label><div className="flex gap-2"><input type="color" value={revision.design[key]} onChange={(event) => updateRevision("design", key, event.target.value)} className="h-11 w-14 rounded-xl border p-1" /><input value={revision.design[key]} onChange={(event) => updateRevision("design", key, event.target.value)} className={inputClass} /></div></div>
               ))}
+              {revision.design.layout === "service_promo" && (
+                <div className="grid gap-3 md:col-span-2 md:grid-cols-3">
+                  {["start", "middle", "end"].map((key, index) => {
+                    const gradient = revision.design.gradient || { start: "#047857", middle: "#0f766e", end: "#155e75" };
+                    return <label key={key} className="text-xs font-black text-slate-500">{["بداية التدرج", "منتصف التدرج", "نهاية التدرج"][index]}<div className="mt-1 flex gap-2"><input type="color" value={gradient[key]} onChange={(event) => updateRevision("design", "gradient", { ...gradient, [key]: event.target.value })} className="h-11 w-14 rounded-xl border p-1" /><input value={gradient[key]} onChange={(event) => updateRevision("design", "gradient", { ...gradient, [key]: event.target.value })} className={inputClass} /></div></label>;
+                  })}
+                  <p className="md:col-span-3 text-[10px] font-bold text-slate-400">يُستخدم هذا التدرج للخلفية، وتبقى نصوص المعاينة والعرض مقيدة بألوان آمنة.</p>
+                  {fieldError(errors, "gradient")}
+                </div>
+              )}
             </div>
           )}
 

@@ -1,5 +1,7 @@
 # مراجعة النظام الحالي — CAM-000
 
+> أقسام CAM-000 أدناه لقطة تاريخية قبل التنفيذ. إعادة التحقق ونتيجة الترحيل الحالية موثقتان في §11.
+
 > التحقق أدناه من الفرع `main` عند الالتزام `92ffe17` ومن فرع `feature/native-android` عند `65d45ff`. ما لا يوجد في الكود مُسمى صراحةً «غير متحقق».
 
 ## 1. ملخص تنفيذي
@@ -115,3 +117,34 @@
 - لا توجد بيانات إنتاج أو بيئة متصلة في الفحص؛ لذلك لم يُتحقق من بيانات فعلية أو إعدادات VAPID أو حجم الحملات.
 - لم تُنفذ اختبارات شاملة؛ تم الرجوع إلى اختبارات مخصصة موجودة ومراجعة مصدرية.
 - الفرع الأصلي فحص في worktree منفصل دون تعديل.
+
+## 11. إعادة التحقق والتصنيف — CAM-006
+
+المصادر أدناه هي المواضع القديمة قبل الترحيل. التصنيف يخص المحتوى الترويجي، ولا يعني نقل الوظيفة الأساسية أو تعديل بياناتها.
+
+| المحتوى | المصدر/المكوّن والصفحة | التصنيف | مفتاح CAM-006 | المساحة |
+|---|---|---|---|---|
+| الشراء الآمن في بطاقة الخدمة | `frontend/src/lib/serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/secure-deal-explanation` | مختلط: البطاقة تسويقية؛ مسار الشرح والوساطة وظيفة باقية | `legacy-service-secure-deal` | `home.services`, `service.secure-deal` |
+| إنشاء متجر | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/seller/store/create` | تسويقي قابل للترحيل؛ نموذج الإنشاء محفوظ | `legacy-service-store` | `home.services`, `service.store` |
+| صناعات سوقك | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/family-production/register` | تسويقي قابل للترحيل؛ التسجيل محفوظ | `legacy-service-family-production` | `home.services`, `service.family-production` |
+| الخدمات الرقمية وتمام باي | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/wallet-services`, `Partners.jsx` | مختلط: تعريف الشريك/الخدمات تسويقي؛ مسارات الطلب ومعلومة الدفع الحالية محفوظة | `legacy-service-wallet-services` | `home.services`, `service.wallet-services` |
+| توثيق الحساب | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/seller/verification` | تسويقي قابل للترحيل؛ إجراء التوثيق محفوظ | `legacy-service-verification` | `home.services`, `service.verification` |
+| خدمات البائع | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/seller/subscriptions` | تسويقي قابل للترحيل؛ وظائف البائع محفوظة | `legacy-service-seller-services` | `home.services`, `service.seller-services` |
+| المحفظة | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/wallet` | مختلط: البطاقة تسويقية؛ الأرصدة والمعاملات ليست حملة | `legacy-service-wallet` | `home.services`, `service.wallet` |
+| السفراء والإحالات | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/referrals` | مختلط: الدعوة تسويقية؛ الأهلية والعمولات محمية | `legacy-service-referrals` | `home.services`, `service.referrals` |
+| المزادات | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/auctions` | مختلط: البطاقة تسويقية؛ المزادات والعروض ديناميكية وظيفية | `legacy-service-auctions` | `home.services`, `service.auctions` |
+| تسعيرة سوقك | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `/quote-requests` | مختلط: البطاقة تسويقية؛ الطلبات والعروض الأساسية محفوظة | `legacy-service-quote-requests` | `home.services`, `service.quote-requests` |
+| تعريف الشركاء | `frontend/src/pages/Home.jsx`, `Amana-Logo.svg`, `tmam-full-logo.png`, `/partners` | مختلط: عرض الشركاء قابل للإدارة؛ الأسماء والهوية والصفحة محفوظة | `legacy-home-partners` | `home.partner` |
+| بطاقة الإحالات في الموجز | `Home.jsx`, صفحة الرئيسية `/` | تسويقي قابل للترحيل؛ الرابط والنظام محفوظان | `legacy-home-referrals-feed` | `home.feed` |
+| بطاقة الشراء الآمن في الموجز | `Home.jsx`, صفحة الرئيسية `/` | مختلط: البطاقة تسويقية؛ وظيفة الوساطة محفوظة | `legacy-home-secure-deal-feed` | `home.feed` |
+| الترويج المدفوع | `serviceFeatureBanners.js`, `ServiceFeatureCarousel.jsx`, `SponsoredAdSlot.jsx`, `/seller/featured-ad` | خدمة مدفوعة محمية؛ لا تُرحّل ولا تتغير | — | مساحة مدفوعة مستقلة |
+| مزادات تنتهي، المتاجر الموثقة، تقييم المنصة والتنقل | `Home.jsx` ومكونات البيانات/الروابط | وظيفة أو معلومات أساسية؛ تبقى خارج الحملات | — | لا تُرحّل |
+| عروض React Native الثابتة | `HomePromotions.tsx`, `HomeScreen.tsx` في التطبيق الأصلي | محتوى قديم خارج نطاق CAM-006 بسبب منع تعديل التطبيق؛ يتطلب مرحلة Native مخصصة | — | لم تُرحّل في Web CAM-006 |
+
+### نتيجة إعادة التحقق
+
+- كتالوج Web الفعلي يضم 13 مفتاحًا ثابتًا وفريدًا. قاعدة review محلية معزولة تحتوي 13 حملة منشأة ومنشورة؛ لم يُستخدم اتصال أو بيانات إنتاج.
+- الإزالة تخص التعريفات/البطاقات التسويقية التي استُبدلت في Web فقط. صفحات الخدمة والروابط والرفوف الديناميكية والإعلانات المدفوعة لم تُحذف.
+- اختبار eligibility المعزول يثبت 10 نتائج لمساحة الخدمات، ونتيجة للشركاء، ونتيجتين للموجز بعد تصفية المرشحين حسب النسخة الحالية ومساحة العرض.
+- مراجع المصدر القديمة تبقى هنا للتدقيق؛ لا يعني ذلك أن ملف `serviceFeatureBanners.js` ما زال موجودًا في الشجرة الحالية.
+- اعتماد بصري شامل ومراجعة المالك مؤجلان إلى CAM-013؛ هذا الجرد ليس اعتمادًا نهائيًا.

@@ -9,6 +9,7 @@ import AdminAuditLog from "../models/AdminAuditLog.js";
 import AdminCampaign from "../models/AdminCampaign.js";
 import AdminCampaignPlacement from "../models/AdminCampaignPlacement.js";
 import {
+  ADMIN_CAMPAIGN_ILLUSTRATIONS,
   ADMIN_CAMPAIGN_STATUSES,
   ADMIN_CAMPAIGN_TYPES,
   ADMIN_CAMPAIGN_PLACEMENTS
@@ -55,6 +56,10 @@ const revisionSchema = Joi.object({
     title: safeText.required().max(160),
     description: safeText.allow("").max(1_000),
     icon: Joi.string().allow(null).max(128),
+    eyebrow: safeText.allow("").max(100),
+    detailHeading: safeText.allow("").max(160),
+    detailPoints: Joi.array().max(3).items(safeText.max(1_000)),
+    illustration: Joi.string().valid(...ADMIN_CAMPAIGN_ILLUSTRATIONS).allow(null),
     imageMediaId: objectId.allow(null)
   }).required(),
   design: Joi.object({
@@ -62,7 +67,12 @@ const revisionSchema = Joi.object({
     backgroundColor: Joi.string().allow(null).max(24),
     textColor: Joi.string().allow(null).max(24),
     accentColor: Joi.string().allow(null).max(24),
-    layout: Joi.string().valid("standard", "compact", "hero", "modal", "notice"),
+    gradient: Joi.object({
+      start: Joi.string().pattern(/^#[0-9a-fA-F]{6}$/),
+      middle: Joi.string().pattern(/^#[0-9a-fA-F]{6}$/),
+      end: Joi.string().pattern(/^#[0-9a-fA-F]{6}$/)
+    }),
+    layout: Joi.string().valid("standard", "compact", "hero", "modal", "notice", "service_promo", "partner"),
     textAlign: Joi.string().valid("right", "center", "left"),
     imageFit: Joi.string().valid("cover", "contain"),
     imagePosition: Joi.string().valid("right", "center", "left", "top", "bottom")

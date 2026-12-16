@@ -145,14 +145,23 @@
     "title": "عنوان آمن",
     "description": "وصف آمن",
     "icon": null,
+    "eyebrow": "خدمة من سوقك",
+    "detailHeading": "تفاصيل الخدمة",
+    "detailPoints": ["نقطة توضيحية"],
+    "illustration": "store",
     "imageMediaId": null
   },
   "design": {
     "theme": "adaptive",
-    "layout": "hero",
+    "layout": "service_promo",
     "backgroundColor": "#0f172a",
     "textColor": "#ffffff",
-    "accentColor": "#2563eb"
+    "accentColor": "#2563eb",
+    "gradient": {
+      "start": "#047857",
+      "middle": "#0f766e",
+      "end": "#155e75"
+    }
   },
   "cta": {
     "label": "اكتشف",
@@ -176,6 +185,7 @@
 - Response: `201`.
 - ينشئ رقم نسخة جديدًا داخل transaction، ويمنع استخدام مساحة غير مسجلة أو نوع غير متوافق.
 - `campaignType` يُشتق من الحملة؛ إن أُرسل يجب أن يطابقها.
+- حقول `eyebrow`, `detailHeading`, `detailPoints`, `illustration` و`design.gradient` تدعم بطاقات الخدمة والمحتوى المرحّل. قيم الرسوم والتدرج مقيدة بمخطط allowlist؛ لا يقبل HTML أو JavaScript أو CSS خامًا.
 
 ### `PATCH /api/admin/campaigns/:id/revisions/:revisionId`
 

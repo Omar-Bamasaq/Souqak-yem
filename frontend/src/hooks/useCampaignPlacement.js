@@ -15,32 +15,43 @@ export function useCampaignPlacement(placementKey, categoryId = null) {
   const [campaigns, setCampaigns] = useState([]);
   const [emergencyStopped, setEmergencyStopped] = useState(false);
   const [error, setError] = useState(null);
-  const inFlightRef = useRef(false);
+  const inFlightRef = useRef(new Set());
   const timerRef = useRef(null);
+  const activePlacementRef = useRef(placementKey);
+  activePlacementRef.current = placementKey;
 
   const load = useCallback(async () => {
-    if (!placementKey || authLoading || inFlightRef.current) return;
-    inFlightRef.current = true;
+    if (!placementKey || authLoading || inFlightRef.current.has(placementKey)) return;
+    const requestedPlacementKey = placementKey;
+    inFlightRef.current.add(requestedPlacementKey);
     try {
       const { data } = await api.post("campaigns/eligible", {
-        placementKey,
+        placementKey: requestedPlacementKey,
         platform: "web",
         appVersion: "1.0.1",
         categoryId: categoryId || null
       });
-      setCampaigns(Array.isArray(data?.campaigns) ? data.campaigns : []);
-      setEmergencyStopped(Boolean(data?.emergencyStopped));
-      setError(null);
+      if (activePlacementRef.current === requestedPlacementKey) {
+        setCampaigns(Array.isArray(data?.campaigns) ? data.campaigns : []);
+        setEmergencyStopped(Boolean(data?.emergencyStopped));
+        setError(null);
+      }
     } catch (requestError) {
-      setCampaigns([]);
-      setEmergencyStopped(false);
-      setError(requestError);
+      if (activePlacementRef.current === requestedPlacementKey) {
+        setCampaigns([]);
+        setEmergencyStopped(false);
+        setError(requestError);
+      }
     } finally {
-      inFlightRef.current = false;
+      inFlightRef.current.delete(requestedPlacementKey);
     }
   }, [api, authLoading, categoryId, placementKey]);
 
   useEffect(() => {
+    setCampaigns([]);
+    setError(null);
+    setEmergencyStopped(false);
+    if (!placementKey) return undefined;
     load();
     timerRef.current = window.setInterval(() => {
       if (document.visibilityState === "visible") load();

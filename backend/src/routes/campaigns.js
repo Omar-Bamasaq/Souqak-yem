@@ -54,6 +54,10 @@ async function publicCampaign(candidate, placementKey, token, expiresAt) {
       title: revision.content.title,
       description: revision.content.description,
       icon: revision.content.icon,
+      eyebrow: revision.content.eyebrow || "",
+      detailHeading: revision.content.detailHeading || "",
+      detailPoints: revision.content.detailPoints || [],
+      illustration: revision.content.illustration || null,
       altText: media?.altText || revision.content.title
     },
     media: media ? {

@@ -1,12 +1,15 @@
 import React from "react";
 import CampaignMediaImage from "./CampaignMediaImage.jsx";
 import CampaignDeliveryCard from "./CampaignDeliveryCard.jsx";
+import CampaignTypeIcon from "./CampaignTypeIcon.jsx";
+import { campaignTypeLabel } from "../lib/adminCampaigns.js";
 
 export default function CampaignPreview({ revision, campaign, mode = "desktop", theme = "adaptive", mediaUrl = null, mediaId = null, context = "standalone" }) {
   const content = revision?.content || {};
   const design = revision?.design || {};
   const cta = revision?.cta || {};
   const type = campaign?.type || revision?.campaignType;
+  const isPopup = type === "popup";
   const dark = theme === "dark" || (theme === "adaptive" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
 
   return (

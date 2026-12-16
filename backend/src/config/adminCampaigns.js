@@ -23,6 +23,30 @@ export const ADMIN_CAMPAIGN_STATUSES = Object.freeze([
 
 export const ADMIN_CAMPAIGN_PLACEMENT_TYPES = Object.freeze([...ADMIN_CAMPAIGN_TYPES]);
 
+export const ADMIN_CAMPAIGN_ILLUSTRATIONS = Object.freeze([
+  "secure-deal",
+  "store",
+  "family-production",
+  "wallet-services",
+  "verification",
+  "seller-services",
+  "wallet",
+  "referrals",
+  "auctions",
+  "quote-requests"
+]);
+
+const serviceCampaignPlacements = ADMIN_CAMPAIGN_ILLUSTRATIONS.map((key) => ({
+  key: `service.${key}`,
+  channel: "web",
+  surface: "service",
+  client: "web",
+  layout: "card",
+  allowedTypes: ["service_card"],
+  maxPerPage: 1,
+  popupPolicy: "blocked"
+}));
+
 export const ADMIN_CAMPAIGN_PLACEMENTS = Object.freeze([
   {
     key: "home.hero",
@@ -173,5 +197,6 @@ export const ADMIN_CAMPAIGN_PLACEMENTS = Object.freeze([
     allowedTypes: ["fullscreen", "feature_launch", "welcome"],
     maxPerPage: 1,
     popupPolicy: "single"
-  }
+  },
+  ...serviceCampaignPlacements
 ]);

@@ -77,7 +77,9 @@ export default function Home() {
   const [recentlyViewed, setRecentlyViewed] = useState([]);
   const [platformStats, setPlatformStats] = useState({ avgRating: 0, totalCount: 0 });
   const homeHero = useCampaignPlacement("home.hero");
+  const homeServices = useCampaignPlacement("home.services");
   const homeFeed = useCampaignPlacement("home.feed");
+  const homePartner = useCampaignPlacement("home.partner");
 
   useEffect(() => {
     // Load recently viewed from localStorage
@@ -308,7 +310,10 @@ export default function Home() {
       ))}
 
       <div className="container mx-auto px-4 pb-2 pt-2 sm:pb-6 sm:pt-5">
-        <ServiceFeatureCarousel />
+        <ServiceFeatureCarousel
+          campaigns={homeServices.campaigns}
+          recordEvent={homeServices.recordEvent}
+        />
       </div>
 
       {/* Main Content */}
@@ -340,23 +345,16 @@ export default function Home() {
           </div>
         </Link>
 
-        <Link
-          to="/partners"
-          className="mb-6 flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-200 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 sm:mb-8 sm:p-5"
-        >
-          <div className="flex min-w-0 items-center gap-3 sm:gap-5">
-            <div className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-50 p-2 dark:bg-slate-800 sm:gap-3 sm:p-3">
-              <img src="/Amana-Logo.svg" alt="" loading="lazy" decoding="async" className="h-7 w-7 object-contain sm:h-9 sm:w-9" />
-              <span className="h-7 w-px bg-slate-200 dark:bg-slate-700" />
-              <img src="/tmam-full-logo.png" alt="" loading="lazy" decoding="async" className="h-7 w-12 object-contain sm:h-9 sm:w-16" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-black text-slate-900 dark:text-white sm:text-base">تعرّف على شركائنا</h2>
-              <p className="mt-1 text-[11px] font-semibold leading-4 text-slate-500 dark:text-slate-400 sm:text-sm sm:leading-5">أمانة للوساطة، وتمام باي لخدمات الدفع الإلكتروني</p>
-            </div>
+        {homePartner.campaigns.map((campaign) => (
+          <div key={campaign.id} className="mb-6 sm:mb-8">
+            <CampaignDeliveryCard
+              campaign={campaign}
+              placement="home.partner"
+              recordEvent={homePartner.recordEvent}
+              compact
+            />
           </div>
-          <span aria-hidden="true" className="shrink-0 text-lg font-black text-blue-600">←</span>
-        </Link>
+        ))}
 
         {/* Trust Highlights - Optimized for Mobile */}
         <section className="hidden sm:grid mb-10 sm:mb-16 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 animate-in fade-in slide-in-from-bottom-12 duration-1000 delay-300 fill-mode-both">

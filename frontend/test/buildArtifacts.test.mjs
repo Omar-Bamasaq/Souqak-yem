@@ -5,7 +5,6 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createPrerenderSnapshot } from "../scripts/exportPrerenderSnapshot.mjs";
 
@@ -125,10 +124,7 @@ test("service-worker versioning writes the tracked source when the staging copy 
 
 test("npm run build emits a versioned service worker and complete prerender artifacts in temporary output", async (t) => {
   const tempDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "souqak-build-artifacts-"));
-  const distDirectory = path.join(
-    frontendDirectory,
-    `.dist-prerender-build-regression-${randomUUID()}`
-  );
+  const distDirectory = path.join(tempDirectory, "dist");
   const snapshotPath = path.join(tempDirectory, "snapshot.json");
   const buildId = TEST_BUILD_ID;
   assert.match(buildId, /^[a-f0-9]{40}$/);
