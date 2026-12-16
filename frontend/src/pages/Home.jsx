@@ -17,6 +17,8 @@ import ServiceFeatureCarousel from "../components/ServiceFeatureCarousel.jsx";
 import ExpiringAuctions from "../components/ExpiringAuctions.jsx";
 import VerifiedStores from "../components/VerifiedStores.jsx";
 import { usePlacementRefresh } from "../hooks/usePlacementRefresh.js";
+import CampaignDeliveryCard from "../components/CampaignDeliveryCard.jsx";
+import { useCampaignPlacement } from "../hooks/useCampaignPlacement.js";
 
 const EMPTY_GOVERNORATES = [];
 
@@ -74,6 +76,8 @@ export default function Home() {
   const [showAdvancedModal, setShowAdvancedModal] = useState(false);
   const [recentlyViewed, setRecentlyViewed] = useState([]);
   const [platformStats, setPlatformStats] = useState({ avgRating: 0, totalCount: 0 });
+  const homeHero = useCampaignPlacement("home.hero");
+  const homeFeed = useCampaignPlacement("home.feed");
 
   useEffect(() => {
     // Load recently viewed from localStorage
@@ -293,6 +297,16 @@ export default function Home() {
         </div>
       </section>
 
+      {homeHero.campaigns.map((campaign) => (
+        <div key={campaign.id} className="container mx-auto px-4 pb-3 sm:pb-5">
+          <CampaignDeliveryCard
+            campaign={campaign}
+            placement="home.hero"
+            recordEvent={homeHero.recordEvent}
+          />
+        </div>
+      ))}
+
       <div className="container mx-auto px-4 pb-2 pt-2 sm:pb-6 sm:pt-5">
         <ServiceFeatureCarousel />
       </div>
@@ -505,6 +519,15 @@ export default function Home() {
               <React.Fragment key={product._id}>
               {index === 4 && <SponsoredAdSlot position="home" />}
               {index === 12 && <SponsoredAdSlot position="between_ads" />}
+              {index === 6 && homeFeed.campaigns.map((campaign) => (
+                <CampaignDeliveryCard
+                  key={`admin-feed-${campaign.id}`}
+                  campaign={campaign}
+                  placement="home.feed"
+                  recordEvent={homeFeed.recordEvent}
+                  compact
+                />
+              ))}
               {/* Discovery banners - inserted after 10 and 20 products */}
                 {index === 10 && (
                   <div className="col-span-1 mb-3 sm:mb-6">

@@ -18,6 +18,9 @@ import ServiceFeatureCarousel from "../components/ServiceFeatureCarousel.jsx";
 import { getServicePageBanner } from "../lib/serviceFeatureBanners.js";
 import { CHROME_NOTICE_DISMISSED_KEY, shouldShowChromeBrowserNotice } from "../utils/chromeBrowserNotice.js";
 import { ensureCsrfToken } from "../api/csrf.js";
+import AdministrativeCampaignPopup from "../components/AdministrativeCampaignPopup.jsx";
+import CampaignDeliveryCard from "../components/CampaignDeliveryCard.jsx";
+import { useCampaignPlacement } from "../hooks/useCampaignPlacement.js";
 
 const getOrCreateVisitorId = () => {
   const key = "souqak_visitor_id";
@@ -68,6 +71,11 @@ export default function MainLayout() {
   });
   const showBack = location.pathname !== "/" && !location.pathname.startsWith("/admin") && !hasDedicatedBackLink;
   const trackedVisitorRef = useRef(false);
+  const globalNotice = useCampaignPlacement("global.notice");
+  const serviceCampaign = useCampaignPlacement(
+    "service.detail",
+    null
+  );
 
   const [toast, setToast] = useState({ open: false, message: "", type: "info" });
   const [showChromeBrowserNotice, setShowChromeBrowserNotice] = useState(() => shouldShowChromeBrowserNotice());
@@ -186,8 +194,18 @@ export default function MainLayout() {
           </div>
         </div>
       )}
+      {!isAdminRoute && globalNotice.campaigns.map((campaign) => (
+        <div key={`global-${campaign.id}`} className="mx-auto max-w-6xl px-3 pt-3 sm:px-4">
+          <CampaignDeliveryCard
+            campaign={campaign}
+            placement="global.notice"
+            recordEvent={globalNotice.recordEvent}
+          />
+        </div>
+      ))}
       <CookieConsent />
       <InterstitialCampaign />
+      {location.pathname === "/" && <AdministrativeCampaignPopup placementKey="popup.home" />}
       {user && (
         <>
           <PendingReviewModal />
@@ -209,6 +227,15 @@ export default function MainLayout() {
             </button>
           </div>
         )}
+        {!isAdminRoute && serviceBanner && serviceCampaign.campaigns.map((campaign) => (
+          <div key={`service-${campaign.id}`} className="mb-4 sm:mb-6">
+            <CampaignDeliveryCard
+              campaign={campaign}
+              placement="service.detail"
+              recordEvent={serviceCampaign.recordEvent}
+            />
+          </div>
+        ))}
         {!isChatRoom && serviceBanner && location.pathname !== "/seller/subscriptions" && (
           <ServiceFeatureCarousel variant="service" className="mb-4 sm:mb-6" />
         )}

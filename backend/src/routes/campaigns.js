@@ -1,4 +1,6 @@
 import { Router } from "express";
+import path from "node:path";
+import fs from "node:fs";
 import Joi from "joi";
 import optionalAuth from "../middleware/optionalAuth.js";
 import rateLimit from "../middleware/rateLimit.js";
@@ -7,6 +9,8 @@ import AdminCampaign from "../models/AdminCampaign.js";
 import AdminCampaignRevision from "../models/AdminCampaignRevision.js";
 import AdminCampaignPlacement from "../models/AdminCampaignPlacement.js";
 import AdminCampaignEvent from "../models/AdminCampaignEvent.js";
+import AdminCampaignMedia from "../models/AdminCampaignMedia.js";
+import { campaignMediaDirectory } from "../config/uploadPaths.js";
 import { getAdministrativeCampaignPlacementDefinitions } from "../services/adminCampaignPlacements.js";
 import { findEligibleAdministrativeCampaigns } from "../services/adminCampaignEligibility.js";
 import { isAdministrativeCampaignEmergencyActive } from "../services/adminCampaignEmergency.js";
@@ -28,8 +32,18 @@ const eligibleSchema = Joi.object({
   sessionId: Joi.string().trim().max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null)
 });
 
-function publicCampaign(candidate, placementKey, token, expiresAt) {
+async function publicCampaign(candidate, placementKey, token, expiresAt) {
   const { campaign, revision } = candidate;
+  const mediaId = revision.content?.imageMediaId
+    ? String(revision.content.imageMediaId)
+    : null;
+  let media = null;
+  if (mediaId) {
+    media = await AdminCampaignMedia.findOne({
+      _id: mediaId,
+      status: "ready"
+    }).lean();
+  }
   return {
     id: String(campaign._id),
     revisionId: String(revision._id),
@@ -39,8 +53,20 @@ function publicCampaign(candidate, placementKey, token, expiresAt) {
     content: {
       title: revision.content.title,
       description: revision.content.description,
-      icon: revision.content.icon
+      icon: revision.content.icon,
+      altText: media?.altText || revision.content.title
     },
+    media: media ? {
+      id: mediaId,
+      width: media.width,
+      height: media.height,
+      urls: {
+        small: `/api/campaigns/media/${mediaId}/small`,
+        medium: `/api/campaigns/media/${mediaId}/medium`,
+        large: `/api/campaigns/media/${mediaId}/large`,
+        original: `/api/campaigns/media/${mediaId}/original`
+      }
+    } : null,
     design: revision.design,
     cta: revision.cta,
     links: revision.links,
@@ -83,6 +109,34 @@ router.get("/config", async (_req, res) => {
   }
 });
 
+router.get(
+  "/media/:id/:variant",
+  validateParams(Joi.object({
+    id: objectId.required(),
+    variant: Joi.string().valid("original", "small", "medium", "large").required()
+  })),
+  async (req, res) => {
+    try {
+      const media = await AdminCampaignMedia.findOne({
+        _id: req.params.id,
+        status: "ready"
+      }).lean();
+      const filename = media?.variants?.[req.params.variant] || media?.variants?.original;
+      if (!media || !filename) return res.status(404).json({ error: "Campaign media is unavailable", code: "CAMPAIGN_MEDIA_NOT_FOUND" });
+      const directory = path.resolve(campaignMediaDirectory);
+      const filePath = path.resolve(directory, filename);
+      if (!filePath.startsWith(`${directory}${path.sep}`)) {
+        return res.status(400).json({ error: "Invalid campaign media path", code: "CAMPAIGN_MEDIA_PATH_INVALID" });
+      }
+      if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Campaign media file is unavailable", code: "CAMPAIGN_MEDIA_FILE_NOT_FOUND" });
+      res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+      return res.sendFile(filePath);
+    } catch (error) {
+      return res.status(500).json({ error: "Campaign media could not be loaded", code: "CAMPAIGN_MEDIA_FAILED" });
+    }
+  }
+);
+
 router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
   try {
     if (await isAdministrativeCampaignEmergencyActive()) {
@@ -97,7 +151,7 @@ router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
     });
     const now = new Date();
     const expiresAt = new Date(now.getTime() + ADMIN_CAMPAIGN_ELIGIBILITY_TOKEN_TTL_MS);
-    const campaigns = candidates.map((candidate) => {
+    const campaigns = await Promise.all(candidates.map(async (candidate) => {
       const token = createAdministrativeCampaignEligibilityToken({
         campaignId: candidate.campaign._id,
         revisionId: candidate.revision._id,
@@ -110,7 +164,7 @@ router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
         now
       });
       return publicCampaign(candidate, req.body.placementKey, token, expiresAt);
-    });
+    }));
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ campaigns, emergencyStopped: false });
   } catch (error) {

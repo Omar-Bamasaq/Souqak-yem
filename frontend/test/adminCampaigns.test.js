@@ -141,6 +141,45 @@ test("native placement map follows screen order and does not invent paid search 
   assert.match(source, /وفق مصادر الصفحات المتاحة/);
 });
 
+test("CAM-005 web delivery uses eligible API and separate shared rendering", () => {
+  const hook = read("hooks/useCampaignPlacement.js");
+  const card = read("components/CampaignDeliveryCard.jsx");
+  const popup = read("components/AdministrativeCampaignPopup.jsx");
+  const home = read("pages/Home.jsx");
+  const category = read("pages/CategoryPage.jsx");
+  const search = read("pages/SearchResults.jsx");
+  assert.match(hook, /campaigns\/eligible/);
+  assert.match(hook, /platform:\s*"web"/);
+  assert.match(hook, /recordEvent/);
+  assert.match(card, /campaignTypeLabel/);
+  assert.doesNotMatch(card, /dangerouslySetInnerHTML/);
+  assert.match(popup, /sessionStorage/);
+  assert.match(popup, /paidInterstitialActive/);
+  assert.match(home, /home\.hero/);
+  assert.match(home, /home\.feed/);
+  assert.match(category, /category\.top|category\.subcategory/);
+  assert.match(category, /category\.feed/);
+  assert.match(search, /search\.feed/);
+  assert.match(search, /popup\.search/);
+});
+
+test("CAM-005 delivery card protects destinations and campaign events", () => {
+  const card = read("components/CampaignDeliveryCard.jsx");
+  assert.match(card, /getExternalLinkHost/);
+  assert.match(card, /isSafeInternal/);
+  assert.match(card, /isSafeExternal/);
+  assert.match(card, /recordEvent\?\.\(campaign,\s*"click"/);
+  assert.match(card, /onError/);
+});
+
+test("CAM-005 paid interstitial coordination remains separate", () => {
+  const paid = read("components/InterstitialCampaign.jsx");
+  const popup = read("components/AdministrativeCampaignPopup.jsx");
+  assert.match(paid, /souqak-paid-interstitial-state/);
+  assert.match(popup, /souqak-paid-interstitial-state/);
+  assert.doesNotMatch(paid, /AdminCampaign|eligible/);
+});
+
 test("campaign media images use authenticated blob requests and report failures", () => {
   const image = read("components/CampaignMediaImage.jsx");
   const preview = read("components/CampaignPreview.jsx");

@@ -5,6 +5,9 @@ import ProductCard from "../components/ProductCard.jsx";
 import SponsoredAdSlot from "../components/SponsoredAdSlot.jsx";
 import AdvancedSearchModal from "../components/AdvancedSearchModal.jsx";
 import { usePlacementRefresh } from "../hooks/usePlacementRefresh.js";
+import CampaignDeliveryCard from "../components/CampaignDeliveryCard.jsx";
+import AdministrativeCampaignPopup from "../components/AdministrativeCampaignPopup.jsx";
+import { useCampaignPlacement } from "../hooks/useCampaignPlacement.js";
 
 export default function SearchResults() {
   const [searchParams] = useSearchParams();
@@ -29,6 +32,8 @@ export default function SearchResults() {
   const placementRevision = useRef(null);
   const [placementDeadline, setPlacementDeadline] = useState(null);
   const [placementRefresh, setPlacementRefresh] = useState(0);
+  const searchCategoryId = searchParams.get("categoryId") || null;
+  const searchFeed = useCampaignPlacement("search.feed", searchCategoryId);
 
   // Update local search input when URL param changes
   useEffect(() => {
@@ -178,6 +183,7 @@ export default function SearchResults() {
   if (loading && page === 1) {
     return (
       <div className="space-y-4 sm:space-y-6">
+        <AdministrativeCampaignPopup placementKey="popup.search" categoryId={searchCategoryId} />
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 animate-pulse">
           <div className="space-y-2">
             <div className="h-8 bg-gray-200 rounded-lg w-48"></div>
@@ -385,6 +391,16 @@ export default function SearchResults() {
                   </div>
                 )}
                 {index === 4 && <SponsoredAdSlot position="between_ads" />}
+                {index === 6 && searchFeed.campaigns.map((campaign) => (
+                  <CampaignDeliveryCard
+                    key={`admin-search-feed-${campaign.id}`}
+                    campaign={campaign}
+                    placement="search.feed"
+                    categoryId={searchCategoryId}
+                    recordEvent={searchFeed.recordEvent}
+                    compact
+                  />
+                ))}
                 <ProductCard
                   product={ad}
                   to={`/ad/${ad._id}`}

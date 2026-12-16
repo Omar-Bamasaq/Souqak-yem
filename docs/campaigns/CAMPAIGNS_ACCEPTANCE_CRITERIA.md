@@ -80,12 +80,14 @@
 
 ## 6. CAM-005
 
-- [ ] Web يطلب الحملات من endpoint مستقل.
-- [ ] fallback لا يعطل الصفحة عند خطأ أو timeout.
-- [ ] cache يحترم endAt.
-- [ ] لا popup فوق popup؛ سياسة priority قابلة للاختبار.
-- [ ] لا حملات في authentication/payment/sensitive routes.
-- [ ] paid ad placements لا تتأثر.
+- [x] Web يطلب الحملات من endpoint مستقل.
+- [x] fallback لا يعطل الصفحة عند خطأ أو timeout.
+- [x] cache يحترم endAt داخل جلسة الأهلية ويحترم الإيقاف العام.
+- [x] لا popup إداري فوق popup مدفوع؛ التنسيق بينهما يعتمد حدثًا محدودًا دون دمج دورتين.
+- [x] لا حملات إدارية في authentication/payment/sensitive routes.
+- [x] paid ad placements لم تتغير أو تُدمج مع حملات AdminCampaign.
+- [x] المكونات المشتركة تعرض البانر والتنبيه والمنبثق والبطاقة والFeed بأمان.
+- [ ] اعتماد المالك النهائي والاختبارات البصرية الكاملة بوسائط فعلية في جميع المقاسات.
 
 ## 7. CAM-006
 

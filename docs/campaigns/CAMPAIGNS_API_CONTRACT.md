@@ -1,6 +1,6 @@
 # عقد واجهات حملات سوقك — CAM-002
 
-> هذا العقد يصف واجهات CAM-002 الفعلية. لا تتضمن هذه المرحلة واجهات React أو محررًا مرئيًا أو ربطًا بالموقع أو التطبيق.
+> هذا العقد يصف واجهات حملات سوقك الفعلية. يجري توسيعه بربط Web في CAM-005 دون إسقاط واجهات CAM-002 أو الإعلانات المدفوعة.
 
 ## 1. القواعد العامة
 
@@ -351,7 +351,19 @@
       "content": {
         "title": "عنوان",
         "description": "وصف",
-        "icon": null
+        "icon": null,
+        "altText": "عنوان"
+      },
+      "media": {
+        "id": "507f1f77bcf86cd799439014",
+        "width": 1200,
+        "height": 600,
+        "urls": {
+          "small": "/api/campaigns/media/507f1f77bcf86cd799439014/small",
+          "medium": "/api/campaigns/media/507f1f77bcf86cd799439014/medium",
+          "large": "/api/campaigns/media/507f1f77bcf86cd799439014/large",
+          "original": "/api/campaigns/media/507f1f77bcf86cd799439014/original"
+        }
       },
       "design": {},
       "cta": {},
@@ -368,6 +380,13 @@
 - الطلب لا يسجل مشاهدة.
 - لا تُعاد حقول الحالة الداخلية أو الاستهداف أو معرفات المالك أو نسخ غير منشورة.
 - رمز الأهلية صالح خمس دقائق، مرتبط بالحملة والنسخة والمساحة والمنصة والإصدار والهوية والسياق.
+
+### `GET /api/campaigns/media/:id/:variant`
+
+- متاح للزوار، ويخدم فقط الوسائط الجاهزة المرتبطة بمكتبة حملات سوقك.
+- المتغيرات المسموحة: `original`, `small`, `medium`, `large`.
+- Cache: `public, max-age=300, stale-while-revalidate=3600`.
+- لا يسجل تحميل الصورة مشاهدة أو نقرة.
 
 ### `POST /api/campaigns/:id/events`
 

@@ -350,6 +350,7 @@ test("administrative campaign core persists safely in an isolated MongoDB replic
     width: 1200,
     height: 600,
     checksum: "c".repeat(64),
+    name: "Core campaign image",
     ownerId: actorId
   });
   assert.equal(media.status, "draft");

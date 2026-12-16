@@ -35,6 +35,7 @@ export default function InterstitialCampaign() {
     if (loading) return undefined;
     if (!allowedRoute) {
       setCampaign(null);
+      window.dispatchEvent(new CustomEvent("souqak-paid-interstitial-state", { detail: { active: false } }));
       return undefined;
     }
     let cancelled = false;
@@ -77,6 +78,7 @@ export default function InterstitialCampaign() {
               console.warn("Interstitial session preference could not be saved:", error);
             }
             setCampaign(candidate);
+            window.dispatchEvent(new CustomEvent("souqak-paid-interstitial-state", { detail: { active: true } }));
           } catch (error) {
             if (error.response?.status !== 404 && error.response?.status !== 429) {
               console.error("Failed to confirm interstitial campaign eligibility:", error);
@@ -91,11 +93,15 @@ export default function InterstitialCampaign() {
     return () => {
       cancelled = true;
       if (timeoutId) window.clearTimeout(timeoutId);
+      window.dispatchEvent(new CustomEvent("souqak-paid-interstitial-state", { detail: { active: false } }));
     };
   }, [allowedRoute, api, loading, user, userId]);
 
   if (!campaign || !allowedRoute) return null;
-  const close = () => setCampaign(null);
+  const close = () => {
+    setCampaign(null);
+    window.dispatchEvent(new CustomEvent("souqak-paid-interstitial-state", { detail: { active: false } }));
+  };
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="إعلان ممول">
