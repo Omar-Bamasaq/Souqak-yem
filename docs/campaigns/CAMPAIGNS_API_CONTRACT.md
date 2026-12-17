@@ -343,9 +343,10 @@
   "placements": [],
   "supportedPlatforms": ["web", "native"],
   "supportedEventTypes": ["impression", "click", "close", "dismiss", "error", "suppressed"],
-  "serverRecordedEventTypes": ["unique_view", "conversion"],
+  "serverRecordedEventTypes": ["unique_view", "conversion", "push_click"],
+  "supportedFeatures": ["experiments", "sequences", "web_push"],
   "emergencyStopped": false,
-  "deferred": ["experiments", "sequences", "push", "reporting"]
+  "deferred": ["native_push"]
 }
 ```
 
@@ -510,3 +511,30 @@
 - تقرير القرار يستخدم Fisher exact ثنائي الطرف، α=0.05، ويمنع اعتماد متغير فائز قبل إكمال المدة والحد الأدنى وبلوغ الدلالة الإحصائية. القرار اليدوي «لا فائز» يحتاج سببًا أيضًا.
 - مراجعة الرحلة تقبل `entryEvent=user_registered`، وهدف خروج موثقًا، ومدة انتهاء 1–365 يومًا، و0–365 يومًا للتهدئة، و1–20 خطوة فريدة. شروط الخطوة: `always`, `account_unverified`, `no_active_store`؛ وسياسة الشرط غير المتحقق `wait`, `skip`, أو `exit`.
 - حدث الدخول لا يُقبل من العميل العام؛ ينشأ خادميًا بعد التسجيل، ويعاد فحص triggers المعلقة. لا تنتقل الخطوة إلا بعد حدث `impression` مؤهل. لا يتيح CAM-009 إرسال Push أو تسجيل مشاهدة من المعاينة.
+
+## CAM-010 — واجهات Web Push
+
+### موافقة المستخدم
+
+- `GET /api/auth/campaign-push-consent` — يتطلب جلسة مستخدم، ويعيد `{ "enabled": false, "updatedAt": null }` افتراضيًا.
+- `PUT /api/auth/campaign-push-consent` — يتطلب `{ "enabled": boolean }`؛ التفعيل مرفوض ما لم يوجد اشتراك Web Push مسجل.
+- الموافقة التسويقية مستقلة عن تفضيلات الإشعارات التشغيلية. إيقافها لا يحذف اشتراك Web Push ولا يوقف إشعارات الطلبات أو الرسائل.
+
+### إدارة الإرسال
+
+| المسار | الصلاحية | الاستخدام |
+|---|---|---|
+| `GET /api/admin/campaign-push/status` | `campaigns_read` | حالة النقل، دون كشف أسرار VAPID. |
+| `GET /api/admin/campaign-push/jobs` | `campaigns_read` | سجل مهام الإرسال وصفحات حتى 50؛ لا يعيد مفاتيح idempotency أو معرفات المستخدمين. |
+| `GET /api/admin/campaign-push/estimate` | `campaigns_read` | حد أعلى تقريبي للمستخدمين الموافقين ذوي الاشتراك. |
+| `POST /api/admin/campaign-push/test` | `campaigns_publish` | اختبار إلى حساب المدير نفسه فقط. |
+| `POST /api/admin/campaign-push/jobs` | `campaigns_publish` | جدولة نسخة Push المنشورة الحالية بمفتاح idempotency، ضمن نافذة الحملة وبحد أقصى 90 يومًا. |
+| `POST /api/admin/campaign-push/jobs/:id/cancel` | `campaigns_publish` | إلغاء مهمة مجدولة أو جارية؛ قد يكتمل طلب مزود بدأ بالفعل. |
+
+- العامل الدائم يعيد التحقق من النسخة المنشورة والحملة والإيقاف الطارئ وموافقة المستخدم والاشتراك والأهلية قبل الإرسال.
+- الحالة `unknown` لا يعاد إرسالها تلقائيًا. تعاد فقط الأخطاء المؤكدة القابلة لإعادة المحاولة مع backoff محدود.
+- لا ينتج عن الإرسال حدث `impression`. نقرة Push تسجل كحدث خادمي `push_click` منفصل عن CTR الويب.
+- `POST /api/campaigns/push-click` يتطلب مصادقة ومفتاح CSRF؛ عامل الخدمة يجلب الرمز من `/api/csrf-token` قبل تسجيل النقرة.
+- وجهة الإشعار مسار داخلي من الأصل نفسه فقط. Native Push مؤجل إلى CAM-012.
+- النقل المحلي `ADMIN_CAMPAIGN_PUSH_TRANSPORT=mock` يقبل الرسائل الوهمية في `NODE_ENV` غير الإنتاج فقط؛ لا يسمح باستخدامه في الإنتاج.
+- سجلات المستلمين تحذف بعد 90 يومًا، وحالة التكرار بعد انتهاء الحملة بـ31 يومًا على الأقل. مهام الإرسال لا تحمل TTL. فهارس النماذج الجديدة تدخل خطة `prelaunchIndexes.js` الآلية، ويجب تطبيقها ضمن مسار الفهارس المعتمد قبل التفعيل.

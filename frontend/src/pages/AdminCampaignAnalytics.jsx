@@ -4,7 +4,7 @@ import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tool
 import { useApi } from "../api/axios.js";
 import { CAMPAIGN_TYPES, PLACEMENT_NAMES } from "../lib/adminCampaigns.js";
 
-const ZERO = { impressions: 0, uniqueViewers: 0, clicks: 0, uniqueClickers: 0, ctr: 0, closes: 0, closeRate: 0, conversions: 0, conversionRate: 0 };
+const ZERO = { impressions: 0, uniqueViewers: 0, clicks: 0, uniqueClickers: 0, pushClicks: 0, uniquePushClickers: 0, ctr: 0, closes: 0, closeRate: 0, conversions: 0, conversionRate: 0 };
 
 function percent(value) {
   return `${(Number(value || 0) * 100).toFixed(2)}%`;
@@ -77,6 +77,8 @@ export default function AdminCampaignAnalytics() {
     ["المشاهدون الفريدون", metrics.uniqueViewers, previous.uniqueViewers, false],
     ["النقرات", metrics.clicks, previous.clicks, false],
     ["الناقرون الفريدون", metrics.uniqueClickers, previous.uniqueClickers, false],
+    ["نقرات إشعارات Push", metrics.pushClicks, previous.pushClicks, false],
+    ["الناقرون الفريدون للإشعار", metrics.uniquePushClickers, previous.uniquePushClickers, false],
     ["CTR", percent(metrics.ctr), percent(previous.ctr), true],
     ["الإغلاقات", metrics.closes, previous.closes, false],
     ["معدل الإغلاق", percent(metrics.closeRate), percent(previous.closeRate), true],
@@ -177,6 +179,7 @@ export default function AdminCampaignAnalytics() {
                       <Legend />
                       <Line type="monotone" dataKey="impressions" name="مشاهدات" stroke="#2563eb" strokeWidth={2} dot={false} />
                       <Line type="monotone" dataKey="clicks" name="نقرات" stroke="#059669" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="pushClicks" name="نقرات الإشعارات" stroke="#7c3aed" strokeWidth={2} dot={false} />
                       <Line type="monotone" dataKey="conversions" name="تحويلات" stroke="#d97706" strokeWidth={2} dot={false} />
                     </LineChart>
                   </ResponsiveContainer>

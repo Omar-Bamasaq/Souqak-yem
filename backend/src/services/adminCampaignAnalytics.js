@@ -114,6 +114,8 @@ function blankMetrics() {
     uniqueViewers: 0,
     clicks: 0,
     uniqueClickers: 0,
+    pushClicks: 0,
+    uniquePushClickers: 0,
     ctr: 0,
     closes: 0,
     closeRate: 0,
@@ -145,25 +147,28 @@ async function aggregateMetricGroups(filter, groupExpression = null) {
           _id: groupValue,
           impressions: { $sum: { $cond: [{ $eq: ["$eventType", "impression"] }, 1, 0] } },
           clicks: { $sum: { $cond: [{ $eq: ["$eventType", "click"] }, 1, 0] } },
+          pushClicks: { $sum: { $cond: [{ $eq: ["$eventType", "push_click"] }, 1, 0] } },
           closes: { $sum: { $cond: [{ $in: ["$eventType", ["close", "dismiss"]] }, 1, 0] } },
           conversions: { $sum: { $cond: [{ $eq: ["$eventType", "conversion"] }, 1, 0] } }
         }
       }
     ]).allowDiskUse(true),
     AdminCampaignEvent.aggregate([
-      { $match: { ...filter, eventType: { $in: [...VIEW_EVENT_TYPES, "click"] } } },
+      { $match: { ...filter, eventType: { $in: [...VIEW_EVENT_TYPES, "click", "push_click"] } } },
       {
         $group: {
           _id: { group: groupValue, subjectHash: "$subjectHash" },
           isViewer: { $max: { $cond: [{ $in: ["$eventType", VIEW_EVENT_TYPES] }, 1, 0] } },
-          isClicker: { $max: { $cond: [{ $eq: ["$eventType", "click"] }, 1, 0] } }
+          isClicker: { $max: { $cond: [{ $eq: ["$eventType", "click"] }, 1, 0] } },
+          isPushClicker: { $max: { $cond: [{ $eq: ["$eventType", "push_click"] }, 1, 0] } }
         }
       },
       {
         $group: {
           _id: "$_id.group",
           uniqueViewers: { $sum: "$isViewer" },
-          uniqueClickers: { $sum: "$isClicker" }
+          uniqueClickers: { $sum: "$isClicker" },
+          uniquePushClickers: { $sum: "$isPushClicker" }
         }
       }
     ]).allowDiskUse(true)
@@ -175,6 +180,7 @@ async function aggregateMetricGroups(filter, groupExpression = null) {
       ...blankMetrics(),
       impressions: row.impressions,
       clicks: row.clicks,
+      pushClicks: row.pushClicks,
       closes: row.closes,
       conversions: row.conversions
     });
@@ -184,6 +190,7 @@ async function aggregateMetricGroups(filter, groupExpression = null) {
     const metrics = result.get(key) || { groupValue: row._id, ...blankMetrics() };
     metrics.uniqueViewers = row.uniqueViewers;
     metrics.uniqueClickers = row.uniqueClickers;
+    metrics.uniquePushClickers = row.uniquePushClickers;
     result.set(key, metrics);
   }
   for (const metrics of result.values()) calculateRates(metrics);
@@ -253,7 +260,7 @@ export async function getAdministrativeCampaignAnalyticsCampaigns({
     priority: campaign.priority,
     ...metricsWithoutGroupValue(metricsByCampaign.get(keyFor(campaign._id)))
   }));
-  const allowedSort = new Set(["impressions", "uniqueViewers", "clicks", "uniqueClickers", "ctr", "closes", "closeRate", "conversions", "conversionRate", "name", "priority"]);
+  const allowedSort = new Set(["impressions", "uniqueViewers", "clicks", "uniqueClickers", "pushClicks", "uniquePushClickers", "ctr", "closes", "closeRate", "conversions", "conversionRate", "name", "priority"]);
   const sortKey = allowedSort.has(sort) ? sort : "impressions";
   items.sort((left, right) => {
     const comparison = typeof left[sortKey] === "string"

@@ -18,7 +18,7 @@ const adminCampaignPlacementSchema = new mongoose.Schema(
     channel: { type: String, enum: ["web", "native", "both"], required: true },
     surface: {
       type: String,
-      enum: ["home", "category", "search", "service", "global", "app", "web"],
+      enum: ["home", "category", "search", "service", "global", "app", "web", "push"],
       required: true
     },
     client: { type: String, enum: ["web", "native", "both"], required: true },

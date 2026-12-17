@@ -8,6 +8,7 @@
     "build": "node scripts/build.mjs",
     "preview": "vite preview",
     "test": "node --test",
+    "test:e2e:campaign-push": "node --test e2e/campaign-push-admin.spec.mjs",
     "test:e2e:storefront": "node --test e2e/storefront-production.spec.mjs"
   },
   "dependencies": {

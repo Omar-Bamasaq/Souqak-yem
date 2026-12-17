@@ -67,6 +67,8 @@ import adminCampaignRoutes from "./routes/adminCampaigns.js";
 import campaignRoutes from "./routes/campaigns.js";
 import adminCampaignMediaRoutes from "./routes/adminCampaignMedia.js";
 import adminCampaignTemplateRoutes from "./routes/adminCampaignTemplates.js";
+import adminCampaignPushRoutes from "./routes/adminCampaignPush.js";
+import { startAdministrativeCampaignPushWorker } from "./services/adminCampaignPush.js";
 import conversationsRoutes from "./routes/conversations.js";
 import notificationsRoutes from "./routes/notifications.js";
 import blocksRoutes from "./routes/blocks.js";
@@ -412,6 +414,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/message-attachments", privateMessageAttachmentsRouter);
 app.use("/api/admin/settings", adminSettingsRoutes);
 app.use("/api/admin/campaigns", adminCampaignRoutes);
+app.use("/api/admin/campaign-push", adminCampaignPushRoutes);
 app.use("/api/admin/campaign-media", adminCampaignMediaRoutes);
 app.use("/api/admin/campaign-templates", adminCampaignTemplateRoutes);
 app.use("/api/campaigns", campaignRoutes);
@@ -531,6 +534,7 @@ setInterval(async () => {
 }, 60 * 60 * 1000);
 
 const port = process.env.PORT || 5000;
+const host = process.env.HOST;
 const server = http.createServer(app);
 
 if (process.env.NODE_ENV === "production") {
@@ -715,8 +719,9 @@ io.on("connection", (socket) => {
 });
 app.set("io", io);
 startAuctionLifecycle(app);
-server.listen(port, () => { console.log("Server listening on port", port); });
+server.listen({ port, ...(host ? { host } : {}) }, () => { console.log("Server listening on port", port); });
 server.on("listening", () => logger.info({ event: "server_listening", port }));
+server.on("listening", startAdministrativeCampaignPushWorker);
 
 setInterval(async () => {
   try {

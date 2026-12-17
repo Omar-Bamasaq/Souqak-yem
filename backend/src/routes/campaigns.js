@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import Joi from "joi";
 import optionalAuth from "../middleware/optionalAuth.js";
+import auth from "../middleware/auth.js";
 import rateLimit from "../middleware/rateLimit.js";
 import { validateBody, validateParams } from "../middleware/validate.js";
 import AdminCampaign from "../models/AdminCampaign.js";
@@ -26,6 +27,7 @@ import {
   recordAdministrativeCampaignDeliveryEvent,
   reserveAdministrativeCampaignDelivery
 } from "../services/adminCampaignAttention.js";
+import { recordAdministrativeCampaignPushClick } from "../services/adminCampaignPush.js";
 
 const router = Router();
 const objectId = Joi.string().hex().length(24);
@@ -123,11 +125,11 @@ router.get("/config", async (_req, res) => {
       apiVersion: 1,
       placements: getAdministrativeCampaignPlacementDefinitions(),
       supportedPlatforms: ["web", "native"],
-      supportedFeatures: ["experiments", "sequences"],
+      supportedFeatures: ["experiments", "sequences", "web_push"],
       supportedEventTypes: ["impression", "click", "close", "dismiss", "error", "suppressed"],
-      serverRecordedEventTypes: ["unique_view", "conversion"],
+      serverRecordedEventTypes: ["unique_view", "conversion", "push_click"],
       emergencyStopped: await isAdministrativeCampaignEmergencyActive(),
-      deferred: ["push"]
+      deferred: ["native_push"]
     });
   } catch (error) {
     console.error("Administrative campaign config failed:", error);
@@ -165,6 +167,10 @@ router.get(
 
 router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
   try {
+    if (req.body.placementKey === "push.web") {
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json({ campaigns: [], placement: null, emergencyStopped: false });
+    }
     if (await isAdministrativeCampaignEmergencyActive()) {
       return res.json({ campaigns: [], emergencyStopped: true });
     }
@@ -339,6 +345,24 @@ router.post(
       return res.status(duplicate ? 200 : 201).json({ ok: true, eventId: event.eventId, duplicate });
     } catch (error) {
       eventError(res, error);
+    }
+  }
+);
+
+router.post(
+  "/push-click",
+  auth,
+  validateBody(Joi.object({ jobId: objectId.required() })),
+  async (req, res) => {
+    try {
+      const result = await recordAdministrativeCampaignPushClick({
+        jobId: req.body.jobId,
+        userId: req.user.id
+      });
+      return res.status(result.recorded ? 201 : 200).json({ ok: true, recorded: result.recorded });
+    } catch (error) {
+      console.error("Administrative campaign push click could not be recorded", { name: error?.name || "Error" });
+      return res.status(500).json({ error: "تعذر تسجيل نقرة إشعار الحملة." });
     }
   }
 );

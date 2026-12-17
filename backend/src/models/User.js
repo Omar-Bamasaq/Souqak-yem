@@ -229,6 +229,10 @@ const userSchema = new mongoose.Schema(
     sellerReviewsCount: { type: Number, default: 0 },
     
     // Web Push Subscriptions
+    campaignPushConsent: {
+      enabled: { type: Boolean, default: false },
+      updatedAt: { type: Date, default: null }
+    },
     pushSubscriptions: [
       {
         endpoint: { type: String, required: true },

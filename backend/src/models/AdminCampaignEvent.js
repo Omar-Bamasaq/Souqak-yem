@@ -30,7 +30,7 @@ const adminCampaignEventSchema = new mongoose.Schema(
     },
     eventType: {
       type: String,
-      enum: ["impression", "unique_view", "click", "close", "dismiss", "conversion", "error", "suppressed"],
+      enum: ["impression", "unique_view", "click", "push_click", "close", "dismiss", "conversion", "error", "suppressed"],
       required: true,
       immutable: true
     },

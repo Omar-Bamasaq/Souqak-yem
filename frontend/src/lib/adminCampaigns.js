@@ -26,6 +26,7 @@ export const PLACEMENT_NAMES = {
   "home.services": "الصفحة الرئيسية — خدمات سوقك",
   "home.partner": "الصفحة الرئيسية — الشركاء",
   "home.feed": "الصفحة الرئيسية — بين النتائج",
+  "push.web": "إشعار متصفح للمستخدمين الموافقين",
   "service.secure-deal": "خدمات سوقك — الشراء الآمن",
   "service.store": "خدمات سوقك — إنشاء متجر",
   "service.family-production": "خدمات سوقك — صناعات سوقك",
@@ -58,7 +59,8 @@ export const SURFACE_LABELS = {
   service: "صفحات الخدمات",
   global: "عام",
   app: "التطبيق",
-  web: "الموقع"
+  web: "الموقع",
+  push: "إشعارات المتصفح"
 };
 
 export const CAMPAIGN_TEMPLATE_CATEGORIES = [
@@ -101,7 +103,8 @@ export const CAMPAIGN_PLACEMENT_DESCRIPTIONS = {
   "popup.category": "نافذة حملة منبثقة على صفحة الفئة.",
   "popup.search": "نافذة حملة منبثقة على نتائج البحث.",
   "app.launch": "شاشة حملة عند فتح التطبيق.",
-  "web.session": "شاشة حملة عند بدء جلسة الموقع."
+  "web.session": "شاشة حملة عند بدء جلسة الموقع.",
+  "push.web": "إشعار ويب لمستخدمين وافقوا على الإشعارات التسويقية."
 };
 
 export function campaignTypeLabel(value) {

@@ -9,7 +9,7 @@ const VALUE_ENUMS = Object.freeze({
   storeType: ["store", "family-production"],
   platform: ["web", "native", "android", "ios"],
   placementKey: ADMIN_CAMPAIGN_PLACEMENTS.map(({ key }) => key),
-  surface: ["home", "category", "search", "service", "global", "app", "web"]
+  surface: ["home", "category", "search", "service", "global", "app", "web", "push"]
 });
 const ALLOWED_FIELDS = new Set([
   ...Object.keys(VALUE_ENUMS),

@@ -89,6 +89,16 @@ export const ADMIN_CAMPAIGN_PLACEMENTS = Object.freeze([
     popupPolicy: "blocked"
   },
   {
+    key: "push.web",
+    channel: "web",
+    surface: "push",
+    client: "web",
+    layout: "notice",
+    allowedTypes: ["push"],
+    maxPerPage: 1,
+    popupPolicy: "blocked"
+  },
+  {
     key: "category.top",
     channel: "both",
     surface: "category",

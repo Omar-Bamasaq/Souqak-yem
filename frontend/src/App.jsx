@@ -126,6 +126,7 @@ const AdminCampaignAttentionSettings = lazy(() => import("./pages/AdminCampaignA
 const AdminCampaignAnalytics = lazy(() => import("./pages/AdminCampaignAnalytics.jsx"));
 const AdminCampaignExperiments = lazy(() => import("./pages/AdminCampaignExperiments.jsx"));
 const AdminCampaignSequences = lazy(() => import("./pages/AdminCampaignSequences.jsx"));
+const AdminCampaignPush = lazy(() => import("./pages/AdminCampaignPush.jsx"));
 const AdminDeletedAds = lazy(() => import("./pages/AdminDeletedAds.jsx"));
 const AdminArchivedAds = lazy(() => import("./pages/AdminArchivedAds.jsx"));
 const AdminPlatformReviews = lazy(() => import("./pages/AdminPlatformReviews.jsx"));
@@ -414,6 +415,7 @@ export default function App() {
           <Route path="campaigns/analytics" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignAnalytics /></RequireCampaignPermission>} />
           <Route path="campaigns/experiments" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignExperiments /></RequireCampaignPermission>} />
           <Route path="campaigns/sequences" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignSequences /></RequireCampaignPermission>} />
+          <Route path="campaigns/push" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignPush /></RequireCampaignPermission>} />
           <Route path="campaigns/new" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
           <Route path="campaigns/:id/edit" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
           <Route path="campaigns/:id" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignDetails /></RequireCampaignPermission>} />

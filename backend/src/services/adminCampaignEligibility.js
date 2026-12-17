@@ -100,6 +100,44 @@ export function evaluateAdministrativeCampaignEligibility({
   return { eligible: true, reason: null };
 }
 
+export async function evaluateAdministrativeCampaignUserEligibility({
+  campaign,
+  revision,
+  placement,
+  userId,
+  subjectHash,
+  now = new Date()
+}) {
+  const context = await loadRequestContext({
+    authenticated: true,
+    userId,
+    categoryId: null,
+    cityId: null,
+    governorateId: null,
+    placement,
+    platform: "web",
+    os: null,
+    appVersion: null,
+    subjectHash,
+    now
+  });
+  const references = getAdministrativeCampaignRuleReferences(revision.targeting?.rules);
+  const events = references.campaignIds.size > 0
+    ? await AdminCampaignEvent.find({
+      subjectHash,
+      campaignId: { $in: [...references.campaignIds] },
+      eventType: { $in: ["impression", "click", "push_click"] }
+    }).select("campaignId eventType").lean()
+    : [];
+  context.seenCampaignIds = new Set(
+    events.filter(({ eventType }) => eventType === "impression").map(({ campaignId: id }) => objectIdString(id))
+  );
+  context.clickedCampaignIds = new Set(
+    events.filter(({ eventType }) => ["click", "push_click"].includes(eventType)).map(({ campaignId: id }) => objectIdString(id))
+  );
+  return evaluateAdministrativeCampaignEligibility({ campaign, revision, placement, context, now });
+}
+
 async function loadRequestContext({
   authenticated,
   userId,
@@ -277,7 +315,7 @@ export async function findEligibleAdministrativeCampaigns({
     events.filter(({ eventType }) => eventType === "impression").map(({ campaignId: id }) => objectIdString(id))
   );
   context.clickedCampaignIds = new Set(
-    events.filter(({ eventType }) => eventType === "click").map(({ campaignId: id }) => objectIdString(id))
+    events.filter(({ eventType }) => ["click", "push_click"].includes(eventType)).map(({ campaignId: id }) => objectIdString(id))
   );
 
   const eligibleCampaigns = [];

@@ -1312,6 +1312,50 @@ router.post("/unsubscribe", auth, async (req, res) => {
   }
 });
 
+router.get("/campaign-push-consent", auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select("campaignPushConsent").lean();
+    res.json({
+      enabled: user?.campaignPushConsent?.enabled === true,
+      updatedAt: user?.campaignPushConsent?.updatedAt || null
+    });
+  } catch (error) {
+    console.error("Could not load campaign push consent", { name: error?.name || "Error" });
+    res.status(500).json({ error: "تعذر تحميل موافقة الإشعارات التسويقية." });
+  }
+});
+
+router.put("/campaign-push-consent", auth, async (req, res) => {
+  if (typeof req.body?.enabled !== "boolean") {
+    return res.status(400).json({ error: "يجب تحديد حالة موافقة الإشعارات التسويقية." });
+  }
+  try {
+    if (req.body.enabled) {
+      const hasSubscription = await User.exists({
+        _id: req.user.id,
+        "pushSubscriptions.0": { $exists: true }
+      });
+      if (!hasSubscription) {
+        return res.status(400).json({ error: "فعّل إشعارات المتصفح أولًا لإدارة موافقتك التسويقية." });
+      }
+    }
+    const updatedAt = new Date();
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: { "campaignPushConsent.enabled": req.body.enabled, "campaignPushConsent.updatedAt": updatedAt } },
+      { new: true }
+    ).select("campaignPushConsent").lean();
+    if (!user) return res.status(404).json({ error: "الحساب غير موجود." });
+    res.json({
+      enabled: user.campaignPushConsent?.enabled === true,
+      updatedAt: user.campaignPushConsent?.updatedAt || updatedAt
+    });
+  } catch (error) {
+    console.error("Could not update campaign push consent", { name: error?.name || "Error" });
+    res.status(500).json({ error: "تعذر تحديث موافقة الإشعارات التسويقية." });
+  }
+});
+
 router.get("/vapid-public-key", (req, res) => {
   if (!isPushConfigured || !process.env.VAPID_PUBLIC_KEY) {
     return res.status(503).json({ error: "Push notifications are not configured" });

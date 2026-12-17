@@ -209,6 +209,30 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
+async function recordCampaignPushClick(jobId) {
+  try {
+    const csrfResponse = await fetch("/api/csrf-token", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+    if (!csrfResponse.ok) throw new Error(`CSRF token request failed: ${csrfResponse.status}`);
+    const { csrfToken } = await csrfResponse.json();
+    if (typeof csrfToken !== "string" || !csrfToken) throw new Error("CSRF token response was invalid");
+
+    const response = await fetch("/api/campaigns/push-click", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ jobId })
+    });
+    if (!response.ok) throw new Error(`Push click request failed: ${response.status}`);
+  } catch (error) {
+    console.warn("[PWA] Could not record campaign push click.", {
+      name: error?.name || "PushClickTrackingFailed"
+    });
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   const notification = event.notification;
   const action = event.action;
@@ -222,11 +246,16 @@ self.addEventListener("notificationclick", (event) => {
   } catch {}
 
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+    Promise.all([
+      notification.data?.campaignPush?.jobId
+        ? recordCampaignPushClick(notification.data.campaignPush.jobId)
+        : Promise.resolve(null),
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
         if (client.url === urlToOpen && "focus" in client) return client.focus();
       }
       if (self.clients.openWindow) return self.clients.openWindow(urlToOpen);
-    })
+      })
+    ])
   );
 });

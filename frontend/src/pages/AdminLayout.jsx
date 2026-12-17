@@ -82,6 +82,7 @@ export default function AdminLayout() {
         { to: "/admin/campaigns/analytics", label: "الإحصاءات والتقارير" },
         { to: "/admin/campaigns/experiments", label: "اختبارات النسخ" },
         { to: "/admin/campaigns/sequences", label: "تسلسل الحملات" },
+        { to: "/admin/campaigns/push", label: "إشعارات الحملات" },
         { to: "/admin/campaign-media", label: "مكتبة وسائط الحملات" },
         { to: "/admin/campaign-templates", label: "قوالب الحملات" },
         { to: "/admin/campaigns/placements/map", label: "خريطة مساحات الحملات" },

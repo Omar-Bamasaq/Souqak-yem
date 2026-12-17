@@ -937,7 +937,7 @@ router.put(
   validateParams(Joi.object({ key: placementKey.required() })),
   validateBody(Joi.object({
     channel: Joi.string().valid("web", "native", "both"),
-    surface: Joi.string().valid("home", "category", "search", "service", "global", "app", "web"),
+    surface: Joi.string().valid("home", "category", "search", "service", "global", "app", "web", "push"),
     client: Joi.string().valid("web", "native", "both"),
     layout: Joi.string().valid("hero", "carousel", "card", "feed", "top", "notice", "modal", "fullscreen"),
     allowedTypes: Joi.array().min(1).max(8).unique().items(Joi.string().valid(...ADMIN_CAMPAIGN_TYPES)),

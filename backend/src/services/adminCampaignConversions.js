@@ -23,7 +23,7 @@ export async function recordAdministrativeCampaignConversion({
   if (prior) return { recorded: false, duplicate: true, reason: "duplicate_conversion" };
 
   const click = await AdminCampaignEvent.findOne({
-    eventType: "click",
+    eventType: { $in: ["click", "push_click"] },
     subjectHash,
     occurredAt: { $gte: new Date(now.getTime() - windowMs), $lte: now }
   })

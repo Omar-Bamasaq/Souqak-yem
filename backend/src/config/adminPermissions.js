@@ -86,6 +86,10 @@ const API_PERMISSION_RULES = [
 
 export function permissionForRequest(req) {
   const path = req.originalUrl.split("?")[0];
+  if (path.startsWith("/api/admin/campaign-push")) {
+    if (req.method === "GET") return "campaigns_read";
+    return "campaigns_publish";
+  }
   if (path.startsWith("/api/admin/campaign-media")
     || path.startsWith("/api/admin/campaign-templates")) {
     if (req.method === "GET") return "campaigns_read";
