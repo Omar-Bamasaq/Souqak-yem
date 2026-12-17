@@ -183,12 +183,12 @@ test("administrative campaign core persists safely in an isolated MongoDB replic
   const eligible = await findEligibleAdministrativeCampaigns({
     placementKey: "home.hero",
     platform: "web",
-    authenticated: true,
+    authenticated: false,
     now
   });
-  assert.equal(eligible.length, 1);
-  assert.equal(String(eligible[0].campaign._id), String(campaign._id));
-  assert.equal(String(eligible[0].revision._id), String(first._id));
+  assert.equal(eligible.campaigns.length, 1);
+  assert.equal(String(eligible.campaigns[0].campaign._id), String(campaign._id));
+  assert.equal(String(eligible.campaigns[0].revision._id), String(first._id));
 
   await transitionAdministrativeCampaign({
     campaignId: campaign._id,
@@ -199,9 +199,9 @@ test("administrative campaign core persists safely in an isolated MongoDB replic
   assert.equal((await findEligibleAdministrativeCampaigns({
     placementKey: "home.hero",
     platform: "web",
-    authenticated: true,
+    authenticated: false,
     now
-  })).length, 0);
+  })).campaigns.length, 0);
 
   await stopAdministrativeCampaignEmergency({ campaignId: campaign._id, actorId });
   const emergencyCampaign = await AdminCampaign.findById(campaign._id).lean();

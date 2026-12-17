@@ -1,7 +1,12 @@
 import mongoose from "mongoose";
 import AdminCampaign from "../models/AdminCampaign.js";
+import AdminCampaignAudience from "../models/AdminCampaignAudience.js";
 import AdminCampaignRevision from "../models/AdminCampaignRevision.js";
 import AdminCampaignPlacement from "../models/AdminCampaignPlacement.js";
+import Category from "../models/Category.js";
+import City from "../models/City.js";
+import Governorate from "../models/Governorate.js";
+import { getAdministrativeCampaignRuleReferences, validateAdministrativeCampaignRules } from "../utils/adminCampaignTargeting.js";
 
 const REVISION_FIELDS = [
   "content",
@@ -27,13 +32,14 @@ function copyRevisionFields(revision) {
   return Object.fromEntries(REVISION_FIELDS.map((field) => [field, revision[field]]));
 }
 
-async function validatePlacements(placements, campaignType) {
+async function validatePlacements(placements, campaignType, session) {
   if (!Array.isArray(placements) || placements.length === 0) {
     throw new Error("A campaign revision requires at least one placement");
   }
-  const records = await AdminCampaignPlacement.find({ key: { $in: placements }, enabled: true })
-    .select("key allowedTypes")
-    .lean();
+  const query = AdminCampaignPlacement.find({ key: { $in: placements }, enabled: true })
+    .select("key allowedTypes");
+  if (session) query.session(session);
+  const records = await query.lean();
   if (records.length !== placements.length) {
     throw new Error("A revision references an unregistered or disabled placement");
   }
@@ -43,6 +49,62 @@ async function validatePlacements(placements, campaignType) {
       throw new Error(`Placement ${key} does not support campaign type ${campaignType}`);
     }
   }
+}
+
+export async function validateAdministrativeCampaignRuleReferences(rules, { campaignId, session } = {}) {
+  const rulesError = validateAdministrativeCampaignRules(rules);
+  if (rulesError) throw new Error(rulesError);
+  const references = getAdministrativeCampaignRuleReferences(rules);
+  if (campaignId && references.campaignIds.has(String(campaignId).toLowerCase())) {
+    throw new Error("A campaign cannot target its own delivery history");
+  }
+
+  const withSession = (query) => session ? query.session(session) : query;
+  const [governorates, cities, categories, campaigns] = await Promise.all([
+    references.governorateIds.size > 0
+      ? withSession(Governorate.find({ _id: { $in: [...references.governorateIds] }, isActive: true }).select("_id")).lean()
+      : [],
+    references.cityIds.size > 0
+      ? withSession(City.find({ _id: { $in: [...references.cityIds] }, isActive: true }).select("_id")).lean()
+      : [],
+    references.categoryIds.size > 0
+      ? withSession(Category.find({ _id: { $in: [...references.categoryIds] }, status: "active" }).select("_id")).lean()
+      : [],
+    references.campaignIds.size > 0
+      ? withSession(AdminCampaign.find({ _id: { $in: [...references.campaignIds] } }).select("_id")).lean()
+      : []
+  ]);
+  if (governorates.length !== references.governorateIds.size) throw new Error("Targeting references an unavailable governorate");
+  if (cities.length !== references.cityIds.size) throw new Error("Targeting references an unavailable city");
+  if (categories.length !== references.categoryIds.size) throw new Error("Targeting references an unavailable category");
+  if (campaigns.length !== references.campaignIds.size) throw new Error("Targeting references an unavailable campaign");
+}
+
+async function normalizeTargeting(targeting = {}, { campaignId, session } = {}) {
+  const normalized = {
+    audience: targeting.audience || "all",
+    categoryIds: targeting.categoryIds || [],
+    platforms: targeting.platforms || ["web", "native"],
+    rules: targeting.rules || null,
+    savedAudience: null
+  };
+  if (targeting.savedAudience?.audienceId && targeting.savedAudience?.version) {
+    const query = AdminCampaignAudience.findOne({
+      audienceId: targeting.savedAudience.audienceId,
+      version: targeting.savedAudience.version,
+      archivedAt: null
+    });
+    if (session) query.session(session);
+    const audience = await query.lean();
+    if (!audience) throw new Error("Saved audience version is unavailable or archived");
+    normalized.rules = audience.rules;
+    normalized.savedAudience = {
+      audienceId: audience.audienceId,
+      version: audience.version
+    };
+  }
+  await validateAdministrativeCampaignRuleReferences(normalized.rules, { campaignId, session });
+  return normalized;
 }
 
 async function getCampaign(campaignId, session) {
@@ -72,7 +134,11 @@ export async function createAdministrativeCampaignRevision({
       if (revision?.campaignType && revision.campaignType !== campaign.type) {
         throw new Error("Revision campaign type must match its campaign");
       }
-      await validatePlacements(revision?.placements, campaign.type);
+      await validatePlacements(revision?.placements, campaign.type, session);
+      const normalizedRevision = {
+        ...revision,
+        targeting: await normalizeTargeting(revision?.targeting, { campaignId, session })
+      };
 
       const updated = await AdminCampaign.findOneAndUpdate(
         { _id: campaign._id, revisionCounter: campaign.revisionCounter },
@@ -85,7 +151,7 @@ export async function createAdministrativeCampaignRevision({
       if (!updated) throw new Error("Administrative campaign changed concurrently");
 
       const [document] = await AdminCampaignRevision.create([{
-        ...revision,
+        ...normalizedRevision,
         campaignId: campaign._id,
         version: updated.revisionCounter,
         campaignType: campaign.type,
@@ -129,7 +195,10 @@ export async function updateAdministrativeCampaignDraftRevision({
   if (changed.placements || changed.campaignType) {
     await validatePlacements(changed.placements || revision.placements, changed.campaignType || revision.campaignType);
   }
-  Object.assign(revision, changed);
+  if (changed.targeting) {
+    changed.targeting = await normalizeTargeting(changed.targeting, { campaignId });
+  }
+  revision.set(changed);
   revision.updatedBy = actorId;
   await revision.save();
   return revision;
@@ -156,6 +225,7 @@ export async function publishAdministrativeCampaignRevision({
       }).session(session);
       if (!revision) throw new Error("Revision is not an unpublished revision of this campaign");
       await validatePlacements(revision.placements, campaign.type);
+      revision.targeting = await normalizeTargeting(revision.targeting, { campaignId, session });
       revision.publishedAt = now;
       await revision.save({ session });
 

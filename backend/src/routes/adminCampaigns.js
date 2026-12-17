@@ -43,6 +43,24 @@ import {
   getAdministrativeCampaignEmergencyState,
   setAdministrativeCampaignEmergency
 } from "../services/adminCampaignEmergency.js";
+import {
+  getAdministrativeCampaignAttentionSettings,
+  updateAdministrativeCampaignAttentionSettings
+} from "../services/adminCampaignAttention.js";
+import {
+  createAdministrativeCampaignAudience,
+  duplicateAdministrativeCampaignAudience,
+  getAdministrativeCampaignAudience,
+  listAdministrativeCampaignAudiences,
+  archiveAdministrativeCampaignAudience,
+  updateAdministrativeCampaignAudience
+} from "../services/adminCampaignAudiences.js";
+import { getAdministrativeCampaignCalendar } from "../services/adminCampaignCalendar.js";
+import {
+  validateAdministrativeCampaignFrequency
+} from "../utils/adminCampaignFrequency.js";
+import { validateAdministrativeCampaignSchedule } from "../utils/adminCampaignSchedule.js";
+import { validateAdministrativeCampaignRules } from "../utils/adminCampaignTargeting.js";
 
 const router = Router();
 const objectId = Joi.string().hex().length(24);
@@ -50,6 +68,28 @@ const safeText = Joi.string().trim().max(5_000).pattern(/^[^<>{}\u0000-\u001f]*$
 const campaignKey = Joi.string().trim().lowercase().max(120).pattern(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/);
 const safeUrl = Joi.string().max(2_048).pattern(/^(?:\/(?!\/)[^\\\u0000-\u001f]*|https?:\/\/[^\\\u0000-\u001f]+)$/u);
 const placementKey = Joi.string().trim().lowercase().max(120).pattern(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/);
+const campaignRules = Joi.any().allow(null).default(null).custom((value, helpers) => {
+  const error = validateAdministrativeCampaignRules(value);
+  return error ? helpers.error("any.invalid") : value;
+});
+const campaignFrequency = Joi.object({
+  mode: Joi.string().valid("always", "once", "once_per_revision", "once_per_app_version", "per_session", "daily", "weekly", "custom_window", "cooldown").default("always"),
+  maxCount: Joi.number().integer().min(1).max(50).default(1),
+  windowMinutes: Joi.number().integer().min(5).max(525600).default(60),
+  cooldownMinutes: Joi.number().integer().min(5).max(525600).default(60),
+  hideAfterDismissal: Joi.boolean().default(false)
+}).default({});
+const campaignSchedule = Joi.object({
+  mode: Joi.string().valid("campaign_window", "weekly").default("campaign_window"),
+  timezone: Joi.string().max(64).allow(null).default(null),
+  daysOfWeek: Joi.array().max(7).items(Joi.number().integer().min(0).max(6)).unique().default([]),
+  timeWindows: Joi.array().max(8).items(Joi.object({
+    start: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).required(),
+    end: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).required()
+  }).required()).default([])
+}).default({}).custom((value, helpers) => (
+  validateAdministrativeCampaignSchedule(value) ? helpers.error("any.invalid") : value
+));
 
 const revisionSchema = Joi.object({
   content: Joi.object({
@@ -96,15 +136,15 @@ const revisionSchema = Joi.object({
   targeting: Joi.object({
     audience: Joi.string().valid("all", "guest", "authenticated").default("all"),
     categoryIds: Joi.array().max(100).items(objectId).unique().default([]),
-    platforms: Joi.array().min(1).max(2).unique().items(Joi.string().valid("web", "native")).default(["web", "native"])
+    platforms: Joi.array().min(1).max(2).unique().items(Joi.string().valid("web", "native")).default(["web", "native"]),
+    rules: campaignRules,
+    savedAudience: Joi.object({
+      audienceId: objectId.required(),
+      version: Joi.number().integer().min(1).required()
+    }).allow(null).default(null)
   }).default({}),
-  frequency: Joi.object({
-    mode: Joi.string().valid("always").default("always")
-  }).default({}),
-  schedule: Joi.object({
-    mode: Joi.string().valid("campaign_window").default("campaign_window"),
-    timezone: Joi.string().max(64).allow(null)
-  }).default({}),
+  frequency: campaignFrequency,
+  schedule: campaignSchedule,
   campaignType: Joi.string().valid(...ADMIN_CAMPAIGN_TYPES),
   experimentId: objectId.allow(null),
   sequenceId: objectId.allow(null),
@@ -208,13 +248,21 @@ async function errorResponse(res, error, fallback = "Administrative campaign ope
     "not an"
   ];
   const normalized = message.toLowerCase();
+  if (error?.code === "AUDIENCE_IN_USE") {
+    return res.status(409).json({
+      error: message,
+      code: error.code,
+      linkedCampaigns: error.links || []
+    });
+  }
   const status = normalized.includes("not found")
     ? 404
-    : normalized.includes("changed concurrently")
+    : normalized.includes("changed concurrently") || normalized.includes("in use")
       ? 409
       : known.some((fragment) => normalized.includes(fragment))
         ? 400
         : 500;
+  if (status === 500) console.error("Administrative campaign operation failed:", error);
   return res.status(status).json({
     error: status === 500 ? fallback : message,
     code: status === 500 ? "INTERNAL_ERROR" : "CAMPAIGN_VALIDATION_FAILED"
@@ -369,6 +417,176 @@ router.get(
 );
 
 router.get(
+  "/calendar",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(Joi.object({
+    from: Joi.date().iso().required(),
+    to: Joi.date().iso().greater(Joi.ref("from")).required(),
+    status: Joi.string().valid(...ADMIN_CAMPAIGN_STATUSES),
+    type: Joi.string().valid(...ADMIN_CAMPAIGN_TYPES),
+    platform: Joi.string().valid("web", "native"),
+    placementKey
+  })),
+  async (req, res) => {
+    try {
+      res.json(await getAdministrativeCampaignCalendar(req.query));
+    } catch (error) {
+      errorResponse(res, error, "Campaign calendar could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/attention-settings",
+  requireAdminCampaignPermission("campaigns_read"),
+  async (_req, res) => {
+    try {
+      res.json(await getAdministrativeCampaignAttentionSettings());
+    } catch (error) {
+      errorResponse(res, error, "Campaign attention settings could not be loaded");
+    }
+  }
+);
+
+router.put(
+  "/attention-settings",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateBody(Joi.object({
+    maxPopupsPerDay: Joi.number().integer().min(0).max(20),
+    maxPopupsPerSession: Joi.number().integer().min(0).max(10),
+    minPopupIntervalMinutes: Joi.number().integer().min(0).max(1440),
+    maxCampaignsPerPage: Joi.number().integer().min(1).max(50)
+  }).min(1)),
+  async (req, res) => {
+    try {
+      const settings = await updateAdministrativeCampaignAttentionSettings({
+        actorId: req.user.id,
+        updates: req.body
+      });
+      await audit(req, "campaign.attention_settings.update", { changes: req.body });
+      res.json(settings);
+    } catch (error) {
+      errorResponse(res, error, "Campaign attention settings could not be updated");
+    }
+  }
+);
+
+router.get(
+  "/audiences",
+  requireAdminCampaignPermission("campaigns_read"),
+  async (_req, res) => {
+    try {
+      res.json(await listAdministrativeCampaignAudiences());
+    } catch (error) {
+      errorResponse(res, error, "Saved audiences could not be loaded");
+    }
+  }
+);
+
+router.post(
+  "/audiences",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateBody(Joi.object({
+    name: safeText.required().max(100),
+    description: safeText.allow("").max(500).default(""),
+    rules: campaignRules.required()
+  })),
+  async (req, res) => {
+    try {
+      const audience = await createAdministrativeCampaignAudience({
+        actorId: req.user.id,
+        ...req.body
+      });
+      await audit(req, "campaign.audience.create", { changes: { audienceId: audience.audienceId, version: audience.version } });
+      res.status(201).json(audience);
+    } catch (error) {
+      errorResponse(res, error, "Saved audience could not be created");
+    }
+  }
+);
+
+router.get(
+  "/audiences/:audienceId",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(Joi.object({ audienceId: objectId.required() })),
+  async (req, res) => {
+    try {
+      res.json(await getAdministrativeCampaignAudience(req.params.audienceId));
+    } catch (error) {
+      errorResponse(res, error, "Saved audience could not be loaded");
+    }
+  }
+);
+
+router.patch(
+  "/audiences/:audienceId",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(Joi.object({ audienceId: objectId.required() })),
+  validateBody(Joi.object({
+    name: safeText.required().max(100),
+    description: safeText.allow("").max(500).default(""),
+    rules: campaignRules.required()
+  })),
+  async (req, res) => {
+    try {
+      const audience = await updateAdministrativeCampaignAudience({
+        actorId: req.user.id,
+        audienceId: req.params.audienceId,
+        ...req.body
+      });
+      await audit(req, "campaign.audience.version.create", {
+        changes: { audienceId: audience.audienceId, version: audience.version }
+      });
+      res.status(201).json(audience);
+    } catch (error) {
+      errorResponse(res, error, "Saved audience version could not be created");
+    }
+  }
+);
+
+router.post(
+  "/audiences/:audienceId/duplicate",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(Joi.object({ audienceId: objectId.required() })),
+  validateBody(Joi.object({ name: safeText.required().max(100) })),
+  async (req, res) => {
+    try {
+      const audience = await duplicateAdministrativeCampaignAudience({
+        actorId: req.user.id,
+        audienceId: req.params.audienceId,
+        name: req.body.name
+      });
+      await audit(req, "campaign.audience.duplicate", {
+        changes: { sourceAudienceId: req.params.audienceId, audienceId: audience.audienceId }
+      });
+      res.status(201).json(audience);
+    } catch (error) {
+      errorResponse(res, error, "Saved audience could not be duplicated");
+    }
+  }
+);
+
+router.post(
+  "/audiences/:audienceId/archive",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(Joi.object({ audienceId: objectId.required() })),
+  async (req, res) => {
+    try {
+      const audience = await archiveAdministrativeCampaignAudience({
+        actorId: req.user.id,
+        audienceId: req.params.audienceId
+      });
+      await audit(req, "campaign.audience.archive", {
+        changes: { audienceId: audience.audienceId, version: audience.version }
+      });
+      res.json(audience);
+    } catch (error) {
+      errorResponse(res, error, "Saved audience could not be archived");
+    }
+  }
+);
+
+router.get(
   "/:id",
   requireAdminCampaignPermission("campaigns_read"),
   validateParams(idParams),
@@ -507,7 +725,7 @@ router.patch(
   "/:id/revisions/:revisionId",
   requireAdminCampaignPermission("campaigns_write"),
   validateParams(revisionParams),
-  validateBody(revisionUpdateSchema),
+  validateBody(revisionUpdateSchema, { noDefaults: true }),
   async (req, res) => {
     try {
       const revision = await updateAdministrativeCampaignDraftRevision({

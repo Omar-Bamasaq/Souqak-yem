@@ -4,6 +4,9 @@ import {
   ADMIN_CAMPAIGN_TYPES
 } from "../config/adminCampaigns.js";
 import { isCampaignKey, isSafeCampaignText, isSafeCampaignUrl } from "../utils/adminCampaignValidation.js";
+import { validateAdministrativeCampaignFrequency } from "../utils/adminCampaignFrequency.js";
+import { validateAdministrativeCampaignSchedule } from "../utils/adminCampaignSchedule.js";
+import { validateAdministrativeCampaignRules } from "../utils/adminCampaignTargeting.js";
 
 const linkSchema = new mongoose.Schema(
   {
@@ -30,6 +33,14 @@ const gradientSchema = new mongoose.Schema(
     start: { type: String, match: /^#[0-9a-fA-F]{6}$/ },
     middle: { type: String, match: /^#[0-9a-fA-F]{6}$/ },
     end: { type: String, match: /^#[0-9a-fA-F]{6}$/ }
+  },
+  { _id: false }
+);
+
+const scheduleWindowSchema = new mongoose.Schema(
+  {
+    start: { type: String, required: true },
+    end: { type: String, required: true }
   },
   { _id: false }
 );
@@ -153,14 +164,34 @@ const adminCampaignRevisionSchema = new mongoose.Schema(
           validator: (values) => Array.isArray(values) && values.length > 0 && new Set(values).size === values.length,
           message: "Platforms must be unique"
         }
+      },
+      rules: { type: mongoose.Schema.Types.Mixed, default: null },
+      savedAudience: {
+        audienceId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaignAudience", default: null },
+        version: {
+          type: Number,
+          min: 1,
+          default: null,
+          validate: (value) => value === null || Number.isInteger(value)
+        }
       }
     },
     frequency: {
-      mode: { type: String, enum: ["always"], default: "always" }
+      mode: {
+        type: String,
+        enum: ["always", "once", "once_per_revision", "once_per_app_version", "per_session", "daily", "weekly", "custom_window", "cooldown"],
+        default: "always"
+      },
+      maxCount: { type: Number, min: 1, max: 50, default: 1, validate: Number.isInteger },
+      windowMinutes: { type: Number, min: 5, max: 525600, default: 60, validate: Number.isInteger },
+      cooldownMinutes: { type: Number, min: 5, max: 525600, default: 60, validate: Number.isInteger },
+      hideAfterDismissal: { type: Boolean, default: false }
     },
     schedule: {
-      mode: { type: String, enum: ["campaign_window"], default: "campaign_window" },
-      timezone: { type: String, default: null, maxlength: 64 }
+      mode: { type: String, enum: ["campaign_window", "weekly"], default: "campaign_window" },
+      timezone: { type: String, default: null, maxlength: 64 },
+      daysOfWeek: { type: [{ type: Number, min: 0, max: 6 }], default: [] },
+      timeWindows: { type: [scheduleWindowSchema], default: [] }
     },
     campaignType: { type: String, enum: ADMIN_CAMPAIGN_TYPES, required: true },
     experimentId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaignExperiment", default: null },
@@ -194,6 +225,17 @@ adminCampaignRevisionSchema.pre("validate", function () {
     const internal = this.cta.kind === "internal" && this.cta.url.startsWith("/");
     const external = this.cta.kind === "external" && /^https?:\/\//i.test(this.cta.url);
     if (!internal && !external) this.invalidate("cta.url", "CTA kind does not match its URL");
+  }
+  const targetingError = validateAdministrativeCampaignRules(this.targeting?.rules);
+  if (targetingError) this.invalidate("targeting.rules", targetingError);
+  const frequencyError = validateAdministrativeCampaignFrequency(this.frequency);
+  if (frequencyError) this.invalidate("frequency", frequencyError);
+  const scheduleError = validateAdministrativeCampaignSchedule(this.schedule);
+  if (scheduleError) this.invalidate("schedule", scheduleError);
+  const savedAudience = this.targeting?.savedAudience;
+  if ((savedAudience?.audienceId && !savedAudience.version)
+    || (!savedAudience?.audienceId && savedAudience?.version)) {
+    this.invalidate("targeting.savedAudience", "Saved audience reference requires both an ID and version");
   }
   if (this.design?.layout === "service_promo"
     && !["start", "middle", "end"].every((key) => /^#[0-9a-fA-F]{6}$/.test(this.design.gradient?.[key] || ""))) {

@@ -120,6 +120,9 @@ const AdminCampaignPlacements = lazy(() => import("./pages/AdminCampaignPlacemen
 const AdminCampaignMedia = lazy(() => import("./pages/AdminCampaignMedia.jsx"));
 const AdminCampaignTemplates = lazy(() => import("./pages/AdminCampaignTemplates.jsx"));
 const AdminCampaignPlacementMap = lazy(() => import("./pages/AdminCampaignPlacementMap.jsx"));
+const AdminCampaignCalendar = lazy(() => import("./pages/AdminCampaignCalendar.jsx"));
+const AdminCampaignAudiences = lazy(() => import("./pages/AdminCampaignAudiences.jsx"));
+const AdminCampaignAttentionSettings = lazy(() => import("./pages/AdminCampaignAttentionSettings.jsx"));
 const AdminDeletedAds = lazy(() => import("./pages/AdminDeletedAds.jsx"));
 const AdminArchivedAds = lazy(() => import("./pages/AdminArchivedAds.jsx"));
 const AdminPlatformReviews = lazy(() => import("./pages/AdminPlatformReviews.jsx"));
@@ -402,6 +405,9 @@ export default function App() {
           <Route path="system-health" element={<AdminSystemHealth />} />
           <Route path="welcome-promotion" element={<AdminWelcomePromotion />} />
           <Route path="campaigns" element={<RequireCampaignPermission permission={["campaigns_read", "campaigns_write", "campaigns_publish", "campaigns_placements"]}><AdminCampaigns /></RequireCampaignPermission>} />
+          <Route path="campaigns/calendar" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignCalendar /></RequireCampaignPermission>} />
+          <Route path="campaigns/audiences" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignAudiences /></RequireCampaignPermission>} />
+          <Route path="campaigns/attention-settings" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignAttentionSettings /></RequireCampaignPermission>} />
           <Route path="campaigns/new" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
           <Route path="campaigns/:id/edit" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
           <Route path="campaigns/:id" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignDetails /></RequireCampaignPermission>} />

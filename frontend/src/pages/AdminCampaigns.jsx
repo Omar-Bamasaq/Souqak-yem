@@ -139,7 +139,20 @@ export default function AdminCampaigns() {
             إدارة المحتوى التسويقي الإداري مستقلًا عن الإعلانات المدفوعة للمستخدمين.
           </p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {permissions.read && (
+            <>
+              <Link to="/admin/campaigns/calendar" className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">
+                التقويم
+              </Link>
+              <Link to="/admin/campaigns/audiences" className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">
+                الجماهير
+              </Link>
+              <Link to="/admin/campaigns/attention-settings" className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">
+                حدود العرض
+              </Link>
+            </>
+          )}
           {permissions.placements && (
             <Link to="/admin/campaigns/placements" className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">
               إدارة المساحات

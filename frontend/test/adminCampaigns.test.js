@@ -38,7 +38,9 @@ test("campaign editor uses CAM-002 contracts and blocks unsafe links", () => {
   assert.match(source, /startsWith\("\/"\)/);
   assert.match(source, /https\?:/);
   assert.match(source, /اختيار من المكتبة/);
-  assert.match(source, /التكرار المتقدم والاستهداف حسب النشاط/);
+  assert.match(source, /CampaignTargetingRules/);
+  assert.match(source, /CampaignScheduleFrequencyEditor/);
+  assert.match(source, /SavedCampaignAudiencePicker/);
   assert.match(source, /createCampaignKey/);
   assert.match(source, /السابق/);
   assert.match(source, /التالي/);
@@ -128,7 +130,8 @@ test("campaign template saving stays in editor scope and uses validated Arabic c
 
 test("campaign placement navigation does not also mark the campaign list active", () => {
   const layout = read("pages/AdminLayout.jsx");
-  assert.match(layout, /end=\{link\.to === "\/admin\/campaigns"\s*\?\s*location\.pathname === "\/admin\/campaigns\/placements\/map"/);
+  assert.match(layout, /end=\{link\.to === "\/admin\/campaigns"\s*\?\s*location\.pathname === "\/admin\/campaigns"/);
+  assert.match(layout, /link\.to === "\/admin\/campaigns\/placements\/map"/);
 });
 
 test("native placement map follows screen order and does not invent paid search slots", () => {

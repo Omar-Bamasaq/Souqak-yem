@@ -6,6 +6,9 @@ import CampaignPreview from "../components/CampaignPreview.jsx";
 import CampaignMediaPicker from "../components/CampaignMediaPicker.jsx";
 import CampaignMediaImage from "../components/CampaignMediaImage.jsx";
 import CampaignVisualMap from "../components/CampaignVisualMap.jsx";
+import CampaignScheduleFrequencyEditor from "../components/CampaignScheduleFrequencyEditor.jsx";
+import CampaignTargetingRules from "../components/CampaignTargetingRules.jsx";
+import SavedCampaignAudiencePicker from "../components/SavedCampaignAudiencePicker.jsx";
 import {
   CAMPAIGN_TEMPLATE_CATEGORIES,
   CAMPAIGN_TYPES,
@@ -17,6 +20,7 @@ import {
   SURFACE_LABELS,
   toLocalDateTime
 } from "../lib/adminCampaigns.js";
+import { validateCampaignRuleSet } from "../lib/adminCampaignTargeting.js";
 
 const createDraft = {
   key: "",
@@ -36,9 +40,9 @@ const createRevision = {
   links: [],
   mediaIds: [],
   placements: [],
-  targeting: { audience: "all", categoryIds: [], platforms: ["web", "native"] },
-  frequency: { mode: "always" },
-  schedule: { mode: "campaign_window", timezone: "Asia/Aden" },
+  targeting: { audience: "all", categoryIds: [], platforms: ["web", "native"], rules: null, savedAudience: null },
+  frequency: { mode: "always", maxCount: 1, windowMinutes: 60, cooldownMinutes: 60, hideAfterDismissal: false },
+  schedule: { mode: "campaign_window", timezone: "Asia/Aden", daysOfWeek: [], timeWindows: [] },
   changeSummary: ""
 };
 
@@ -76,10 +80,17 @@ export default function AdminCampaignEditor() {
   const navigate = useNavigate();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const presetDate = searchParams.get("date");
   const [placementPage, setPlacementPage] = useState(() => placementPageForKey(searchParams.get("placement")));
   const [placementPlatform, setPlacementPlatform] = useState("web");
   const isEdit = Boolean(id);
-  const [campaign, setCampaign] = useState({ ...createDraft, key: createCampaignKey("campaign") });
+  const [campaign, setCampaign] = useState(() => ({
+    ...createDraft,
+    key: createCampaignKey("campaign"),
+    ...(presetDate && /^\d{4}-\d{2}-\d{2}$/.test(presetDate)
+      ? { startAt: `${presetDate}T09:00`, endAt: `${presetDate}T23:59` }
+      : {})
+  }));
   const [revision, setRevision] = useState(createRevision);
   const [campaignId, setCampaignId] = useState(id || null);
   const [revisionId, setRevisionId] = useState(null);
@@ -218,6 +229,17 @@ export default function AdminCampaignEditor() {
     () => placements.filter((placement) => placement.enabled && placement.allowedTypes.includes(campaign.type)),
     [placements, campaign.type]
   );
+  const frequencyLabel = {
+    always: "في كل طلب مؤهل",
+    once: "مرة واحدة",
+    once_per_revision: "مرة لكل نسخة",
+    once_per_app_version: "مرة لكل إصدار تطبيق",
+    per_session: "حد لكل جلسة",
+    daily: "حد يومي",
+    weekly: "حد أسبوعي",
+    custom_window: "حد ضمن فترة",
+    cooldown: "فترة تهدئة"
+  }[revision.frequency.mode] || "غير محدد";
 
   const updateCampaign = (key, value) => {
     setCampaign((current) => ({
@@ -246,6 +268,17 @@ export default function AdminCampaignEditor() {
     }
     if (revision.cta.url && revision.cta.kind === "internal" && !revision.cta.url.startsWith("/")) next.ctaUrl = "الرابط الداخلي يجب أن يبدأ بـ /.";
     if (revision.cta.url && revision.cta.kind === "external" && !/^https?:\/\//i.test(revision.cta.url)) next.ctaUrl = "الرابط الخارجي يجب أن يبدأ بـ http أو https.";
+    if (revision.targeting.rules) {
+      const targetingError = validateCampaignRuleSet(revision.targeting.rules);
+      if (targetingError) next.targeting = targetingError;
+    }
+    if (revision.schedule.mode === "weekly"
+      && (revision.schedule.timeWindows || []).some((window) => window.start === window.end)) {
+      next.schedule = "يجب أن يختلف وقت بداية الفترة عن نهايتها.";
+    }
+    if (revision.frequency.maxCount < 1 || revision.frequency.maxCount > 50) {
+      next.frequency = "عدد مرات العرض يجب أن يكون بين 1 و50.";
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -263,6 +296,10 @@ export default function AdminCampaignEditor() {
       next.gradient = "أكمل ألوان التدرج الثلاثة قبل الانتقال.";
     }
     if (index === 3 && !revision.placements.length) next.placements = "اختر مساحة واحدة على الأقل.";
+    if (index === 4 && revision.targeting.rules) {
+      const targetingError = validateCampaignRuleSet(revision.targeting.rules);
+      if (targetingError) next.targeting = targetingError;
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -274,7 +311,8 @@ export default function AdminCampaignEditor() {
       && (revision.design.layout !== "service_promo"
         || ["start", "middle", "end"].every((key) => /^#[0-9a-f]{6}$/i.test(revision.design.gradient?.[key] || ""))));
     if (index === 3) return revision.placements.length > 0 && revision.targeting.platforms.length > 0;
-    if (index === 4) return Boolean(revision.targeting.audience);
+    if (index === 4) return Boolean(revision.targeting.audience)
+      && (!revision.targeting.rules || !validateCampaignRuleSet(revision.targeting.rules));
     return false;
   };
 
@@ -584,8 +622,33 @@ export default function AdminCampaignEditor() {
           {step === 4 && (
             <div className="space-y-5">
               <div><label className="text-xs font-black text-slate-500">الجمهور الأساسي</label><select value={revision.targeting.audience} onChange={(event) => updateRevision("targeting", "audience", event.target.value)} className={inputClass}><option value="all">جميع المستخدمين والزوار</option><option value="guest">الزوار فقط</option><option value="authenticated">المستخدمون المسجلون فقط</option></select></div>
-              <div><p className="text-sm font-black text-slate-900 dark:text-white">الفئات</p><p className="mt-1 text-xs font-bold text-slate-500">اختيار الفئات يدعم الاستهداف الحالي فقط.</p><div className="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-700">{categories.length ? categories.map((category) => <label key={category._id} className="flex min-h-10 items-center gap-3 text-sm font-bold"><input type="checkbox" checked={revision.targeting.categoryIds.includes(category._id)} onChange={() => toggleCategory(category._id)} className="h-5 w-5 accent-blue-600" />{category.name}</label>) : <p className="text-xs font-bold text-slate-400">لا توجد فئات متاحة.</p>}</div></div>
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold leading-6 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">التكرار المتقدم والاستهداف حسب النشاط أو الإصدار أو المشاهدة السابقة غير مفعلين في CAM-003 وسيُنفذون في CAM-007.</div>
+              <div><p className="text-sm font-black text-slate-900 dark:text-white">الفئات</p><div className="mt-3 max-h-56 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-700">{categories.length ? categories.map((category) => <label key={category._id} className="flex min-h-10 items-center gap-3 text-sm font-bold"><input type="checkbox" checked={revision.targeting.categoryIds.includes(category._id)} onChange={() => toggleCategory(category._id)} className="h-5 w-5 accent-blue-600" />{category.name}</label>) : <p className="text-xs font-bold text-slate-400">لا توجد فئات متاحة.</p>}</div></div>
+              <div className="space-y-2"><h2 className="text-sm font-black text-slate-900 dark:text-white">شروط الاستهداف</h2><CampaignTargetingRules rules={revision.targeting.rules} onChange={(rules) => {
+                setRevision((current) => ({ ...current, targeting: { ...current.targeting, rules, savedAudience: null } }));
+                setDirty(true);
+              }} />{fieldError(errors, "targeting")}</div>
+              <SavedCampaignAudiencePicker
+                targeting={revision.targeting}
+                onChange={(targeting) => {
+                  setRevision((current) => ({ ...current, targeting }));
+                  setDirty(true);
+                }}
+              />
+              <CampaignScheduleFrequencyEditor
+                schedule={revision.schedule}
+                frequency={revision.frequency}
+                timezone={campaign.timezone}
+                onScheduleChange={(schedule) => {
+                  setRevision((current) => ({ ...current, schedule }));
+                  setDirty(true);
+                }}
+                onFrequencyChange={(frequency) => {
+                  setRevision((current) => ({ ...current, frequency }));
+                  setDirty(true);
+                }}
+              />
+              {fieldError(errors, "schedule")}
+              {fieldError(errors, "frequency")}
             </div>
           )}
 
@@ -593,7 +656,7 @@ export default function AdminCampaignEditor() {
             <div className="space-y-4">
               <h2 className="text-lg font-black">مراجعة الحملة</h2>
               <dl className="grid gap-3 sm:grid-cols-2">
-                {[["الاسم", campaign.name], ["المفتاح", campaign.key], ["النوع", CAMPAIGN_TYPES.find((item) => item.value === campaign.type)?.label], ["النافذة", `${campaign.startAt || "—"} — ${campaign.endAt || "—"}`], ["المساحات", revision.placements.map((key) => PLACEMENT_NAMES[key] || key).join("، ") || "غير محدد"], ["الجمهور", revision.targeting.audience], ["المنصات", revision.targeting.platforms.join("، ")]].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><dt className="text-[10px] font-black text-slate-400">{label}</dt><dd className="mt-1 text-sm font-bold">{value}</dd></div>)}
+                {[["الاسم", campaign.name], ["المفتاح", campaign.key], ["النوع", CAMPAIGN_TYPES.find((item) => item.value === campaign.type)?.label], ["النافذة", `${campaign.startAt || "—"} — ${campaign.endAt || "—"}`], ["المساحات", revision.placements.map((key) => PLACEMENT_NAMES[key] || key).join("، ") || "غير محدد"], ["الجمهور الأساسي", revision.targeting.audience === "all" ? "الجميع" : revision.targeting.audience === "guest" ? "الزوار" : "المستخدمون المسجلون"], ["المنصات", revision.targeting.platforms.map((platform) => platform === "web" ? "الموقع" : "التطبيق").join("، ")], ["التكرار", frequencyLabel], ["الجدول الأسبوعي", revision.schedule.mode === "weekly" ? "مفعل" : "نافذة الحملة فقط"]].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><dt className="text-[10px] font-black text-slate-400">{label}</dt><dd className="mt-1 text-sm font-bold">{value}</dd></div>)}
               </dl>
               <p className="text-xs font-bold text-slate-500">لن تُنشر الحملة إلا بعد حفظ نسخة صالحة وموافقته في الزر أعلاه.</p>
             </div>

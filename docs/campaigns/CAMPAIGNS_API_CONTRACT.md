@@ -312,7 +312,24 @@
 
 القوالب الأساسية تُعرّف ثابتة من إعدادات الخادم، والقوالب المخصصة محفوظة في MongoDB. إنشاء حملة من قالب ينشئ مسودة ولا ينشر الحملة.
 
-## 4. واجهات عامة
+## 4. واجهات CAM-007 الإدارية
+
+| المسار | الصلاحية | الاستخدام |
+|---|---|---|
+| `GET /api/admin/campaigns/calendar` | `campaigns_read` | تقويم الحملات ضمن نطاق حتى 93 يومًا مع تعارضات المساحة والجمهور. |
+| `GET /api/admin/campaigns/audiences` | `campaigns_read` | جماهير محفوظة مع عدد النسخ والحملات المرتبط بها. |
+| `POST /api/admin/campaigns/audiences` | `campaigns_write` | إنشاء جمهور ونسخة أولى تتحقق من مراجع الاستهداف. |
+| `PATCH /api/admin/campaigns/audiences/:audienceId` | `campaigns_write` | إنشاء نسخة جديدة دون تعديل النسخ السابقة للحملات. |
+| `POST /api/admin/campaigns/audiences/:audienceId/duplicate` | `campaigns_write` | نسخ الجمهور إلى معرف جمهور مستقل. |
+| `POST /api/admin/campaigns/audiences/:audienceId/archive` | `campaigns_write` | أرشفة الجمهور عند عدم وجود نسخ حملة مرتبطة به. |
+| `GET/PUT /api/admin/campaigns/attention-settings` | قراءة/كتابة بحسب الصلاحية | حدود الحملات لكل صفحة، النوافذ المنبثقة واليومية والجلسة والفاصل الزمني. |
+
+- قواعد الاستهداف نسخة ثابتة داخل `revision.targeting.rules`؛ ربط جمهور محفوظ ينقل لقطة قاعدة نسخته ويحفظ معرفه وإصداره في النسخة.
+- الجدولة تدعم نافذة الحملة أو جدولًا أسبوعيًا بأيام وأزمنة وتحديد timezone صالح.
+- التكرار يدعم سياسات `always`, `once`, `once_per_revision`, `once_per_app_version`, `per_session`, `daily`, `weekly`, `custom_window`, و`cooldown`.
+- الحجوزات قصيرة العمر تستخدم MongoDB transactions وTTL، وتتحول إلى مشاهدة فقط عند حدث `impression` المؤكد.
+
+## 5. واجهات عامة
 
 ### `GET /api/campaigns/config`
 
@@ -327,7 +344,7 @@
   "supportedPlatforms": ["web", "native"],
   "supportedEventTypes": ["impression", "unique_view", "click", "close", "dismiss", "conversion", "error", "suppressed"],
   "emergencyStopped": false,
-  "deferred": ["advanced_targeting", "frequency_controls", "experiments", "sequences", "push", "reporting"]
+  "deferred": ["experiments", "sequences", "push", "reporting"]
 }
 ```
 
@@ -445,6 +462,6 @@
 - لا توجد مكتبة وسائط كاملة أو رفع.
 - لا توجد تحليلات أو تقرير أو CTR أو export.
 - لا يوجد A/B أو تسلسل أو Push أو scheduler إنتاجي.
-- التكرار المتقدم والميزانية غير منفذين؛ لا تُقبل قواعد `frequency` غير `always`.
-- الاستهداف المتقدم غير منفذ؛ أي `rules` غير فارغة تمنع الأهلية.
+- التكرار المتقدم والميزانية نفذا في CAM-007 عبر الجماهير والجدولة وحجوزات الانتباه؛ هذه القائمة التاريخية لا تمثل الحالة الحالية.
+- الاستهداف المتقدم نفذ في CAM-007؛ المعاملات غير المعروفة أو الحقول غير المدعومة تُرفض على الخادم.
 - إصدارات التطبيق القديمة تتعامل مع حقول غير معروفة بصورة آمنة، لكن لا يطلب التطبيق الحملات في هذه المرحلة.

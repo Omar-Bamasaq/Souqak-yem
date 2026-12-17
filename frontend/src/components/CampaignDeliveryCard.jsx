@@ -45,10 +45,10 @@ export default function CampaignDeliveryCard({
 
   useEffect(() => {
     if (preview || dismissed || !campaign || impressionRecorded.current) return;
-    if (image && !imageLoaded) return;
+    if (image && (!imageLoaded || imageFailed)) return;
     impressionRecorded.current = true;
     recordEvent?.(campaign, "impression", categoryId);
-  }, [campaign, categoryId, dismissed, image, imageLoaded, preview, recordEvent]);
+  }, [campaign, categoryId, dismissed, image, imageFailed, imageLoaded, preview, recordEvent]);
 
   if (!campaign || dismissed) return null;
   const destination = cta.url || null;

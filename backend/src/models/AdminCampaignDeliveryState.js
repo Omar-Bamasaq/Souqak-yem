@@ -12,10 +12,9 @@ const adminCampaignDeliveryStateSchema = new mongoose.Schema(
     revisionId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "AdminCampaignRevision",
-      required: true,
-      immutable: true
+      required: true
     },
-    subjectType: { type: String, enum: ["user", "device", "session"], required: true, immutable: true },
+    subjectType: { type: String, enum: ["user", "device", "session", "visitor"], required: true, immutable: true },
     subjectKey: {
       type: String,
       required: true,
@@ -25,7 +24,6 @@ const adminCampaignDeliveryStateSchema = new mongoose.Schema(
     sessionKey: {
       type: String,
       default: null,
-      immutable: true,
       validate: {
         validator: (value) => value === null || isCampaignSubjectHash(value),
         message: "Session key must be a SHA-256 hash"

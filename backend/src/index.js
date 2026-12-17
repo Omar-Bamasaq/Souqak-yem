@@ -100,6 +100,10 @@ import adminAuctionRoutes from "./routes/adminAuctions.js";
 import Auction from "./models/Auction.js";
 import { startAuctionLifecycle } from "./services/auctionLifecycle.js";
 import { isPublicationEligible } from "./services/auctionPublicationEligibility.js";
+import {
+  activateScheduledAdministrativeCampaigns,
+  expireAdministrativeCampaigns
+} from "./services/adminCampaignLifecycle.js";
 import brokerageRoutes from "./routes/brokerage.js";
 import referralRoutes from "./routes/referrals.js";
 import adminReferralRoutes from "./routes/adminReferrals.js";
@@ -991,6 +995,9 @@ setInterval(async () => {
       { state: "ACTIVE", expiresAt: { $lte: now } },
       { $set: { state: "EXPIRED" } }
     );
+
+    await expireAdministrativeCampaigns({ now });
+    await activateScheduledAdministrativeCampaigns({ now });
   } catch (e) { logger.error({ event: "cron_error", message: e.message }); if (process.env.SENTRY_DSN) Sentry.captureException(e); }
 }, 60 * 1000);
 

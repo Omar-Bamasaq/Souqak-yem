@@ -28,11 +28,13 @@ export default function AdministrativeCampaignPopup({ placementKey, categoryId =
 
   useEffect(() => {
     if (!campaign || paidInterstitialActive) {
+      if (campaign && paidInterstitialActive) recordEvent(campaign, "suppressed", categoryId);
       setVisible(false);
       return;
     }
     try {
       if (window.sessionStorage.getItem(checkedKey)) {
+        recordEvent(campaign, "suppressed", categoryId);
         setVisible(false);
         return;
       }
@@ -40,11 +42,12 @@ export default function AdministrativeCampaignPopup({ placementKey, categoryId =
       // Session storage is optional; API remains authoritative.
     }
     setVisible(true);
-  }, [campaign, checkedKey, paidInterstitialActive]);
+  }, [campaign, categoryId, checkedKey, paidInterstitialActive, recordEvent]);
 
   useEffect(() => {
     if (!visible || !campaign) return undefined;
     if (!acquirePromotionOverlay(ownerId, "admin")) {
+      recordEvent(campaign, "suppressed", categoryId);
       setVisible(false);
       return undefined;
     }
@@ -75,7 +78,7 @@ export default function AdministrativeCampaignPopup({ placementKey, categoryId =
       document.body.style.overflow = previousOverflow;
       previousFocusRef.current?.focus?.();
     };
-  }, [campaign, checkedKey, ownerId, visible]);
+  }, [campaign, categoryId, checkedKey, ownerId, recordEvent, visible]);
 
   if (!visible || !campaign) return null;
 

@@ -76,6 +76,9 @@ export default function AdminLayout() {
       icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>,
       links: [
         { to: "/admin/campaigns", label: "حملات سوقك" },
+        { to: "/admin/campaigns/calendar", label: "تقويم الحملات" },
+        { to: "/admin/campaigns/audiences", label: "الجماهير المحفوظة" },
+        { to: "/admin/campaigns/attention-settings", label: "حدود العرض" },
         { to: "/admin/campaign-media", label: "مكتبة وسائط الحملات" },
         { to: "/admin/campaign-templates", label: "قوالب الحملات" },
         { to: "/admin/campaigns/placements/map", label: "خريطة مساحات الحملات" },
@@ -174,6 +177,9 @@ export default function AdminLayout() {
       "/admin/support-inbox": "support_inbox",
       "/admin/ads": "ads",
       "/admin/campaigns": "campaigns_read",
+      "/admin/campaigns/calendar": "campaigns_read",
+      "/admin/campaigns/audiences": "campaigns_read",
+      "/admin/campaigns/attention-settings": "campaigns_read",
       "/admin/campaign-media": "campaigns_read",
       "/admin/campaign-templates": "campaigns_read",
       "/admin/campaigns/placements/map": "campaigns_placements",
@@ -289,7 +295,7 @@ export default function AdminLayout() {
                 key={link.to}
                 to={link.to}
                 end={link.to === "/admin/campaigns"
-                  ? location.pathname === "/admin/campaigns" || location.pathname === "/admin/campaigns/placements/map"
+                  ? location.pathname === "/admin/campaigns"
                   : link.to.startsWith("/admin/campaign-") || link.to === "/admin/campaigns/placements/map"}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) => `
@@ -341,9 +347,7 @@ export default function AdminLayout() {
                             ? "bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400" 
                             : "text-gray-500 hover:text-gray-900 dark:hover:text-slate-300"}
                         `}
-                        end={link.to === "/admin/campaigns"
-                          ? location.pathname === "/admin/campaigns/placements/map"
-                          : link.to === "/admin/campaigns/placements/map" || link.to === "/admin/campaign-media" || link.to === "/admin/campaign-templates"}
+                        end={link.to.startsWith("/admin/campaigns") || link.to === "/admin/campaign-media" || link.to === "/admin/campaign-templates"}
                       >
                         {link.label}
                       </NavLink>

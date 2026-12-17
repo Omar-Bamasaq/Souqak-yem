@@ -92,6 +92,10 @@ adminCampaignEventSchema.index(
   { placementKey: 1, occurredAt: -1 },
   { name: "admin_campaign_event_placement_time" }
 );
+adminCampaignEventSchema.index(
+  { subjectHash: 1, campaignId: 1, eventType: 1 },
+  { name: "admin_campaign_event_subject_campaign_type" }
+);
 
 for (const operation of ["updateOne", "updateMany", "replaceOne", "deleteOne", "deleteMany", "findOneAndUpdate", "findOneAndDelete"]) {
   adminCampaignEventSchema.pre(operation, function rejectEventMutation() {

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import express from "express";
+import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
 import { startReplica } from "../testSupport/studioReplica.js";
 
@@ -26,6 +27,11 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
     { default: AdminCampaignRevision },
     { default: AdminCampaignPlacement },
     { default: AdminCampaignDeliveryState },
+    { default: AdminCampaignDeliveryReservation },
+    { default: AdminCampaignFrequencyState },
+    { default: AdminCampaignAttentionState },
+    { default: AdminCampaignAttentionSettings },
+    { default: AdminCampaignAudience },
     { default: AdminCampaignEvent },
     { default: AdminCampaignExperiment },
     { default: AdminCampaignSequence },
@@ -45,6 +51,11 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
     import("../src/models/AdminCampaignRevision.js"),
     import("../src/models/AdminCampaignPlacement.js"),
     import("../src/models/AdminCampaignDeliveryState.js"),
+    import("../src/models/AdminCampaignDeliveryReservation.js"),
+    import("../src/models/AdminCampaignFrequencyState.js"),
+    import("../src/models/AdminCampaignAttentionState.js"),
+    import("../src/models/AdminCampaignAttentionSettings.js"),
+    import("../src/models/AdminCampaignAudience.js"),
     import("../src/models/AdminCampaignEvent.js"),
     import("../src/models/AdminCampaignExperiment.js"),
     import("../src/models/AdminCampaignSequence.js"),
@@ -63,6 +74,11 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
     AdminCampaignRevision.syncIndexes(),
     AdminCampaignPlacement.syncIndexes(),
     AdminCampaignDeliveryState.syncIndexes(),
+    AdminCampaignDeliveryReservation.syncIndexes(),
+    AdminCampaignFrequencyState.syncIndexes(),
+    AdminCampaignAttentionState.syncIndexes(),
+    AdminCampaignAttentionSettings.syncIndexes(),
+    AdminCampaignAudience.syncIndexes(),
     AdminCampaignEvent.syncIndexes(),
     AdminCampaignExperiment.syncIndexes(),
     AdminCampaignSequence.syncIndexes(),
@@ -72,6 +88,7 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
 
   const app = express();
   app.set("trust proxy", 1);
+  app.use(cookieParser());
   app.use(express.json({ limit: "10kb" }));
   app.use("/api/admin/campaigns", adminCampaignRouter);
   app.use("/api/campaigns", campaignRouter);
@@ -80,6 +97,9 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const suffix = `${process.pid}-${Date.now()}`;
+  let campaignCookies = "";
+  let pageViewCounter = 0;
+  const nextPageViewId = () => `test-page-view-${suffix}-${++pageViewCounter}`;
 
   const users = await Promise.all([
     User.create({ name: `Campaign Admin ${suffix}`, email: `campaign-admin-${suffix}@local.test`, password: "test-password", role: "admin" }),
@@ -98,11 +118,22 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(campaignCookies ? { Cookie: campaignCookies } : {}),
         ...headers
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(8_000)
     });
+    const setCookie = response.headers.get("set-cookie") || "";
+    const cookieMatches = [...setCookie.matchAll(/(souqak_campaign_(?:visitor|session))=([^;,\s]+)/g)];
+    if (cookieMatches.length) {
+      const values = new Map(campaignCookies.split("; ").filter(Boolean).map((entry) => {
+        const [name, ...parts] = entry.split("=");
+        return [name, parts.join("=")];
+      }));
+      cookieMatches.forEach(([, name, value]) => values.set(name, value));
+      campaignCookies = [...values].map(([name, value]) => `${name}=${value}`).join("; ");
+    }
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : null };
   };
@@ -189,13 +220,97 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
       mediaIds: [],
       placements: ["home.hero"],
       targeting: { audience: "all", categoryIds: [], platforms: ["web"] },
-      frequency: { mode: "always" },
+      frequency: { mode: "once_per_revision", maxCount: 1 },
       schedule: { mode: "campaign_window", timezone: "Asia/Aden" },
       changeSummary: "Initial API revision"
     }
   });
   assert.equal(revisionCreate.status, 201, JSON.stringify(revisionCreate.body));
+  assert.equal(revisionCreate.body.frequency?.mode, "once_per_revision", JSON.stringify(revisionCreate.body));
   const revisionId = revisionCreate.body._id;
+  const revisionsBeforeAudience = await request(`/api/admin/campaigns/${campaignId}/revisions`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(
+    revisionsBeforeAudience.body.find(({ _id }) => _id === revisionId)?.frequency?.mode,
+    "once_per_revision",
+    JSON.stringify(revisionsBeforeAudience.body)
+  );
+
+  const audienceRules = {
+    version: 1,
+    kind: "group",
+    operator: "and",
+    conditions: [{
+      kind: "condition",
+      field: "authState",
+      operator: "eq",
+      value: "authenticated"
+    }]
+  };
+  const audienceCreate = await request("/api/admin/campaigns/audiences", {
+    token: tokenFor(administrator),
+    method: "POST",
+    body: { name: "Saved audience", description: "API regression audience", rules: audienceRules }
+  });
+  assert.equal(audienceCreate.status, 201, JSON.stringify(audienceCreate.body));
+  const audienceId = audienceCreate.body.audienceId;
+  assert.equal(audienceCreate.body.version, 1);
+
+  const audienceUpdate = await request(`/api/admin/campaigns/audiences/${audienceId}`, {
+    token: tokenFor(administrator),
+    method: "PATCH",
+    body: {
+      name: "Updated saved audience",
+      description: "A new immutable version",
+      rules: {
+        ...audienceRules,
+        conditions: [{
+          ...audienceRules.conditions[0],
+          value: "guest"
+        }]
+      }
+    }
+  });
+  assert.equal(audienceUpdate.status, 201, JSON.stringify(audienceUpdate.body));
+  assert.equal(audienceUpdate.body.version, 2);
+
+  const attachAudience = await request(`/api/admin/campaigns/${campaignId}/revisions/${revisionId}`, {
+    token: tokenFor(administrator),
+    method: "PATCH",
+    body: {
+      targeting: {
+        audience: "all",
+        categoryIds: [],
+        platforms: ["web"],
+        savedAudience: { audienceId, version: 1 }
+      }
+    }
+  });
+  assert.equal(attachAudience.status, 200, JSON.stringify(attachAudience.body));
+  assert.deepEqual(attachAudience.body.targeting.rules, audienceRules);
+  assert.equal(String(attachAudience.body.targeting.savedAudience.audienceId), audienceId);
+  assert.equal(attachAudience.body.targeting.savedAudience.version, 1);
+  const revisionsAfterAudience = await request(`/api/admin/campaigns/${campaignId}/revisions`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(
+    revisionsAfterAudience.body.find(({ _id }) => _id === revisionId)?.frequency?.mode,
+    "once_per_revision",
+    JSON.stringify(revisionsAfterAudience.body)
+  );
+
+  const audienceDetails = await request(`/api/admin/campaigns/audiences/${audienceId}`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(audienceDetails.status, 200);
+  assert.equal(audienceDetails.body.versions.length, 2);
+  assert.equal(audienceDetails.body.links.length, 1);
+  const archiveLinkedAudience = await request(`/api/admin/campaigns/audiences/${audienceId}/archive`, {
+    token: tokenFor(administrator),
+    method: "POST"
+  });
+  assert.equal(archiveLinkedAudience.status, 409);
 
   const crossCampaignPatch = await request(`/api/admin/campaigns/${new mongoose.Types.ObjectId()}/revisions/${revisionId}`, {
     token: tokenFor(administrator),
@@ -206,7 +321,7 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
 
   const draftPublic = await request("/api/campaigns/eligible", {
     method: "POST",
-    body: { placementKey: "home.hero", platform: "web", appVersion: "0.1.0" }
+    body: { placementKey: "home.hero", platform: "web", appVersion: "0.1.0", pageViewId: nextPageViewId() }
   });
   assert.equal(draftPublic.status, 200);
   assert.deepEqual(draftPublic.body.campaigns, []);
@@ -218,7 +333,7 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
 
   const invalidVersion = await request("/api/campaigns/eligible", {
     method: "POST",
-    body: { placementKey: "home.hero", platform: "web", appVersion: "javascript:alert(1)" }
+    body: { placementKey: "home.hero", platform: "web", appVersion: "javascript:alert(1)", pageViewId: nextPageViewId() }
   });
   assert.equal(invalidVersion.status, 400);
 
@@ -229,12 +344,113 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   });
   assert.equal(publish.status, 200);
 
+  const calendar = await request(
+    `/api/admin/campaigns/calendar?from=${encodeURIComponent(new Date(startAt.getTime() - 60_000).toISOString())}&to=${encodeURIComponent(new Date(endAt.getTime() + 60_000).toISOString())}`,
+    { token: tokenFor(reader) }
+  );
+  assert.equal(calendar.status, 200, JSON.stringify(calendar.body));
+  assert.equal(calendar.body.items.some((item) => item.id === campaignId), true);
+
+  const attentionSettings = await request("/api/admin/campaigns/attention-settings", {
+    token: tokenFor(reader)
+  });
+  assert.equal(attentionSettings.status, 200);
+  assert.equal(Number.isInteger(attentionSettings.body.maxCampaignsPerPage), true);
+  const attentionUpdate = await request("/api/admin/campaigns/attention-settings", {
+    token: tokenFor(administrator),
+    method: "PUT",
+    body: {
+      maxCampaignsPerPage: 3,
+      maxPopupsPerDay: 1,
+      maxPopupsPerSession: 1,
+      minPopupIntervalMinutes: 0
+    }
+  });
+  assert.equal(attentionUpdate.status, 200, JSON.stringify(attentionUpdate.body));
+  assert.equal(attentionUpdate.body.maxCampaignsPerPage, 3);
+  assert.equal(attentionUpdate.body.maxPopupsPerDay, 1);
+
+  const popupCampaign = await request("/api/admin/campaigns", {
+    token: tokenFor(administrator),
+    method: "POST",
+    body: {
+      key: `api-popup-${suffix}`,
+      name: "API popup campaign",
+      type: "popup",
+      startAt,
+      endAt,
+      timezone: "Asia/Aden"
+    }
+  });
+  assert.equal(popupCampaign.status, 201, JSON.stringify(popupCampaign.body));
+  const popupRevision = await request(`/api/admin/campaigns/${popupCampaign.body._id}/revisions`, {
+    token: tokenFor(administrator),
+    method: "POST",
+    body: {
+      content: { title: "Popup attention test" },
+      design: { theme: "adaptive", layout: "modal" },
+      cta: { label: "Open", url: "/wallet", kind: "internal" },
+      placements: ["popup.home"],
+      targeting: { audience: "authenticated", categoryIds: [], platforms: ["web"] },
+      frequency: { mode: "always" },
+      schedule: { mode: "campaign_window", timezone: "Asia/Aden" }
+    }
+  });
+  assert.equal(popupRevision.status, 201, JSON.stringify(popupRevision.body));
+  const popupPublish = await request(`/api/admin/campaigns/${popupCampaign.body._id}/publish`, {
+    token: tokenFor(publisher),
+    method: "POST",
+    body: { revisionId: popupRevision.body._id }
+  });
+  assert.equal(popupPublish.status, 200, JSON.stringify(popupPublish.body));
+
+  const popupPageViewId = nextPageViewId();
+  const popupEligible = await request("/api/campaigns/eligible", {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: { placementKey: "popup.home", platform: "web", appVersion: "0.1.0", pageViewId: popupPageViewId }
+  });
+  assert.equal(popupEligible.status, 200);
+  assert.equal(popupEligible.body.campaigns.length, 1);
+  const popupSecondPending = await request("/api/campaigns/eligible", {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: { placementKey: "popup.home", platform: "web", appVersion: "0.1.0", pageViewId: nextPageViewId() }
+  });
+  assert.deepEqual(popupSecondPending.body.campaigns, []);
+  const popupImpression = await request(`/api/campaigns/${popupCampaign.body._id}/events`, {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: {
+      eligibilityToken: popupEligible.body.campaigns[0].eligibilityToken,
+      eventId: "popup-budget-impression",
+      eventType: "impression"
+    }
+  });
+  assert.equal(popupImpression.status, 201, JSON.stringify(popupImpression.body));
+  const popupDailyBudgetExceeded = await request("/api/campaigns/eligible", {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: { placementKey: "popup.home", platform: "web", appVersion: "0.1.0", pageViewId: nextPageViewId() }
+  });
+  assert.deepEqual(popupDailyBudgetExceeded.body.campaigns, []);
+
+  const eligibleGuest = await request("/api/campaigns/eligible", {
+    method: "POST",
+    body: { placementKey: "home.hero", platform: "web", appVersion: "0.1.0", pageViewId: nextPageViewId() }
+  });
+  assert.equal(eligibleGuest.status, 200);
+  assert.deepEqual(eligibleGuest.body.campaigns, []);
+
+  const eligiblePageViewId = nextPageViewId();
   const eligible = await request("/api/campaigns/eligible", {
+    token: tokenFor(ordinary),
     method: "POST",
     body: {
       placementKey: "home.hero",
       platform: "web",
       appVersion: "0.1.0",
+      pageViewId: eligiblePageViewId,
       role: "admin",
       verificationStatus: "verified"
     }
@@ -246,6 +462,18 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   assert.equal("currentRevisionId" in eligible.body.campaigns[0], false);
   assert.equal("imageMediaId" in eligible.body.campaigns[0].content, false);
   const eligibilityToken = eligible.body.campaigns[0].eligibilityToken;
+
+  const reservedAgain = await request("/api/campaigns/eligible", {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: {
+      placementKey: "home.hero",
+      platform: "web",
+      appVersion: "0.1.0",
+      pageViewId: nextPageViewId()
+    }
+  });
+  assert.deepEqual(reservedAgain.body.campaigns, []);
 
   const forgedEvent = await request(`/api/campaigns/${campaignId}/events`, {
     method: "POST",
@@ -271,10 +499,13 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   const expiredToken = createAdministrativeCampaignEligibilityToken({
     campaignId,
     revisionId,
+    reservationId: "expired-reservation",
     placementKey: "home.hero",
     platform: "web",
     appVersion: "0.1.0",
     subjectHash: "a".repeat(64),
+    sessionHash: "b".repeat(64),
+    pageViewKey: "c".repeat(64),
     categoryId: null,
     authenticated: false,
     now: new Date(Date.now() - 10 * 60_000)
@@ -290,19 +521,34 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
     eventType: "impression"
   };
   const eventOne = await request(`/api/campaigns/${campaignId}/events`, {
+    token: tokenFor(ordinary),
     method: "POST",
     body: eventBody
   });
   assert.equal(eventOne.status, 201);
   assert.equal(eventOne.body.duplicate, false);
   const eventTwo = await request(`/api/campaigns/${campaignId}/events`, {
+    token: tokenFor(ordinary),
     method: "POST",
     body: eventBody
   });
   assert.equal(eventTwo.status, 200);
   assert.equal(eventTwo.body.duplicate, true);
 
+  const frequencyLimited = await request("/api/campaigns/eligible", {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: {
+      placementKey: "home.hero",
+      platform: "web",
+      appVersion: "0.1.0",
+      pageViewId: nextPageViewId()
+    }
+  });
+  assert.deepEqual(frequencyLimited.body.campaigns, []);
+
   const eventConflict = await request(`/api/campaigns/${campaignId}/events`, {
+    token: tokenFor(ordinary),
     method: "POST",
     body: {
       eligibilityToken,
@@ -339,7 +585,7 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   assert.equal(individualStop.body.emergencyStopped, true);
   const stoppedPublic = await request("/api/campaigns/eligible", {
     method: "POST",
-    body: { placementKey: "home.hero", platform: "web", appVersion: "0.1.0" }
+    body: { placementKey: "home.hero", platform: "web", appVersion: "0.1.0", pageViewId: nextPageViewId() }
   });
   assert.deepEqual(stoppedPublic.body.campaigns, []);
 
@@ -359,7 +605,7 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   assert.equal(globalStop.body.enabled, true);
   const globallyStopped = await request("/api/campaigns/eligible", {
     method: "POST",
-    body: { placementKey: "home.hero", platform: "web", appVersion: "0.1.0" }
+    body: { placementKey: "home.hero", platform: "web", appVersion: "0.1.0", pageViewId: nextPageViewId() }
   });
   assert.equal(globallyStopped.body.emergencyStopped, true);
   assert.deepEqual(globallyStopped.body.campaigns, []);
@@ -447,7 +693,7 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
     token: tokenFor(reader)
   });
   assert.equal(summary.status, 200);
-  assert.equal(summary.body.total, 2);
+  assert.equal(summary.body.total, 3);
   assert.equal(summary.body.draft, 1);
   assert.ok(await AdminAuditLog.exists({
     resourceType: "admin_campaign",

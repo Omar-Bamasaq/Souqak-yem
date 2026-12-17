@@ -8,7 +8,7 @@ import { validateBody, validateParams } from "../middleware/validate.js";
 import AdminCampaign from "../models/AdminCampaign.js";
 import AdminCampaignRevision from "../models/AdminCampaignRevision.js";
 import AdminCampaignPlacement from "../models/AdminCampaignPlacement.js";
-import AdminCampaignEvent from "../models/AdminCampaignEvent.js";
+import AdminCampaignDeliveryReservation from "../models/AdminCampaignDeliveryReservation.js";
 import AdminCampaignMedia from "../models/AdminCampaignMedia.js";
 import { campaignMediaDirectory } from "../config/uploadPaths.js";
 import { getAdministrativeCampaignPlacementDefinitions } from "../services/adminCampaignPlacements.js";
@@ -16,10 +16,16 @@ import { findEligibleAdministrativeCampaigns } from "../services/adminCampaignEl
 import { isAdministrativeCampaignEmergencyActive } from "../services/adminCampaignEmergency.js";
 import {
   ADMIN_CAMPAIGN_ELIGIBILITY_TOKEN_TTL_MS,
-  administrativeCampaignSubjectHash,
+  administrativeCampaignPageViewHash,
+  createAdministrativeCampaignIdentity,
   createAdministrativeCampaignEligibilityToken,
   verifyAdministrativeCampaignEligibilityToken
 } from "../services/adminCampaignTokens.js";
+import {
+  getAdministrativeCampaignAttentionSettings,
+  recordAdministrativeCampaignDeliveryEvent,
+  reserveAdministrativeCampaignDelivery
+} from "../services/adminCampaignAttention.js";
 
 const router = Router();
 const objectId = Joi.string().hex().length(24);
@@ -29,7 +35,15 @@ const eligibleSchema = Joi.object({
   platform: Joi.string().valid("web", "native").required(),
   appVersion: appVersion.required(),
   categoryId: objectId.allow(null),
-  sessionId: Joi.string().trim().max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null)
+  cityId: objectId.allow(null),
+  governorateId: objectId.allow(null),
+  os: Joi.string().valid("android", "ios").when("platform", {
+    is: "native",
+    then: Joi.optional(),
+    otherwise: Joi.forbidden()
+  }),
+  pageViewId: Joi.string().trim().min(16).max(128).pattern(/^[A-Za-z0-9_-]+$/).required(),
+  sessionId: Joi.string().trim().min(16).max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null)
 });
 
 async function publicCampaign(candidate, placementKey, token, expiresAt) {
@@ -82,7 +96,13 @@ async function publicCampaign(candidate, placementKey, token, expiresAt) {
 
 function eventError(res, error) {
   const message = error?.message || "Campaign event could not be recorded";
-  const invalid = /token|expired|invalid|mismatch|not available|not eligible/i.test(message);
+  if (error?.code === 11000) {
+    return res.status(409).json({
+      error: "Event ID is already used by another campaign event",
+      code: "EVENT_ID_CONFLICT"
+    });
+  }
+  const invalid = /token|expired|invalid|mismatch|reservation|not available|not eligible|must be shown/i.test(message);
   return res.status(invalid ? 403 : 500).json({
     error: invalid ? "Campaign event eligibility is invalid" : "Campaign event could not be recorded",
     code: invalid ? "EVENT_ELIGIBILITY_INVALID" : "INTERNAL_ERROR"
@@ -105,7 +125,7 @@ router.get("/config", async (_req, res) => {
       supportedPlatforms: ["web", "native"],
       supportedEventTypes: ["impression", "unique_view", "click", "close", "dismiss", "conversion", "error", "suppressed"],
       emergencyStopped: await isAdministrativeCampaignEmergencyActive(),
-      deferred: ["advanced_targeting", "frequency_controls", "experiments", "sequences", "push", "reporting"]
+      deferred: ["experiments", "sequences", "push", "reporting"]
     });
   } catch (error) {
     console.error("Administrative campaign config failed:", error);
@@ -146,31 +166,65 @@ router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
     if (await isAdministrativeCampaignEmergencyActive()) {
       return res.json({ campaigns: [], emergencyStopped: true });
     }
-    const subjectHash = administrativeCampaignSubjectHash(req);
-    const candidates = await findEligibleAdministrativeCampaigns({
+    const identity = createAdministrativeCampaignIdentity(req, res, {
+      platform: req.body.platform,
+      sessionId: req.body.sessionId
+    });
+    const pageViewKey = administrativeCampaignPageViewHash(req.body.pageViewId);
+    const { placement, campaigns: candidates } = await findEligibleAdministrativeCampaigns({
       placementKey: req.body.placementKey,
       platform: req.body.platform,
       authenticated: Boolean(req.user),
-      categoryId: req.body.categoryId || null
+      userId: req.user?.id || null,
+      categoryId: req.body.categoryId || null,
+      cityId: req.body.cityId || null,
+      governorateId: req.body.governorateId || null,
+      os: req.body.os || null,
+      appVersion: req.body.appVersion,
+      subjectHash: identity.subjectHash
     });
     const now = new Date();
     const expiresAt = new Date(now.getTime() + ADMIN_CAMPAIGN_ELIGIBILITY_TOKEN_TTL_MS);
-    const campaigns = await Promise.all(candidates.map(async (candidate) => {
+    const settings = await getAdministrativeCampaignAttentionSettings();
+    const deliveryLimit = placement.layout === "carousel" ? 10 : placement.maxPerPage;
+    const campaigns = [];
+    for (const candidate of candidates) {
+      if (campaigns.length >= deliveryLimit) break;
+      const reservation = await reserveAdministrativeCampaignDelivery({
+        campaign: candidate.campaign,
+        revision: candidate.revision,
+        placement,
+        identity,
+        pageViewKey,
+        appVersion: req.body.appVersion,
+        now,
+        settings
+      });
+      if (!reservation) continue;
       const token = createAdministrativeCampaignEligibilityToken({
         campaignId: candidate.campaign._id,
         revisionId: candidate.revision._id,
+        reservationId: reservation.reservationId,
         placementKey: req.body.placementKey,
         platform: req.body.platform,
         appVersion: req.body.appVersion,
-        subjectHash,
+        subjectHash: identity.subjectHash,
+        sessionHash: identity.sessionHash,
         categoryId: req.body.categoryId || null,
+        cityId: req.body.cityId || null,
+        governorateId: req.body.governorateId || null,
+        pageViewKey,
         authenticated: Boolean(req.user),
         now
       });
-      return publicCampaign(candidate, req.body.placementKey, token, expiresAt);
-    }));
+      campaigns.push(await publicCampaign(candidate, req.body.placementKey, token, reservation.expiresAt || expiresAt));
+    }
     res.setHeader("Cache-Control", "private, no-store");
-    res.json({ campaigns, emergencyStopped: false });
+    res.json({
+      campaigns,
+      placement: { layout: placement.layout, maxPerPage: placement.maxPerPage },
+      emergencyStopped: false
+    });
   } catch (error) {
     console.error("Administrative campaign eligibility failed:", error);
     res.status(500).json({ error: "Campaign eligibility is currently unavailable", code: "CAMPAIGN_ELIGIBILITY_FAILED" });
@@ -194,13 +248,18 @@ router.post(
       "suppressed"
     ).required(),
     categoryId: objectId.allow(null),
+    sessionId: Joi.string().trim().min(16).max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null),
     requestId: Joi.string().max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null)
   })),
   async (req, res) => {
     try {
       const payload = verifyAdministrativeCampaignEligibilityToken(req.body.eligibilityToken);
       if (payload.campaignId !== req.params.id) throw new Error("Token campaign mismatch");
-      if (payload.subjectHash !== administrativeCampaignSubjectHash(req)) {
+      const identity = createAdministrativeCampaignIdentity(req, res, {
+        platform: payload.platform,
+        sessionId: req.body.sessionId
+      });
+      if (payload.subjectHash !== identity.subjectHash) {
         throw new Error("Token subject mismatch");
       }
       if (payload.authenticated !== Boolean(req.user)) throw new Error("Token authentication mismatch");
@@ -215,49 +274,51 @@ router.post(
         key: payload.placementKey,
         enabled: true
       }).lean();
-      const { evaluateAdministrativeCampaignEligibility } = await import("../services/adminCampaignEligibility.js");
-      const eligibility = evaluateAdministrativeCampaignEligibility({
-        campaign,
-        revision,
-        placement,
-        context: {
-          platform: payload.platform,
-          authenticated: payload.authenticated,
-          categoryId: req.body.categoryId || null
-        }
-      });
-      if (!eligibility.eligible) throw new Error(`Campaign not eligible: ${eligibility.reason}`);
-
-      const dedupeKey = `${payload.campaignId}:${payload.revisionId}:${payload.placementKey}:${req.body.eventType}:${req.body.eventId}`;
-      const event = {
-        eventId: req.body.eventId,
+      if (!campaign || !revision || !placement) throw new Error("Campaign is no longer available");
+      const reservation = await AdminCampaignDeliveryReservation.findOne({
+        reservationId: payload.reservationId,
         campaignId: campaign._id,
         revisionId: revision._id,
+        subjectKey: payload.subjectHash,
+        status: { $in: ["pending", "shown"] }
+      }).lean();
+      if (!reservation) throw new Error("Campaign delivery reservation is unavailable");
+      const { campaigns: eligibleCandidates } = await findEligibleAdministrativeCampaigns({
         placementKey: payload.placementKey,
-        eventType: req.body.eventType,
-        subjectHash: payload.subjectHash,
-        sessionHash: null,
         platform: payload.platform,
+        authenticated: payload.authenticated,
+        userId: req.user?.id || null,
+        categoryId: payload.categoryId,
+        cityId: payload.cityId,
+        governorateId: payload.governorateId,
         appVersion: payload.appVersion,
-        categoryId: req.body.categoryId || null,
-        occurredAt: new Date(),
-        requestId: req.body.requestId || req.id || null,
-        dedupeKey
-      };
-      try {
-        const created = await AdminCampaignEvent.create(event);
-        return res.status(201).json({ ok: true, eventId: created.eventId, duplicate: false });
-      } catch (error) {
-        if (error?.code !== 11000) throw error;
-        const existing = await AdminCampaignEvent.findOne({ dedupeKey }).lean();
-        if (!existing) {
-          return res.status(409).json({
-            error: "Event ID is already used by another campaign event",
-            code: "EVENT_ID_CONFLICT"
-          });
-        }
-        return res.status(200).json({ ok: true, eventId: existing.eventId, duplicate: true });
+        subjectHash: payload.subjectHash
+      });
+      if (!eligibleCandidates.some((candidate) =>
+        String(candidate.campaign._id) === String(campaign?._id)
+        && String(candidate.revision._id) === String(revision?._id))) {
+        throw new Error("Campaign is no longer eligible");
       }
+
+      const { event, duplicate } = await recordAdministrativeCampaignDeliveryEvent({
+        reservation,
+        hideAfterDismissal: revision.frequency?.hideAfterDismissal === true,
+        event: {
+          eventId: req.body.eventId,
+          campaignId: campaign._id,
+          revisionId: revision._id,
+          placementKey: payload.placementKey,
+          eventType: req.body.eventType,
+          subjectHash: payload.subjectHash,
+          sessionHash: payload.sessionHash,
+          platform: payload.platform,
+          appVersion: payload.appVersion,
+          categoryId: payload.categoryId,
+          cityId: payload.cityId,
+          requestId: req.body.requestId || req.id || null
+        }
+      });
+      return res.status(duplicate ? 200 : 201).json({ ok: true, eventId: event.eventId, duplicate });
     } catch (error) {
       eventError(res, error);
     }

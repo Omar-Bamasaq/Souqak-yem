@@ -280,11 +280,11 @@ test("eligibility engine applies exact schedule, platform, placement, audience, 
   assert.equal(evaluateAdministrativeCampaignEligibility({
     ...base,
     revision: revision({ targeting: { audience: "all", categoryIds: [], platforms: ["web", "native"], rules: { unsupported: true } } })
-  }).reason, "unsupported_targeting");
+  }).reason, "targeting_rules_mismatch");
   assert.equal(evaluateAdministrativeCampaignEligibility({
     ...base,
     revision: revision({ frequency: { mode: "daily" } })
-  }).reason, "unsupported_frequency");
+  }).eligible, true);
 });
 
 test("eligibility ordering is deterministic by priority, creation time, and id", () => {

@@ -24,14 +24,61 @@ function signature(encoded) {
   return crypto.createHmac("sha256", secret()).update(encoded).digest("base64url");
 }
 
+function hashOpaqueValue(value) {
+  return crypto.createHmac("sha256", secret()).update(value).digest("hex");
+}
+
+function getOrIssueCookie(req, res, name, maxAge) {
+  const existing = req.cookies?.[name];
+  if (typeof existing === "string" && /^[A-Za-z0-9_-]{32,64}$/.test(existing)) return existing;
+  const value = crypto.randomBytes(32).toString("base64url");
+  if (res?.cookie) {
+    res.cookie(name, value, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/campaigns",
+      ...(maxAge ? { maxAge } : {})
+    });
+  }
+  return value;
+}
+
+export function createAdministrativeCampaignIdentity(req, res, { platform = "web", sessionId } = {}) {
+  const subjectType = req.user?.id ? "user" : "visitor";
+  const subjectKey = req.user?.id
+    ? `user:${req.user.id}`
+    : `visitor:${getOrIssueCookie(req, res, "souqak_campaign_visitor", 180 * 24 * 60 * 60 * 1000)}`;
+  const sessionKey = platform === "native" && typeof sessionId === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(sessionId)
+    ? `native-session:${sessionId}`
+    : `session:${getOrIssueCookie(req, res, "souqak_campaign_session", null)}`;
+  return {
+    subjectType,
+    subjectHash: hashOpaqueValue(subjectKey),
+    sessionHash: hashOpaqueValue(sessionKey)
+  };
+}
+
+export function administrativeCampaignPageViewHash(pageViewId) {
+  if (typeof pageViewId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(pageViewId)) {
+    throw new Error("Invalid campaign page view ID");
+  }
+  return hashOpaqueValue(`page:${pageViewId}`);
+}
+
 export function createAdministrativeCampaignEligibilityToken({
   campaignId,
   revisionId,
+  reservationId,
   placementKey,
   platform,
   appVersion,
   subjectHash,
+  sessionHash,
   categoryId,
+  cityId,
+  governorateId,
+  pageViewKey,
   authenticated,
   now = new Date()
 }) {
@@ -39,11 +86,16 @@ export function createAdministrativeCampaignEligibilityToken({
     v: 1,
     campaignId: String(campaignId),
     revisionId: String(revisionId),
+    reservationId,
     placementKey,
     platform,
     appVersion: appVersion || null,
     subjectHash,
+    sessionHash: sessionHash || null,
     categoryId: categoryId ? String(categoryId) : null,
+    cityId: cityId ? String(cityId) : null,
+    governorateId: governorateId ? String(governorateId) : null,
+    pageViewKey,
     authenticated,
     iat: now.getTime(),
     exp: now.getTime() + TOKEN_TTL_MS,
@@ -81,11 +133,7 @@ export function verifyAdministrativeCampaignEligibilityToken(token, now = Date.n
 }
 
 export function administrativeCampaignSubjectHash(req) {
-  if (req.user?.id) {
-    return crypto.createHash("sha256").update(`user:${req.user.id}`).digest("hex");
-  }
-  const source = `${req.ip || req.clientIp || "unknown"}|${req.get?.("user-agent") || "unknown"}`;
-  return crypto.createHash("sha256").update(`guest:${source}`).digest("hex");
+  return createAdministrativeCampaignIdentity(req).subjectHash;
 }
 
 export const ADMIN_CAMPAIGN_ELIGIBILITY_TOKEN_TTL_MS = TOKEN_TTL_MS;

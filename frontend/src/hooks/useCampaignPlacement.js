@@ -1,16 +1,42 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import { useAuth } from "../store/AuthContext.jsx";
 
 const REFRESH_MS = 60_000;
+const pageViewIds = new Map();
 
 function createEventId() {
   if (window.crypto?.randomUUID) return window.crypto.randomUUID();
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+function getPageViewId(location) {
+  const cacheKey = `${location.key || "default"}:${location.pathname}`;
+  if (pageViewIds.has(cacheKey)) return pageViewIds.get(cacheKey);
+  const storageKey = `souqak_campaign_page_view_${cacheKey}`;
+  try {
+    const stored = window.sessionStorage.getItem(storageKey);
+    if (stored) {
+      pageViewIds.set(cacheKey, stored);
+      return stored;
+    }
+  } catch {
+    // The in-memory key keeps the page budget consistent when storage is disabled.
+  }
+  const value = createEventId();
+  pageViewIds.set(cacheKey, value);
+  try {
+    window.sessionStorage.setItem(storageKey, value);
+  } catch {
+    // Session storage is optional; the server still applies per-session limits.
+  }
+  return value;
+}
+
 export function useCampaignPlacement(placementKey, categoryId = null) {
   const api = useApi();
+  const location = useLocation();
   const { loading: authLoading } = useAuth();
   const [campaigns, setCampaigns] = useState([]);
   const [emergencyStopped, setEmergencyStopped] = useState(false);
@@ -19,6 +45,7 @@ export function useCampaignPlacement(placementKey, categoryId = null) {
   const timerRef = useRef(null);
   const activePlacementRef = useRef(placementKey);
   activePlacementRef.current = placementKey;
+  const pageViewId = getPageViewId(location);
 
   const load = useCallback(async () => {
     if (!placementKey || authLoading || inFlightRef.current.has(placementKey)) return;
@@ -29,7 +56,10 @@ export function useCampaignPlacement(placementKey, categoryId = null) {
         placementKey: requestedPlacementKey,
         platform: "web",
         appVersion: "1.0.1",
-        categoryId: categoryId || null
+        categoryId: categoryId || new URLSearchParams(location.search).get("categoryId") || null,
+        cityId: new URLSearchParams(location.search).get("cityId") || null,
+        governorateId: new URLSearchParams(location.search).get("governorateId") || null,
+        pageViewId
       });
       if (activePlacementRef.current === requestedPlacementKey) {
         setCampaigns(Array.isArray(data?.campaigns) ? data.campaigns : []);
@@ -45,7 +75,7 @@ export function useCampaignPlacement(placementKey, categoryId = null) {
     } finally {
       inFlightRef.current.delete(requestedPlacementKey);
     }
-  }, [api, authLoading, categoryId, placementKey]);
+  }, [api, authLoading, categoryId, location.search, pageViewId, placementKey]);
 
   useEffect(() => {
     setCampaigns([]);
@@ -75,14 +105,14 @@ export function useCampaignPlacement(placementKey, categoryId = null) {
         eligibilityToken: campaign.eligibilityToken,
         eventId: createEventId(),
         eventType,
-        categoryId: categoryIdForEvent || null
+        categoryId: categoryIdForEvent || categoryId || new URLSearchParams(location.search).get("categoryId") || null
       });
     } catch (requestError) {
       if (requestError?.response?.status !== 403) {
         console.warn("Administrative campaign event could not be recorded:", requestError);
       }
     }
-  }, [api]);
+  }, [api, categoryId, location.search]);
 
   return { campaigns, emergencyStopped, error, recordEvent, reload: load };
 }
