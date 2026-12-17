@@ -136,4 +136,9 @@ export function administrativeCampaignSubjectHash(req) {
   return createAdministrativeCampaignIdentity(req).subjectHash;
 }
 
+export function administrativeCampaignUserSubjectHash(userId) {
+  if (typeof userId !== "string" && !userId?.toString) return null;
+  return hashOpaqueValue(`user:${String(userId)}`);
+}
+
 export const ADMIN_CAMPAIGN_ELIGIBILITY_TOKEN_TTL_MS = TOKEN_TTL_MS;

@@ -123,7 +123,8 @@ router.get("/config", async (_req, res) => {
       apiVersion: 1,
       placements: getAdministrativeCampaignPlacementDefinitions(),
       supportedPlatforms: ["web", "native"],
-      supportedEventTypes: ["impression", "unique_view", "click", "close", "dismiss", "conversion", "error", "suppressed"],
+      supportedEventTypes: ["impression", "click", "close", "dismiss", "error", "suppressed"],
+      serverRecordedEventTypes: ["unique_view", "conversion"],
       emergencyStopped: await isAdministrativeCampaignEmergencyActive(),
       deferred: ["experiments", "sequences", "push", "reporting"]
     });
@@ -183,6 +184,10 @@ router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
       appVersion: req.body.appVersion,
       subjectHash: identity.subjectHash
     });
+    if (!placement) {
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json({ campaigns: [], placement: null, emergencyStopped: false });
+    }
     const now = new Date();
     const expiresAt = new Date(now.getTime() + ADMIN_CAMPAIGN_ELIGIBILITY_TOKEN_TTL_MS);
     const settings = await getAdministrativeCampaignAttentionSettings();
@@ -239,11 +244,9 @@ router.post(
     eventId: Joi.string().max(128).pattern(/^[A-Za-z0-9_-]+$/).required(),
     eventType: Joi.string().valid(
       "impression",
-      "unique_view",
       "click",
       "close",
       "dismiss",
-      "conversion",
       "error",
       "suppressed"
     ).required(),

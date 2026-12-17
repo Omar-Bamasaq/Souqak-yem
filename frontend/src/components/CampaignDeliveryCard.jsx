@@ -34,6 +34,8 @@ export default function CampaignDeliveryCard({
   const [imageFailed, setImageFailed] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const impressionRecorded = useRef(false);
+  const cardRef = useRef(null);
+  const visibilityTimerRef = useRef(null);
   const content = campaign?.content || {};
   const design = campaign?.design || {};
   const cta = campaign?.cta || {};
@@ -46,8 +48,31 @@ export default function CampaignDeliveryCard({
   useEffect(() => {
     if (preview || dismissed || !campaign || impressionRecorded.current) return;
     if (image && (!imageLoaded || imageFailed)) return;
-    impressionRecorded.current = true;
-    recordEvent?.(campaign, "impression", categoryId);
+    if (!cardRef.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      if (entry?.isIntersecting && entry.intersectionRatio >= 0.5) {
+        if (!visibilityTimerRef.current) {
+          visibilityTimerRef.current = window.setTimeout(() => {
+            if (!impressionRecorded.current) {
+              impressionRecorded.current = true;
+              recordEvent?.(campaign, "impression", categoryId);
+            }
+          }, 1000);
+        }
+      } else if (visibilityTimerRef.current) {
+        window.clearTimeout(visibilityTimerRef.current);
+        visibilityTimerRef.current = null;
+      }
+    }, { threshold: [0.5] });
+    observer.observe(cardRef.current);
+    return () => {
+      observer.disconnect();
+      if (visibilityTimerRef.current) {
+        window.clearTimeout(visibilityTimerRef.current);
+        visibilityTimerRef.current = null;
+      }
+    };
   }, [campaign, categoryId, dismissed, image, imageFailed, imageLoaded, preview, recordEvent]);
 
   if (!campaign || dismissed) return null;
@@ -55,6 +80,7 @@ export default function CampaignDeliveryCard({
   const isSafeExternal = destination && /^https?:\/\//i.test(destination) && getExternalLinkHost(destination);
   const isSafeInternal = isInternalUrl(destination);
   const followDestination = (event) => {
+    event?.stopPropagation();
     recordEvent?.(campaign, "click", categoryId);
     if (!destination) return;
     if (isSafeInternal) {
@@ -93,6 +119,7 @@ export default function CampaignDeliveryCard({
   if (notice) {
     return (
       <article
+        ref={cardRef}
         dir="rtl"
         className="relative mx-auto flex min-h-12 max-w-full items-center gap-3 overflow-hidden rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-slate-900 shadow-sm dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-white sm:min-h-14 sm:px-4"
         style={{ backgroundColor: design.backgroundColor || undefined, color: design.textColor || undefined, borderColor: design.accentColor || undefined }}
@@ -118,6 +145,7 @@ export default function CampaignDeliveryCard({
   if (banner) {
     return (
       <article
+        ref={cardRef}
         dir="rtl"
         className="relative min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:rounded-3xl"
         style={{ backgroundColor: design.backgroundColor || undefined, color: design.textColor || undefined, borderColor: design.accentColor || undefined }}
@@ -198,6 +226,7 @@ export default function CampaignDeliveryCard({
 
     return (
       <article
+        ref={cardRef}
         dir="rtl"
         className={`relative min-w-0 overflow-hidden rounded-2xl border shadow-sm sm:rounded-3xl ${
           layout === "service_promo"
@@ -252,6 +281,7 @@ export default function CampaignDeliveryCard({
 
   return (
     <article
+      ref={cardRef}
       dir="rtl"
       className={`relative min-w-0 overflow-hidden border shadow-sm transition dark:shadow-none ${
         popup

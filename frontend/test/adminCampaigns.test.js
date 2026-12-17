@@ -169,11 +169,18 @@ test("CAM-005 web delivery uses eligible API and separate shared rendering", () 
 
 test("CAM-005 delivery card protects destinations and campaign events", () => {
   const card = read("components/CampaignDeliveryCard.jsx");
+  const hook = read("hooks/useCampaignPlacement.js");
   assert.match(card, /getExternalLinkHost/);
   assert.match(card, /isSafeInternal/);
   assert.match(card, /isSafeExternal/);
   assert.match(card, /recordEvent\?\.\(campaign,\s*"click"/);
+  assert.match(card, /event\?\.stopPropagation\(\)/);
   assert.match(card, /onError/);
+  assert.match(card, /IntersectionObserver/);
+  assert.match(card, /intersectionRatio >= 0\.5/);
+  assert.match(card, /1000/);
+  assert.match(hook, /attempt < 3/);
+  assert.match(hook, /getEventId/);
 });
 
 test("CAM-005-FIX uses distinct campaign presentation variants", () => {
@@ -200,6 +207,24 @@ test("CAM-005-FIX coordinates promotional overlays centrally", () => {
   assert.match(popup, /document\.body\.style\.overflow/);
   assert.match(pwa, /acquirePromotionOverlay/);
   assert.match(paid, /acquirePromotionOverlay/);
+});
+
+test("CAM-008 analytics page uses real server data and export", () => {
+  const app = read("App.jsx");
+  const layout = read("pages/AdminLayout.jsx");
+  const analytics = read("pages/AdminCampaignAnalytics.jsx");
+  assert.match(app, /AdminCampaignAnalytics/);
+  assert.match(app, /campaigns\/analytics/);
+  assert.match(layout, /الإحصاءات والتقارير/);
+  assert.match(analytics, /\/admin\/campaigns\/analytics\/summary/);
+  assert.match(analytics, /\/admin\/campaigns\/analytics\/timeseries/);
+  assert.match(analytics, /\/admin\/campaigns\/analytics\/campaigns/);
+  assert.match(analytics, /\/admin\/campaigns\/analytics\/breakdown/);
+  assert.match(analytics, /تصدير CSV/);
+  assert.match(analytics, /setPage\(\(current\) => Math\.min\(campaigns\.pagination\.pages/);
+  assert.match(analytics, /صفحة \{campaigns\.pagination\.page\} من/);
+  assert.match(analytics, /dimension, sort, order, page/);
+  assert.doesNotMatch(analytics, /mock|fake|وهمي/);
 });
 
 test("CAM-005 paid interstitial coordination remains separate", () => {

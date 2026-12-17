@@ -61,6 +61,14 @@ import {
 } from "../utils/adminCampaignFrequency.js";
 import { validateAdministrativeCampaignSchedule } from "../utils/adminCampaignSchedule.js";
 import { validateAdministrativeCampaignRules } from "../utils/adminCampaignTargeting.js";
+import {
+  resolveAdministrativeCampaignAnalyticsRange,
+  getAdministrativeCampaignAnalyticsSummary,
+  getAdministrativeCampaignAnalyticsTimeseries,
+  getAdministrativeCampaignAnalyticsCampaigns,
+  getAdministrativeCampaignAnalyticsDetail,
+  getAdministrativeCampaignAnalyticsBreakdown
+} from "../services/adminCampaignAnalytics.js";
 
 const router = Router();
 const objectId = Joi.string().hex().length(24);
@@ -308,6 +316,172 @@ router.get(
       res.json(await getAdministrativeCampaignSummary());
     } catch (error) {
       errorResponse(res, error);
+    }
+  }
+);
+
+const analyticsQuerySchema = Joi.object({
+  preset: Joi.string().valid("today", "day", "7", "30", "90"),
+  from: Joi.date().iso(),
+  to: Joi.date().iso(),
+  status: Joi.string().valid(...ADMIN_CAMPAIGN_STATUSES),
+  type: Joi.string().valid(...ADMIN_CAMPAIGN_TYPES),
+  platform: Joi.string().valid("web", "native"),
+  placementKey,
+  categoryId: objectId,
+  governorateId: objectId,
+  cityId: objectId,
+  campaignId: objectId,
+  interval: Joi.string().valid("day", "week").default("day"),
+  dimension: Joi.string().valid("placementKey", "platform", "categoryId", "governorateId", "cityId").default("placementKey"),
+  page: Joi.number().integer().min(1).max(10_000).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(20),
+  sort: Joi.string().valid("impressions", "uniqueViewers", "clicks", "uniqueClickers", "ctr", "closes", "closeRate", "conversions", "conversionRate", "name", "priority").default("impressions"),
+  order: Joi.string().valid("asc", "desc").default("desc"),
+  kind: Joi.string().valid("summary", "campaigns").default("campaigns")
+});
+
+function analyticsFilters(query) {
+  return {
+    status: query.status,
+    type: query.type,
+    platform: query.platform,
+    placementKey: query.placementKey,
+    categoryId: query.categoryId,
+    governorateId: query.governorateId,
+    cityId: query.cityId,
+    campaignId: query.campaignId
+  };
+}
+
+function csvSafe(value) {
+  if (value === null || value === undefined) return "";
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+router.get(
+  "/analytics/summary",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(analyticsQuerySchema),
+  async (req, res) => {
+    try {
+      const range = resolveAdministrativeCampaignAnalyticsRange(req.query);
+      res.json(await getAdministrativeCampaignAnalyticsSummary({ range, filters: analyticsFilters(req.query) }));
+    } catch (error) {
+      errorResponse(res, error, "Campaign analytics summary could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/analytics/timeseries",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(analyticsQuerySchema),
+  async (req, res) => {
+    try {
+      const range = resolveAdministrativeCampaignAnalyticsRange(req.query);
+      res.json({ items: await getAdministrativeCampaignAnalyticsTimeseries({ range, filters: analyticsFilters(req.query), interval: req.query.interval }) });
+    } catch (error) {
+      errorResponse(res, error, "Campaign analytics timeline could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/analytics/campaigns",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(analyticsQuerySchema),
+  async (req, res) => {
+    try {
+      const range = resolveAdministrativeCampaignAnalyticsRange(req.query);
+      res.json(await getAdministrativeCampaignAnalyticsCampaigns({
+        range,
+        filters: analyticsFilters(req.query),
+        page: req.query.page,
+        limit: req.query.limit,
+        sort: req.query.sort,
+        order: req.query.order
+      }));
+    } catch (error) {
+      errorResponse(res, error, "Campaign analytics performance could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/analytics/breakdown",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(analyticsQuerySchema),
+  async (req, res) => {
+    try {
+      const range = resolveAdministrativeCampaignAnalyticsRange(req.query);
+      res.json({ items: await getAdministrativeCampaignAnalyticsBreakdown({ range, filters: analyticsFilters(req.query), dimension: req.query.dimension }) });
+    } catch (error) {
+      errorResponse(res, error, "Campaign analytics breakdown could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/analytics/campaigns/:id",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(Joi.object({ id: objectId.required() })),
+  validateQuery(analyticsQuerySchema),
+  async (req, res) => {
+    try {
+      const range = resolveAdministrativeCampaignAnalyticsRange(req.query);
+      res.json(await getAdministrativeCampaignAnalyticsDetail({ campaignId: req.params.id, range, filters: analyticsFilters(req.query) }));
+    } catch (error) {
+      errorResponse(res, error, "Campaign analytics details could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/analytics/export",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(analyticsQuerySchema),
+  async (req, res) => {
+    try {
+      const range = resolveAdministrativeCampaignAnalyticsRange(req.query);
+      const filters = analyticsFilters(req.query);
+      const result = req.query.kind === "summary"
+        ? { summary: await getAdministrativeCampaignAnalyticsSummary({ range, filters }) }
+        : { campaigns: await getAdministrativeCampaignAnalyticsCampaigns({ range, filters, page: 1, limit: 5000, sort: req.query.sort, order: req.query.order }) };
+      const rows = [];
+      if (req.query.kind === "summary") {
+        const metrics = result.summary.metrics;
+        rows.push(["المؤشر", "القيمة"]);
+        rows.push(["المنطقة الزمنية", "Asia/Aden"]);
+        rows.push(["بداية النطاق", range.from.toISOString()]);
+        rows.push(["نهاية النطاق", range.to.toISOString()]);
+        for (const [key, value] of Object.entries(metrics)) rows.push([key, typeof value === "number" ? value : String(value)]);
+      } else {
+        rows.push(["المنطقة الزمنية", "Asia/Aden"]);
+        rows.push(["بداية النطاق", range.from.toISOString()]);
+        rows.push(["نهاية النطاق", range.to.toISOString()]);
+        rows.push([]);
+        rows.push(["الحملة", "مفتاح الحملة", "النوع", "الحالة", "الأولوية", "المشاهدات", "المشاهدون الفريدون", "النقرات", "الناقرون الفريدون", "نسبة النقر CTR", "الإغلاقات", "معدل الإغلاق", "التحويلات", "معدل التحويل"]);
+        for (const item of result.campaigns.items.slice(0, 5000)) {
+          rows.push([item.name, item.key, item.type, item.status, item.priority, item.impressions, item.uniqueViewers, item.clicks, item.uniqueClickers, item.ctr, item.closes, item.closeRate, item.conversions, item.conversionRate]);
+        }
+        if (result.campaigns.pagination.total > result.campaigns.items.length) {
+          rows.push([]);
+          rows.push(["ملاحظة", `تم تضمين أول ${result.campaigns.items.length} حملة من أصل ${result.campaigns.pagination.total}.`]);
+        }
+      }
+      await audit(req, "campaign.analytics.export", {
+        result: "success",
+        changes: { kind: req.query.kind, from: range.from.toISOString(), to: range.to.toISOString(), timezone: "Asia/Aden" }
+      });
+      const csv = `\ufeff${rows.map((row) => row.map(csvSafe).join(",")).join("\r\n")}`;
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="souqak-campaign-analytics-${range.from.toISOString().slice(0, 10)}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      errorResponse(res, error, "Campaign analytics export could not be created");
     }
   }
 );

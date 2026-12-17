@@ -22,6 +22,7 @@ import Withdrawal from "../models/Withdrawal.js";
 import Wallet from "../models/Wallet.js";
 import Ad from "../models/Ad.js";
 import ReferralEngine from "../engines/ReferralEngine.js";
+import { recordAdministrativeCampaignConversionSafely } from "../services/adminCampaignConversions.js";
 import { findEligibleStorePwa } from "./storePwaApp.js";
 import {
   ACCESS_COOKIE_TTL_MS,
@@ -384,6 +385,11 @@ router.post("/verify-email", (_req, res) => {
       });
       await ReferralEngine.ensureProfile(user._id);
       await ReferralEngine.claimAttribution(user._id, req.cookies?.souqak_referral);
+      await recordAdministrativeCampaignConversionSafely({
+        userId: user._id,
+        source: "phone_registration",
+        sourceId: user._id
+      });
     } else {
       user.isEmailVerified = true;
       user.verified = false;

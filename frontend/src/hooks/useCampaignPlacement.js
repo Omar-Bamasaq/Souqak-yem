@@ -2,14 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import { useAuth } from "../store/AuthContext.jsx";
+import { createCampaignEventId, getEventId } from "../lib/campaignEventIds.js";
 
 const REFRESH_MS = 60_000;
 const pageViewIds = new Map();
-
-function createEventId() {
-  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-}
 
 function getPageViewId(location) {
   const cacheKey = `${location.key || "default"}:${location.pathname}`;
@@ -24,7 +20,7 @@ function getPageViewId(location) {
   } catch {
     // The in-memory key keeps the page budget consistent when storage is disabled.
   }
-  const value = createEventId();
+  const value = createCampaignEventId();
   pageViewIds.set(cacheKey, value);
   try {
     window.sessionStorage.setItem(storageKey, value);
@@ -100,18 +96,22 @@ export function useCampaignPlacement(placementKey, categoryId = null) {
 
   const recordEvent = useCallback(async (campaign, eventType, categoryIdForEvent = null) => {
     if (!campaign?.id || !campaign?.eligibilityToken) return;
-    try {
-      await api.post(`campaigns/${campaign.id}/events`, {
-        eligibilityToken: campaign.eligibilityToken,
-        eventId: createEventId(),
-        eventType,
-        categoryId: categoryIdForEvent || categoryId || new URLSearchParams(location.search).get("categoryId") || null
-      });
-    } catch (requestError) {
-      if (requestError?.response?.status !== 403) {
-        console.warn("Administrative campaign event could not be recorded:", requestError);
+    const eventId = getEventId(campaign, eventType);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await api.post(`campaigns/${campaign.id}/events`, {
+          eligibilityToken: campaign.eligibilityToken,
+          eventId,
+          eventType,
+          categoryId: categoryIdForEvent || categoryId || new URLSearchParams(location.search).get("categoryId") || null
+        });
+        return;
+      } catch (requestError) {
+        if (requestError?.response?.status === 403) return;
+        await new Promise((resolve) => window.setTimeout(resolve, 150 * (attempt + 1)));
       }
     }
+    console.warn("Administrative campaign event could not be recorded after retries.");
   }, [api, categoryId, location.search]);
 
   return { campaigns, emergencyStopped, error, recordEvent, reload: load };

@@ -459,9 +459,16 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   assert.equal(eligible.body.campaigns.length, 1);
   assert.equal(eligible.body.campaigns[0].id, campaignId);
   assert.equal(eligible.body.campaigns[0].revisionId, revisionId);
+  assert.equal(await AdminCampaignEvent.countDocuments({ campaignId }), 0);
   assert.equal("currentRevisionId" in eligible.body.campaigns[0], false);
   assert.equal("imageMediaId" in eligible.body.campaigns[0].content, false);
   const eligibilityToken = eligible.body.campaigns[0].eligibilityToken;
+  const emptyAnalytics = await request(`/api/admin/campaigns/analytics/summary?preset=30&campaignId=${campaignId}`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(emptyAnalytics.body.metrics.ctr, 0);
+  assert.equal(emptyAnalytics.body.metrics.closeRate, 0);
+  assert.equal(emptyAnalytics.body.metrics.conversionRate, 0);
 
   const reservedAgain = await request("/api/campaigns/eligible", {
     token: tokenFor(ordinary),
@@ -517,7 +524,7 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
 
   const eventBody = {
     eligibilityToken,
-    eventId: "event-api-1",
+    eventId: "e".repeat(128),
     eventType: "impression"
   };
   const eventOne = await request(`/api/campaigns/${campaignId}/events`, {
@@ -527,6 +534,9 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   });
   assert.equal(eventOne.status, 201);
   assert.equal(eventOne.body.duplicate, false);
+  const uniqueViewEvent = await AdminCampaignEvent.findOne({ eventType: "unique_view", campaignId }).lean();
+  assert.ok(uniqueViewEvent);
+  assert.ok(uniqueViewEvent.eventId.length <= 128);
   const eventTwo = await request(`/api/campaigns/${campaignId}/events`, {
     token: tokenFor(ordinary),
     method: "POST",
@@ -534,6 +544,211 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   });
   assert.equal(eventTwo.status, 200);
   assert.equal(eventTwo.body.duplicate, true);
+
+  const clickEvent = await request(`/api/campaigns/${campaignId}/events`, {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: {
+      ...eventBody,
+      eventId: "event-api-click-1",
+      eventType: "click"
+    }
+  });
+  assert.equal(clickEvent.status, 201);
+
+  const dismissEvent = await request(`/api/campaigns/${campaignId}/events`, {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: {
+      ...eventBody,
+      eventId: "event-api-dismiss-1",
+      eventType: "dismiss"
+    }
+  });
+  assert.equal(dismissEvent.status, 201);
+
+  const clientConversion = await request(`/api/campaigns/${campaignId}/events`, {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: {
+      ...eventBody,
+      eventId: "event-api-conversion-client",
+      eventType: "conversion"
+    }
+  });
+  assert.equal(clientConversion.status, 400);
+  const clientUniqueView = await request(`/api/campaigns/${campaignId}/events`, {
+    token: tokenFor(ordinary),
+    method: "POST",
+    body: {
+      ...eventBody,
+      eventId: "event-api-unique-view-client",
+      eventType: "unique_view"
+    }
+  });
+  assert.equal(clientUniqueView.status, 400);
+
+  const { recordAdministrativeCampaignConversion } = await import("../src/services/adminCampaignConversions.js");
+  const externalConversion = await recordAdministrativeCampaignConversion({
+    userId: ordinary._id,
+    source: "external_link",
+    sourceId: ordinary._id
+  });
+  assert.equal(externalConversion.reason, "unsupported_conversion_source");
+  const conversion = await recordAdministrativeCampaignConversion({
+    userId: ordinary._id,
+    source: "phone_registration",
+    sourceId: ordinary._id
+  });
+  assert.equal(conversion.recorded, true);
+  const duplicateConversion = await recordAdministrativeCampaignConversion({
+    userId: ordinary._id,
+    source: "phone_registration",
+    sourceId: ordinary._id
+  });
+  assert.equal(duplicateConversion.duplicate, true);
+
+  const analyticsSummary = await request(`/api/admin/campaigns/analytics/summary?preset=30&campaignId=${campaignId}`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(analyticsSummary.status, 200);
+  assert.equal(analyticsSummary.body.metrics.impressions, 1);
+  assert.equal(analyticsSummary.body.metrics.uniqueViewers, 1);
+  assert.equal(analyticsSummary.body.metrics.clicks, 1);
+  assert.equal(analyticsSummary.body.metrics.uniqueClickers, 1);
+  assert.equal(analyticsSummary.body.metrics.conversions, 1);
+  assert.equal(analyticsSummary.body.metrics.ctr, 1);
+  assert.equal(analyticsSummary.body.metrics.closes, 1);
+  assert.equal(analyticsSummary.body.metrics.closeRate, 1);
+  for (const source of ["store_activation", "verification_approval"]) {
+    const attributedConversion = await recordAdministrativeCampaignConversion({
+      userId: ordinary._id,
+      source,
+      sourceId: new mongoose.Types.ObjectId()
+    });
+    assert.equal(attributedConversion.recorded, true);
+  }
+  const boundary = new Date("2024-01-01T00:00:00.000Z");
+  const boundaryEvent = await AdminCampaignEvent.create({
+    eventId: `boundary-${suffix}`,
+    dedupeKey: `boundary:${suffix}`,
+    campaignId,
+    revisionId,
+    placementKey: "home.hero",
+    eventType: "click",
+    subjectHash: "b".repeat(64),
+    platform: "web",
+    occurredAt: boundary
+  });
+  assert.ok(boundaryEvent);
+  const rangeStart = encodeURIComponent(boundary.toISOString());
+  const rangeEnd = encodeURIComponent(new Date(boundary.getTime() + 1_000).toISOString());
+  const boundaryAnalytics = await request(
+    `/api/admin/campaigns/analytics/summary?from=${rangeStart}&to=${rangeEnd}&campaignId=${campaignId}`,
+    { token: tokenFor(reader) }
+  );
+  assert.equal(boundaryAnalytics.body.metrics.clicks, 1);
+  assert.equal(boundaryAnalytics.body.previous.clicks, 0);
+  assert.equal((await request(`/api/admin/campaigns/analytics/summary?preset=30&campaignId=${campaignId}`, {
+    token: tokenFor(emptySupervisor)
+  })).status, 403);
+
+  const analyticsTimeseries = await request(`/api/admin/campaigns/analytics/timeseries?preset=30&interval=day&campaignId=${campaignId}`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(analyticsTimeseries.status, 200);
+  assert.equal(analyticsTimeseries.body.items.reduce((total, item) => total + item.impressions, 0), 1);
+  const weeklyTimeseries = await request(`/api/admin/campaigns/analytics/timeseries?preset=30&interval=week&campaignId=${campaignId}`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(weeklyTimeseries.status, 200);
+  assert.equal(weeklyTimeseries.body.items.reduce((total, item) => total + item.impressions, 0), 1);
+
+  const analyticsCampaigns = await request(`/api/admin/campaigns/analytics/campaigns?preset=30&sort=impressions&order=desc&campaignId=${campaignId}`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(analyticsCampaigns.status, 200);
+  assert.equal(analyticsCampaigns.body.items.some((item) => item.id === campaignId), true);
+  assert.equal("groupValue" in analyticsCampaigns.body.items[0], false);
+  const analyticsDetail = await request(`/api/admin/campaigns/analytics/campaigns/${campaignId}?preset=30`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(analyticsDetail.status, 200);
+  assert.equal(analyticsDetail.body.metrics.clicks, 1);
+
+  const analyticsBreakdown = await request(`/api/admin/campaigns/analytics/breakdown?preset=30&dimension=platform&campaignId=${campaignId}`, {
+    token: tokenFor(reader)
+  });
+  assert.equal(analyticsBreakdown.status, 200);
+  assert.equal(analyticsBreakdown.body.items.some((item) => item.key === "web"), true);
+
+  const csvResponse = await fetch(`${origin}/api/admin/campaigns/analytics/export?preset=30&kind=summary`, {
+    headers: { Authorization: `Bearer ${tokenFor(reader)}` },
+    signal: AbortSignal.timeout(8_000)
+  });
+  assert.equal(csvResponse.status, 200);
+  assert.equal(String(csvResponse.headers.get("content-type")).includes("text/csv"), true);
+  const csvText = await csvResponse.text();
+  assert.equal(csvText.includes("المؤشر"), true);
+  assert.equal(csvText.includes("Asia/Aden"), true);
+
+  const benchmarkEvents = Array.from({ length: 10_000 }, (_, index) => ({
+    eventId: `benchmark-${suffix}-${index}`,
+    dedupeKey: `benchmark:${suffix}:${index}`,
+    campaignId,
+    revisionId,
+    placementKey: "home.hero",
+    eventType: "impression",
+    subjectHash: `f${(index % 1000).toString(16).padStart(63, "0")}`,
+    platform: "web",
+    categoryId: new mongoose.Types.ObjectId("507f1f77bcf86cd799439021"),
+    governorateId: new mongoose.Types.ObjectId("507f1f77bcf86cd799439022"),
+    cityId: new mongoose.Types.ObjectId("507f1f77bcf86cd799439023"),
+    occurredAt: new Date(),
+    requestId: null
+  }));
+  await AdminCampaignEvent.insertMany(benchmarkEvents);
+  const {
+    getAdministrativeCampaignAnalyticsSummary,
+    resolveAdministrativeCampaignAnalyticsRange
+  } = await import("../src/services/adminCampaignAnalytics.js");
+  const benchmarkStartedAt = performance.now();
+  const benchmarkSummary = await getAdministrativeCampaignAnalyticsSummary({
+    range: resolveAdministrativeCampaignAnalyticsRange({ preset: "30" }),
+    filters: { campaignId }
+  });
+  const benchmarkDurationMs = performance.now() - benchmarkStartedAt;
+  assert.equal(benchmarkSummary.metrics.impressions, 10_001);
+  assert.equal(benchmarkSummary.metrics.uniqueViewers, 1_001);
+  assert.ok(benchmarkDurationMs < 10_000, `10k-event aggregation took ${benchmarkDurationMs.toFixed(1)} ms`);
+  t.diagnostic(`10,000 synthetic events aggregated in ${benchmarkDurationMs.toFixed(1)} ms on local MongoDB 8.2`);
+  for (const [dimension, key] of [
+    ["placementKey", "home.hero"],
+    ["categoryId", "507f1f77bcf86cd799439021"],
+    ["governorateId", "507f1f77bcf86cd799439022"],
+    ["cityId", "507f1f77bcf86cd799439023"]
+  ]) {
+    const breakdown = await request(`/api/admin/campaigns/analytics/breakdown?preset=30&dimension=${dimension}`, {
+      token: tokenFor(reader)
+    });
+    assert.equal(breakdown.status, 200);
+    assert.equal(
+      breakdown.body.items.find((item) => item.key === key)?.impressions,
+      dimension === "placementKey" ? 10_001 : 10_000
+    );
+  }
+  const savedCampaignName = (await AdminCampaign.findById(campaignId).select("name").lean()).name;
+  await AdminCampaign.findByIdAndUpdate(campaignId, { name: '=HYPERLINK("https://example.test","campaign")' });
+  const campaignExport = await fetch(`${origin}/api/admin/campaigns/analytics/export?preset=30&kind=campaigns&campaignId=${campaignId}`, {
+    headers: { Authorization: `Bearer ${tokenFor(reader)}` },
+    signal: AbortSignal.timeout(8_000)
+  });
+  assert.equal(campaignExport.status, 200);
+  const campaignCsvText = await campaignExport.text();
+  assert.equal(campaignCsvText.includes("Asia/Aden"), true);
+  assert.equal(campaignCsvText.includes("بداية النطاق"), true);
+  assert.equal(campaignCsvText.includes('"\'=HYPERLINK('), true);
+  await AdminCampaign.findByIdAndUpdate(campaignId, { name: savedCampaignName });
 
   const frequencyLimited = await request("/api/campaigns/eligible", {
     token: tokenFor(ordinary),
@@ -552,7 +767,7 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
     method: "POST",
     body: {
       eligibilityToken,
-      eventId: "event-api-1",
+      eventId: eventBody.eventId,
       eventType: "click"
     }
   });
@@ -648,6 +863,26 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   assert.equal(duplicate.status, 201);
   assert.equal(duplicate.body.status, "draft");
   const duplicateId = duplicate.body._id;
+  await AdminCampaignEvent.create({
+    eventId: `pagination-${suffix}`,
+    dedupeKey: `pagination:${suffix}`,
+    campaignId: duplicateId,
+    revisionId,
+    placementKey: "home.hero",
+    eventType: "impression",
+    subjectHash: "a".repeat(64),
+    platform: "web",
+    occurredAt: new Date()
+  });
+  const firstAnalyticsPage = await request("/api/admin/campaigns/analytics/campaigns?preset=30&page=1&limit=1&placementKey=home.hero", {
+    token: tokenFor(reader)
+  });
+  const secondAnalyticsPage = await request("/api/admin/campaigns/analytics/campaigns?preset=30&page=2&limit=1&placementKey=home.hero", {
+    token: tokenFor(reader)
+  });
+  assert.equal(firstAnalyticsPage.body.pagination.total, 2);
+  assert.equal(secondAnalyticsPage.body.pagination.total, 2);
+  assert.notEqual(firstAnalyticsPage.body.items[0].id, secondAnalyticsPage.body.items[0].id);
 
   const restore = await request(`/api/admin/campaigns/${campaignId}/revisions/${revisionId}/restore`, {
     token: tokenFor(writer),

@@ -342,7 +342,8 @@
   "apiVersion": 1,
   "placements": [],
   "supportedPlatforms": ["web", "native"],
-  "supportedEventTypes": ["impression", "unique_view", "click", "close", "dismiss", "conversion", "error", "suppressed"],
+  "supportedEventTypes": ["impression", "click", "close", "dismiss", "error", "suppressed"],
+  "serverRecordedEventTypes": ["unique_view", "conversion"],
   "emergencyStopped": false,
   "deferred": ["experiments", "sequences", "push", "reporting"]
 }
@@ -430,12 +431,28 @@
 }
 ```
 
-- الأنواع المدعومة: `impression`, `unique_view`, `click`, `close`, `dismiss`, `conversion`, `error`, `suppressed`.
+- أحداث العميل: `impression`, `click`, `close`, `dismiss`, `error`, `suppressed`. لا يقبل العميل إرسال `unique_view` أو `conversion`.
+- يسجل الخادم `unique_view` ذريًا مع أول `impression` مؤهل لكل مستخدم/حملة/نسخة/مساحة، ويستنتج التحويلات من إجراءات داخلية موثوقة فقط.
 - `eventId` وdedupe key تمنعان تكرار الحدث.
 - الاستجابة عند الحدث الجديد: `201` `{ "ok": true, "eventId": "...", "duplicate": false }`.
 - الاستجابة عند تكرار نفسه: `200` `{ "ok": true, "eventId": "...", "duplicate": true }`.
 - رمز مزور/منتهي/مربوط بحملة أو هوية أو سياق آخر: `403`.
 - لا تُسجل مشاهدة عند `/eligible`.
+
+### واجهات CAM-008 للتحليلات الإدارية
+
+| المسار | الصلاحية | الاستجابة |
+|---|---|---|
+| `GET /api/admin/campaigns/analytics/summary` | `campaigns_read` | مؤشرات الفترة والفترة السابقة المطابقة |
+| `GET /api/admin/campaigns/analytics/timeseries` | `campaigns_read` | تجميع يومي أو أسبوعي بتوقيت `Asia/Aden` |
+| `GET /api/admin/campaigns/analytics/campaigns` | `campaigns_read` | ترتيب وصفحات أداء الحملات |
+| `GET /api/admin/campaigns/analytics/campaigns/:id` | `campaigns_read` | مؤشرات الحملة وتفصيل النسخ |
+| `GET /api/admin/campaigns/analytics/breakdown` | `campaigns_read` | تجميع حسب المساحة أو المنصة أو الفئة أو المحافظة أو المدينة |
+| `GET /api/admin/campaigns/analytics/export` | `campaigns_read` | CSV للملخص أو أداء الحملات؛ التصدير محدود بـ5,000 حملة ويعلن إذا بلغ السقف |
+
+- الفلاتر الزمنية تقبل `today`, `day`, `7`, `30`, `90` أو `from/to`؛ الحد الأعلى للنطاق 366 يومًا، والنطاق نصف مفتوح `[from,to)` لمنع تكرار أحداث الحد الفاصل في المقارنة. `today` يبدأ عند منتصف الليل المحلي في `Asia/Aden`.
+- `CTR = clicks / impressions`; `closeRate = (close + dismiss) / impressions`; `conversionRate = conversions / clicks`. عند مقام صفر تكون النسبة صفرًا.
+- أحداث القياس append-only حاليًا ولا توجد سياسة إتلاف آلية؛ يجب اعتماد مدة الاحتفاظ قبل النشر. هذا قيد تشغيلي موثق وليس ضمانًا للاحتفاظ غير المحدود.
 
 ## 5. التزامن وIdempotency
 

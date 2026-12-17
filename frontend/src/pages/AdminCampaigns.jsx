@@ -151,6 +151,9 @@ export default function AdminCampaigns() {
               <Link to="/admin/campaigns/attention-settings" className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">
                 حدود العرض
               </Link>
+              <Link to="/admin/campaigns/analytics" className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">
+                الإحصاءات والتقارير
+              </Link>
             </>
           )}
           {permissions.placements && (

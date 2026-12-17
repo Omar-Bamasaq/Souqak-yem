@@ -511,6 +511,29 @@ export async function recordAdministrativeCampaignDeliveryEvent({
         occurredAt: now,
         dedupeKey
       }], { session });
+      if (event.eventType === "impression") {
+        const uniqueDedupeKey = `unique-view:${event.subjectHash}:${String(event.campaignId)}:${String(event.revisionId)}:${event.placementKey}`;
+        const priorUniqueView = await AdminCampaignEvent.findOne({ dedupeKey: uniqueDedupeKey }).session(session).lean();
+        if (!priorUniqueView) {
+          await AdminCampaignEvent.create([{
+            eventId: `unique_${crypto.createHash("sha256").update(event.eventId).digest("hex")}`,
+            campaignId: event.campaignId,
+            revisionId: event.revisionId,
+            placementKey: event.placementKey,
+            eventType: "unique_view",
+            subjectHash: event.subjectHash,
+            sessionHash: event.sessionHash,
+            platform: event.platform,
+            appVersion: event.appVersion,
+            categoryId: event.categoryId,
+            cityId: event.cityId,
+            governorateId: event.governorateId,
+            occurredAt: now,
+            requestId: event.requestId,
+            dedupeKey: uniqueDedupeKey
+          }], { session });
+        }
+      }
       created = createdEvent.toObject();
     });
     return { event: created, duplicate: false };

@@ -10,6 +10,7 @@ import { uploadVerificationDocs, processImage } from "../middleware/upload.js";
 import adminAudit from "../middleware/adminAudit.js";
 import { sendEmail } from "../utils/sendEmail.js";
 import { isValidPhoneNumber, normalizePhone, phoneNumberQuery } from "../utils/securityRules.js";
+import { recordAdministrativeCampaignConversionSafely } from "../services/adminCampaignConversions.js";
 
 const router = Router();
 
@@ -182,6 +183,11 @@ router.patch("/admin/:id/approve", auth, requireRole(["admin"]), adminAudit(), a
     };
     
     await User.findByIdAndUpdate(vr.user, updates);
+    await recordAdministrativeCampaignConversionSafely({
+      userId: vr.user,
+      source: "verification_approval",
+      sourceId: vr._id
+    });
     
     await createNotification(req.app, {
       userId: vr.user,

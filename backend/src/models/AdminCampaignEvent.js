@@ -58,6 +58,10 @@ const adminCampaignEventSchema = new mongoose.Schema(
       immutable: true
     },
     cityId: { type: mongoose.Schema.Types.ObjectId, ref: "City", default: null, immutable: true },
+    governorateId: { type: mongoose.Schema.Types.ObjectId, ref: "Governorate", default: null, immutable: true },
+    conversionSource: { type: String, enum: ["phone_registration", "store_activation", "verification_approval", null], default: null, immutable: true },
+    conversionSourceId: { type: mongoose.Schema.Types.ObjectId, default: null, immutable: true },
+    conversionKey: { type: String, default: null, maxlength: 256, immutable: true },
     experimentVariant: { type: String, default: null, maxlength: 64, immutable: true },
     occurredAt: { type: Date, required: true, immutable: true },
     requestId: {
@@ -95,6 +99,26 @@ adminCampaignEventSchema.index(
 adminCampaignEventSchema.index(
   { subjectHash: 1, campaignId: 1, eventType: 1 },
   { name: "admin_campaign_event_subject_campaign_type" }
+);
+adminCampaignEventSchema.index(
+  { subjectHash: 1, eventType: 1, occurredAt: -1 },
+  { name: "admin_campaign_event_subject_type_time" }
+);
+adminCampaignEventSchema.index(
+  { occurredAt: -1, eventType: 1, campaignId: 1 },
+  { name: "admin_campaign_event_time_type_campaign" }
+);
+adminCampaignEventSchema.index(
+  { platform: 1, occurredAt: -1, campaignId: 1, revisionId: 1 },
+  { name: "admin_campaign_event_platform_time_revision" }
+);
+adminCampaignEventSchema.index(
+  { conversionKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { conversionKey: { $type: "string" } },
+    name: "admin_campaign_event_conversion_key_unique"
+  }
 );
 
 for (const operation of ["updateOne", "updateMany", "replaceOne", "deleteOne", "deleteMany", "findOneAndUpdate", "findOneAndDelete"]) {

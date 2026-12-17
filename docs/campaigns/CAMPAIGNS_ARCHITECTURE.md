@@ -121,7 +121,7 @@
 - `impression` بعد rendering؛ `unique_view` محسوب على الخادم؛ `click` بمفتاح dedupe؛ `close/dismiss`; `conversion` داخلي فقط.
 - لا نقر خارجي كتحويل دون callback أو معرّف شريك.
 - توحيد الموضوع: حساب مسجل أو hashed device/session؛ لا تخزين بيانات تعريفية خامة.
-- aggregation يومي، بيانات خام ذات retention، وكتابة append-only.
+- تجميع MongoDB عند طلب التقرير (لا توجد مهمة تجميع يومي). سجلات الأحداث append-only، ولا توجد سياسة إتلاف آلية أو TTL لها حاليًا؛ اعتماد مدة الاحتفاظ مطلوب قبل النشر.
 
 ## 8. منع التكرار والتلاعب
 
