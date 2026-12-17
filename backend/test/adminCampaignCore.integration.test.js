@@ -8,7 +8,9 @@ import AdminCampaignPlacement from "../src/models/AdminCampaignPlacement.js";
 import AdminCampaignDeliveryState from "../src/models/AdminCampaignDeliveryState.js";
 import AdminCampaignEvent from "../src/models/AdminCampaignEvent.js";
 import AdminCampaignExperiment from "../src/models/AdminCampaignExperiment.js";
+import AdminCampaignExperimentRevision from "../src/models/AdminCampaignExperimentRevision.js";
 import AdminCampaignSequence from "../src/models/AdminCampaignSequence.js";
+import AdminCampaignSequenceRevision from "../src/models/AdminCampaignSequenceRevision.js";
 import AdminCampaignMedia from "../src/models/AdminCampaignMedia.js";
 import {
   createAdministrativeCampaignRevision,
@@ -46,7 +48,9 @@ test("administrative campaign core persists safely in an isolated MongoDB replic
     AdminCampaignDeliveryState.syncIndexes(),
     AdminCampaignEvent.syncIndexes(),
     AdminCampaignExperiment.syncIndexes(),
+    AdminCampaignExperimentRevision.syncIndexes(),
     AdminCampaignSequence.syncIndexes(),
+    AdminCampaignSequenceRevision.syncIndexes(),
     AdminCampaignMedia.syncIndexes()
   ]);
 
@@ -327,20 +331,44 @@ test("administrative campaign core persists safely in an isolated MongoDB replic
   const experiment = await AdminCampaignExperiment.create({
     campaignId: campaign._id,
     name: "Core experiment",
-    variants: [
-      { key: "a", revisionId: first._id, allocation: 50 },
-      { key: "b", revisionId: second._id, allocation: 50 }
-    ]
+    createdBy: actorId,
+    updatedBy: actorId
   });
-  assert.equal(experiment.variants.length, 2);
+  const experimentRevision = await AdminCampaignExperimentRevision.create({
+    experimentId: experiment._id,
+    campaignId: campaign._id,
+    version: 1,
+    variants: [
+      { key: "a", label: "Variant A", revisionId: first._id, allocation: 50 },
+      { key: "b", label: "Variant B", revisionId: second._id, allocation: 50 }
+    ],
+    primaryMetric: "unique_ctr",
+    minimumUniqueViewers: 20,
+    durationDays: 7,
+    createdBy: actorId
+  });
+  assert.equal(experimentRevision.variants.length, 2);
 
   const sequence = await AdminCampaignSequence.create({
     key: "core-sequence",
     name: "Core sequence",
-    steps: [{ key: "first", campaignId: campaign._id, trigger: "immediate", waitMs: 0 }],
+    createdBy: actorId,
+    updatedBy: actorId
+  });
+  const sequenceRevision = await AdminCampaignSequenceRevision.create({
+    sequenceId: sequence._id,
+    version: 1,
+    expiresAfterDays: 30,
+    steps: [{
+      key: "first",
+      title: "First step",
+      campaignId: campaign._id,
+      campaignRevisionId: first._id,
+      placementKey: placement.key
+    }],
     createdBy: actorId
   });
-  assert.equal(sequence.steps.length, 1);
+  assert.equal(sequenceRevision.steps.length, 1);
 
   const media = await AdminCampaignMedia.create({
     storageKey: "campaign-media/core/image.webp",

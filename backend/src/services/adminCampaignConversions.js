@@ -51,6 +51,9 @@ export async function recordAdministrativeCampaignConversion({
       dedupeKey: `conversion:${source}:${String(sourceId)}:${String(click.campaignId)}:${String(click.revisionId)}`,
       conversionSource: source,
       conversionSourceId: sourceId,
+      experimentId: click.experimentId || null,
+      experimentRevisionId: click.experimentRevisionId || null,
+      experimentVariant: click.experimentVariant || null,
       conversionKey
     });
     return { recorded: true, eventId: event.eventId, campaignId: String(click.campaignId), revisionId: String(click.revisionId) };

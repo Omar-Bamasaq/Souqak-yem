@@ -123,10 +123,11 @@ router.get("/config", async (_req, res) => {
       apiVersion: 1,
       placements: getAdministrativeCampaignPlacementDefinitions(),
       supportedPlatforms: ["web", "native"],
+      supportedFeatures: ["experiments", "sequences"],
       supportedEventTypes: ["impression", "click", "close", "dismiss", "error", "suppressed"],
       serverRecordedEventTypes: ["unique_view", "conversion"],
       emergencyStopped: await isAdministrativeCampaignEmergencyActive(),
-      deferred: ["experiments", "sequences", "push", "reporting"]
+      deferred: ["push"]
     });
   } catch (error) {
     console.error("Administrative campaign config failed:", error);
@@ -202,6 +203,8 @@ router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
         identity,
         pageViewKey,
         appVersion: req.body.appVersion,
+        experiment: candidate.experiment,
+        sequence: candidate.sequence,
         now,
         settings
       });
@@ -220,6 +223,11 @@ router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
         governorateId: req.body.governorateId || null,
         pageViewKey,
         authenticated: Boolean(req.user),
+        experimentId: candidate.experiment?.id || null,
+        experimentRevisionId: candidate.experiment?.revisionId || null,
+        experimentVariant: candidate.experiment?.variantKey || null,
+        sequenceEnrollmentId: candidate.sequence?.enrollmentId || null,
+        sequenceStepKey: candidate.sequence?.stepKey || null,
         now
       });
       campaigns.push(await publicCampaign(candidate, req.body.placementKey, token, reservation.expiresAt || expiresAt));
@@ -286,6 +294,13 @@ router.post(
         status: { $in: ["pending", "shown"] }
       }).lean();
       if (!reservation) throw new Error("Campaign delivery reservation is unavailable");
+      if (String(reservation.experimentId || "") !== String(payload.experimentId || "")
+        || String(reservation.experimentRevisionId || "") !== String(payload.experimentRevisionId || "")
+        || String(reservation.experimentVariant || "") !== String(payload.experimentVariant || "")
+        || String(reservation.sequenceEnrollmentId || "") !== String(payload.sequenceEnrollmentId || "")
+        || String(reservation.sequenceStepKey || "") !== String(payload.sequenceStepKey || "")) {
+        throw new Error("Campaign delivery assignment mismatch");
+      }
       const { campaigns: eligibleCandidates } = await findEligibleAdministrativeCampaigns({
         placementKey: payload.placementKey,
         platform: payload.platform,

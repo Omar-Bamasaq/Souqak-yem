@@ -26,6 +26,11 @@ const adminCampaignDeliveryReservationSchema = new mongoose.Schema(
       immutable: true,
       validate: { validator: isCampaignSubjectHash, message: "Page view key must be a SHA-256 hash" }
     },
+    experimentId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaignExperiment", default: null, immutable: true },
+    experimentRevisionId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaignExperimentRevision", default: null, immutable: true },
+    experimentVariant: { type: String, default: null, maxlength: 32, immutable: true },
+    sequenceEnrollmentId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaignSequenceEnrollment", default: null, immutable: true },
+    sequenceStepKey: { type: String, default: null, maxlength: 64, immutable: true },
     frequencyStateKey: { type: String, default: null, immutable: true, maxlength: 128 },
     attentionStateKeys: { type: [String], default: [], immutable: true, maxlength: 3 },
     appVersion: { type: String, default: null, maxlength: 64, immutable: true },

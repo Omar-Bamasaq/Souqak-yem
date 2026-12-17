@@ -8,6 +8,8 @@ import AdminCampaignDeliveryReservation from "../models/AdminCampaignDeliveryRes
 import AdminCampaignDeliveryState from "../models/AdminCampaignDeliveryState.js";
 import AdminCampaignEvent from "../models/AdminCampaignEvent.js";
 import AdminCampaignFrequencyState from "../models/AdminCampaignFrequencyState.js";
+import AdminCampaignSequenceEnrollment from "../models/AdminCampaignSequenceEnrollment.js";
+import { advanceAdministrativeCampaignSequenceOnImpression } from "./adminCampaignSequences.js";
 import { getAdministrativeCampaignFrequencyBucket } from "../utils/adminCampaignFrequency.js";
 import { getAdministrativeCampaignPeriodKey } from "../utils/adminCampaignSchedule.js";
 
@@ -120,7 +122,16 @@ async function expireReservation(reservationId, now) {
         { $set: { status: "expired", cleanupAt: new Date(now.getTime() + RETENTION_MS) } },
         { new: false, session }
       ).lean();
-      if (reservation) await decrementReservationCounters(reservation, session);
+      if (reservation) {
+        await decrementReservationCounters(reservation, session);
+        if (reservation.sequenceEnrollmentId) {
+          await AdminCampaignSequenceEnrollment.updateOne(
+            { _id: reservation.sequenceEnrollmentId, pendingReservationId: reservationId },
+            { $set: { pendingReservationId: null, pendingReservationExpiresAt: null } },
+            { session }
+          );
+        }
+      }
     });
   } finally {
     await session.endSession();
@@ -180,6 +191,8 @@ export async function reserveAdministrativeCampaignDelivery({
   identity,
   pageViewKey,
   appVersion,
+  experiment = null,
+  sequence = null,
   now = new Date(),
   settings: suppliedSettings
 }) {
@@ -334,6 +347,29 @@ export async function reserveAdministrativeCampaignDelivery({
         attentionKeys.push(requirement.key);
       }
 
+      if (sequence?.enrollmentId) {
+        const enrollmentReservation = await AdminCampaignSequenceEnrollment.updateOne(
+          {
+            _id: sequence.enrollmentId,
+            status: "active",
+            currentStepIndex: sequence.stepIndex,
+            nextStepAt: { $lte: now },
+            expiresAt: { $gt: now },
+            pendingReservationId: null
+          },
+          {
+            $set: {
+              pendingReservationId: reservationId,
+              pendingReservationExpiresAt: expiresAt
+            }
+          },
+          { session }
+        );
+        if (enrollmentReservation.modifiedCount !== 1) {
+          throw new ReservationConflict("Campaign sequence step is no longer available");
+        }
+      }
+
       const [created] = await AdminCampaignDeliveryReservation.create([{
         reservationId,
         campaignId: campaign._id,
@@ -343,6 +379,11 @@ export async function reserveAdministrativeCampaignDelivery({
         subjectKey: identity.subjectHash,
         sessionKey: identity.sessionHash,
         pageViewKey,
+        experimentId: experiment?.id || null,
+        experimentRevisionId: experiment?.revisionId || null,
+        experimentVariant: experiment?.variantKey || null,
+        sequenceEnrollmentId: sequence?.enrollmentId || null,
+        sequenceStepKey: sequence?.stepKey || null,
         frequencyStateKey,
         attentionStateKeys: attentionKeys,
         appVersion: appVersion || null,
@@ -388,6 +429,13 @@ export async function releaseAdministrativeCampaignReservation(reservationId, no
       ).lean();
       if (!reservation) return;
       await decrementReservationCounters(reservation, session);
+      if (reservation.sequenceEnrollmentId) {
+        await AdminCampaignSequenceEnrollment.updateOne(
+          { _id: reservation.sequenceEnrollmentId, pendingReservationId: reservationId },
+          { $set: { pendingReservationId: null, pendingReservationExpiresAt: null } },
+          { session }
+        );
+      }
       released = true;
     });
     return released;
@@ -480,7 +528,19 @@ export async function recordAdministrativeCampaignDeliveryEvent({
             { $set: { status: "released", cleanupAt: new Date(now.getTime() + RETENTION_MS) } },
             { session }
           );
-          if (changed.modifiedCount === 1) await decrementReservationCounters(currentReservation, session);
+          if (changed.modifiedCount === 1) {
+            await decrementReservationCounters(currentReservation, session);
+            if (currentReservation.sequenceEnrollmentId) {
+              await AdminCampaignSequenceEnrollment.updateOne(
+                {
+                  _id: currentReservation.sequenceEnrollmentId,
+                  pendingReservationId: currentReservation.reservationId
+                },
+                { $set: { pendingReservationId: null, pendingReservationExpiresAt: null } },
+                { session }
+              );
+            }
+          }
         }
       } else if (currentReservation.status !== "shown") {
         throw new Error("Campaign must be shown before this event can be recorded");
@@ -508,6 +568,9 @@ export async function recordAdministrativeCampaignDeliveryEvent({
 
       const [createdEvent] = await AdminCampaignEvent.create([{
         ...event,
+        experimentId: currentReservation.experimentId || null,
+        experimentRevisionId: currentReservation.experimentRevisionId || null,
+        experimentVariant: currentReservation.experimentVariant || null,
         occurredAt: now,
         dedupeKey
       }], { session });
@@ -530,9 +593,17 @@ export async function recordAdministrativeCampaignDeliveryEvent({
             governorateId: event.governorateId,
             occurredAt: now,
             requestId: event.requestId,
+            experimentId: currentReservation.experimentId || null,
+            experimentRevisionId: currentReservation.experimentRevisionId || null,
+            experimentVariant: currentReservation.experimentVariant || null,
             dedupeKey: uniqueDedupeKey
           }], { session });
         }
+        await advanceAdministrativeCampaignSequenceOnImpression({
+          reservation: currentReservation,
+          session,
+          now
+        });
       }
       created = createdEvent.toObject();
     });

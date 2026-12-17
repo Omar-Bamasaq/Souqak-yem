@@ -80,6 +80,11 @@ export function createAdministrativeCampaignEligibilityToken({
   governorateId,
   pageViewKey,
   authenticated,
+  experimentId = null,
+  experimentRevisionId = null,
+  experimentVariant = null,
+  sequenceEnrollmentId = null,
+  sequenceStepKey = null,
   now = new Date()
 }) {
   const payload = {
@@ -97,6 +102,11 @@ export function createAdministrativeCampaignEligibilityToken({
     governorateId: governorateId ? String(governorateId) : null,
     pageViewKey,
     authenticated,
+    experimentId: experimentId ? String(experimentId) : null,
+    experimentRevisionId: experimentRevisionId ? String(experimentRevisionId) : null,
+    experimentVariant,
+    sequenceEnrollmentId: sequenceEnrollmentId ? String(sequenceEnrollmentId) : null,
+    sequenceStepKey,
     iat: now.getTime(),
     exp: now.getTime() + TOKEN_TTL_MS,
     nonce: crypto.randomBytes(16).toString("base64url")

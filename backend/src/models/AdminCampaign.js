@@ -37,8 +37,7 @@ const adminCampaignSchema = new mongoose.Schema(
     currentRevisionId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "AdminCampaignRevision",
-      default: null,
-      immutable: true
+      default: null
     },
     revisionCounter: { type: Number, min: 0, default: 0, validate: Number.isInteger },
     emergencyStopped: { type: Boolean, default: false },

@@ -162,6 +162,40 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   const campaignId = create.body._id;
   assert.equal(create.body.status, "draft");
 
+  assert.equal((await request("/api/admin/campaigns/experiments")).status, 401);
+  assert.equal((await request("/api/admin/campaigns/experiments", {
+    token: tokenFor(reader),
+    method: "POST",
+    body: { campaignId, name: "Reader cannot create" }
+  })).status, 403);
+  const experimentCreate = await request("/api/admin/campaigns/experiments", {
+    token: tokenFor(writer),
+    method: "POST",
+    body: { campaignId, name: "API experiment" }
+  });
+  assert.equal(experimentCreate.status, 201, JSON.stringify(experimentCreate.body));
+  const experimentsList = await request("/api/admin/campaigns/experiments", {
+    token: tokenFor(reader)
+  });
+  assert.equal(experimentsList.status, 200);
+  assert.ok(experimentsList.body.items.some(({ _id }) => _id === experimentCreate.body._id));
+
+  assert.equal((await request("/api/admin/campaigns/sequences", {
+    token: tokenFor(reader),
+    method: "POST",
+    body: { key: `api-sequence-${suffix}`, name: "Reader cannot create" }
+  })).status, 403);
+  const sequenceCreate = await request("/api/admin/campaigns/sequences", {
+    token: tokenFor(writer),
+    method: "POST",
+    body: { key: `api-sequence-${suffix}`, name: "API sequence" }
+  });
+  assert.equal(sequenceCreate.status, 201, JSON.stringify(sequenceCreate.body));
+  assert.equal((await request(`/api/admin/campaigns/sequences/${sequenceCreate.body._id}/activate`, {
+    token: tokenFor(writer),
+    method: "POST"
+  })).status, 403);
+
   const injectionCreate = await request("/api/admin/campaigns", {
     token: tokenFor(administrator),
     method: "POST",

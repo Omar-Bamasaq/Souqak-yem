@@ -3,12 +3,19 @@ import AdminCampaign from "../models/AdminCampaign.js";
 import AdminCampaignEvent from "../models/AdminCampaignEvent.js";
 import AdminCampaignPlacement from "../models/AdminCampaignPlacement.js";
 import AdminCampaignRevision from "../models/AdminCampaignRevision.js";
+import AdminCampaignExperiment from "../models/AdminCampaignExperiment.js";
+import AdminCampaignExperimentRevision from "../models/AdminCampaignExperimentRevision.js";
+import AdminCampaignSequence from "../models/AdminCampaignSequence.js";
+import AdminCampaignSequenceEnrollment from "../models/AdminCampaignSequenceEnrollment.js";
+import AdminCampaignSequenceRevision from "../models/AdminCampaignSequenceRevision.js";
 import Category from "../models/Category.js";
 import City from "../models/City.js";
 import Governorate from "../models/Governorate.js";
 import StoreProfile from "../models/StoreProfile.js";
 import User from "../models/User.js";
 import { isWithinAdministrativeCampaignSchedule } from "../utils/adminCampaignSchedule.js";
+import { ensureAdministrativeCampaignExperimentAssignments } from "./adminCampaignExperiments.js";
+import { evaluateAdministrativeCampaignSequenceStep } from "./adminCampaignSequences.js";
 import {
   evaluateAdministrativeCampaignRules,
   getAdministrativeCampaignRuleReferences
@@ -43,7 +50,13 @@ export function evaluateAdministrativeCampaignEligibility({
     return { eligible: false, reason: "inactive_campaign" };
   }
   if (campaign.emergencyStopped) return { eligible: false, reason: "emergency_stopped" };
-  if (!campaign.currentRevisionId || objectIdString(campaign.currentRevisionId) !== objectIdString(revision._id)) {
+  const isCurrentRevision = objectIdString(campaign.currentRevisionId) === objectIdString(revision._id);
+  const isExperimentRevision = context.experimentRevisionIds?.some(
+    (id) => objectIdString(id) === objectIdString(revision._id)
+  ) && context.experimentRevisionIds.some(
+    (id) => objectIdString(id) === objectIdString(campaign.currentRevisionId)
+  );
+  if (!campaign.currentRevisionId || (!isCurrentRevision && !isExperimentRevision)) {
     return { eligible: false, reason: "published_revision_mismatch" };
   }
   if (!revision.publishedAt) return { eligible: false, reason: "revision_not_published" };
@@ -109,7 +122,7 @@ async function loadRequestContext({
       isDisabled: { $ne: true },
       isDeleted: { $ne: true }
     })
-      .select("_id role createdAt lastSeen isVerifiedSeller verificationStatus")
+      .select("_id role createdAt lastSeen isVerifiedSeller verificationStatus isEmailVerified verified verifiedAt")
       .lean();
     if (!user) throw new Error("Authenticated campaign user is unavailable");
     stores = await StoreProfile.find({ userId: user._id, status: "active" })
@@ -267,10 +280,149 @@ export async function findEligibleAdministrativeCampaigns({
     events.filter(({ eventType }) => eventType === "click").map(({ campaignId: id }) => objectIdString(id))
   );
 
+  const eligibleCampaigns = [];
+  const currentCandidates = candidates.filter(({ campaign, revision }) =>
+    evaluateAdministrativeCampaignEligibility({ campaign, revision, placement, context, now }).eligible
+  );
+  const activeExperiments = currentCandidates.length > 0
+    ? await AdminCampaignExperiment.find({
+      campaignId: { $in: currentCandidates.map(({ campaign }) => campaign._id) },
+      status: "active"
+    }).lean()
+    : [];
+  const experimentRevisions = activeExperiments.length > 0
+    ? await AdminCampaignExperimentRevision.find({
+      _id: { $in: activeExperiments.map(({ currentRevisionId }) => currentRevisionId).filter(Boolean) }
+    }).lean()
+    : [];
+  const experimentRevisionById = new Map(experimentRevisions.map((revision) => [objectIdString(revision._id), revision]));
+  const experimentByCampaign = new Map(activeExperiments.map((experiment) => [objectIdString(experiment.campaignId), experiment]));
+  const assignmentPairs = activeExperiments
+    .map((experiment) => ({
+      experiment,
+      experimentRevision: experimentRevisionById.get(objectIdString(experiment.currentRevisionId))
+    }))
+    .filter(({ experimentRevision }) => Boolean(experimentRevision));
+  const assignments = assignmentPairs.length > 0
+    ? await ensureAdministrativeCampaignExperimentAssignments({ pairs: assignmentPairs, subjectHash, now })
+    : [];
+  const assignmentByExperiment = new Map(assignments.map((assignment) => [objectIdString(assignment.experimentId), assignment]));
+  const variantRevisions = assignments.length > 0
+    ? await AdminCampaignRevision.find({
+      _id: { $in: assignments.map(({ campaignRevisionId }) => campaignRevisionId) },
+      publishedAt: { $ne: null }
+    }).lean()
+    : [];
+  const variantRevisionById = new Map(variantRevisions.map((revision) => [objectIdString(revision._id), revision]));
+  const sequenceIds = [...new Set(currentCandidates
+    .map(({ revision }) => revision.sequenceId)
+    .filter(Boolean)
+    .map(objectIdString))];
+  const activeSequences = authenticated && sequenceIds.length > 0
+    ? await AdminCampaignSequence.find({ _id: { $in: sequenceIds }, status: "active" }).lean()
+    : [];
+  const sequenceRevisions = activeSequences.length > 0
+    ? await AdminCampaignSequenceRevision.find({
+      _id: { $in: activeSequences.map(({ currentRevisionId }) => currentRevisionId).filter(Boolean) }
+    }).lean()
+    : [];
+  const activeEnrollments = authenticated && sequenceIds.length > 0
+    ? await AdminCampaignSequenceEnrollment.find({
+      userId,
+      sequenceId: { $in: sequenceIds },
+      status: "active",
+      expiresAt: { $gt: now }
+    }).lean()
+    : [];
+  const sequenceById = new Map(activeSequences.map((sequence) => [objectIdString(sequence._id), sequence]));
+  const sequenceRevisionById = new Map(sequenceRevisions.map((revision) => [objectIdString(revision._id), revision]));
+  const sequenceRevisionBySequence = new Map(activeSequences.map((sequence) => [
+    objectIdString(sequence._id),
+    sequenceRevisionById.get(objectIdString(sequence.currentRevisionId))
+  ]));
+  const enrollmentBySequence = new Map(activeEnrollments.map((enrollment) => [
+    objectIdString(enrollment.sequenceId),
+    enrollment
+  ]));
+
+  for (const candidate of currentCandidates) {
+    if (candidate.revision.sequenceId) {
+      if (experimentByCampaign.has(objectIdString(candidate.campaign._id))) continue;
+      const sequenceId = objectIdString(candidate.revision.sequenceId);
+      const sequence = sequenceById.get(sequenceId);
+      const sequenceRevision = sequenceRevisionBySequence.get(sequenceId);
+      const enrollment = enrollmentBySequence.get(sequenceId);
+      if (!sequence || !sequenceRevision || !enrollment) continue;
+      if (enrollment.pendingReservationId
+        && enrollment.pendingReservationExpiresAt > now) continue;
+      if (enrollment.pendingReservationId) {
+        await AdminCampaignSequenceEnrollment.updateOne(
+          { _id: enrollment._id, pendingReservationId: enrollment.pendingReservationId, pendingReservationExpiresAt: { $lte: now } },
+          { $set: { pendingReservationId: null, pendingReservationExpiresAt: null } }
+        );
+      }
+      const step = await evaluateAdministrativeCampaignSequenceStep({
+        enrollment,
+        sequenceRevision,
+        user: context.user,
+        storeTypes: context.storeTypes,
+        now
+      });
+      if (!step
+        || String(step.campaignId) !== String(candidate.campaign._id)
+        || String(step.campaignRevisionId) !== String(candidate.revision._id)
+        || step.placementKey !== placement.key) continue;
+      eligibleCampaigns.push({
+        ...candidate,
+        sequence: {
+          enrollmentId: enrollment._id,
+          stepKey: step.key,
+          stepIndex: enrollment.currentStepIndex
+        }
+      });
+      continue;
+    }
+    const experiment = experimentByCampaign.get(objectIdString(candidate.campaign._id));
+    if (!experiment) {
+      eligibleCampaigns.push(candidate);
+      continue;
+    }
+    if (experiment.endsAt && experiment.endsAt <= now) {
+      eligibleCampaigns.push(candidate);
+      continue;
+    }
+    const experimentRevision = experimentRevisionById.get(objectIdString(experiment.currentRevisionId));
+    if (!experimentRevision
+      || !experimentRevision.variants.some(({ revisionId }) => objectIdString(revisionId) === objectIdString(candidate.campaign.currentRevisionId))) {
+      continue;
+    }
+    const assignment = assignmentByExperiment.get(objectIdString(experiment._id));
+    const variantRevision = variantRevisionById.get(objectIdString(assignment?.campaignRevisionId));
+    if (!assignment || !variantRevision || String(variantRevision.campaignId) !== String(candidate.campaign._id)) continue;
+    const experimentContext = {
+      ...context,
+      experimentRevisionIds: experimentRevision.variants.map(({ revisionId }) => revisionId)
+    };
+    if (!evaluateAdministrativeCampaignEligibility({
+      campaign: candidate.campaign,
+      revision: variantRevision,
+      placement,
+      context: experimentContext,
+      now
+    }).eligible) continue;
+    eligibleCampaigns.push({
+      ...candidate,
+      revision: variantRevision,
+      experiment: {
+        id: experiment._id,
+        revisionId: experimentRevision._id,
+        variantKey: assignment.variantKey
+      }
+    });
+  }
+
   return {
     placement,
-    campaigns: candidates.filter(({ campaign, revision }) =>
-      evaluateAdministrativeCampaignEligibility({ campaign, revision, placement, context, now }).eligible
-    ).slice(0, maxResults)
+    campaigns: eligibleCampaigns.slice(0, maxResults)
   };
 }

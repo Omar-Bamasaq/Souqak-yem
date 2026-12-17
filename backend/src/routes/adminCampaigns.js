@@ -69,6 +69,29 @@ import {
   getAdministrativeCampaignAnalyticsDetail,
   getAdministrativeCampaignAnalyticsBreakdown
 } from "../services/adminCampaignAnalytics.js";
+import {
+  activateAdministrativeCampaignExperiment,
+  archiveAdministrativeCampaignExperiment,
+  completeAdministrativeCampaignExperiment,
+  createAdministrativeCampaignExperimentDraft,
+  createAdministrativeCampaignExperimentRevision,
+  decideAdministrativeCampaignExperiment,
+  getAdministrativeCampaignExperimentReport,
+  listAdministrativeCampaignExperiments,
+  listAdministrativeCampaignExperimentRevisions,
+  pauseAdministrativeCampaignExperiment
+} from "../services/adminCampaignExperiments.js";
+import {
+  activateAdministrativeCampaignSequence,
+  archiveAdministrativeCampaignSequence,
+  createAdministrativeCampaignSequence,
+  createAdministrativeCampaignSequenceRevision,
+  getAdministrativeCampaignSequenceCampaignOptions,
+  getAdministrativeCampaignSequenceStats,
+  listAdministrativeCampaignSequences,
+  listAdministrativeCampaignSequenceRevisions,
+  pauseAdministrativeCampaignSequence
+} from "../services/adminCampaignSequences.js";
 
 const router = Router();
 const objectId = Joi.string().hex().length(24);
@@ -316,6 +339,387 @@ router.get(
       res.json(await getAdministrativeCampaignSummary());
     } catch (error) {
       errorResponse(res, error);
+    }
+  }
+);
+
+const experimentVariantSchema = Joi.object({
+  key: Joi.string().trim().lowercase().max(32).pattern(/^[a-z0-9_-]+$/).required(),
+  label: safeText.required().max(80),
+  revisionId: objectId.required(),
+  allocation: Joi.number().integer().min(1).max(99).required()
+}).required();
+const experimentRevisionInputSchema = Joi.object({
+  variants: Joi.array().length(2).items(experimentVariantSchema).required(),
+  primaryMetric: Joi.string().valid("unique_ctr", "unique_conversion_rate").required(),
+  minimumUniqueViewers: Joi.number().integer().min(20).max(10_000).required(),
+  durationDays: Joi.number().integer().min(7).max(90).required(),
+  changeSummary: safeText.allow("").max(1_000).default("")
+}).custom((value, helpers) => (
+  value.variants[0].allocation + value.variants[1].allocation === 100
+    ? value
+    : helpers.error("any.invalid")
+));
+const sequenceStepSchema = Joi.object({
+  key: Joi.string().trim().lowercase().max(64).pattern(/^[a-z0-9_-]+$/).required(),
+  title: safeText.required().max(120),
+  campaignId: objectId.required(),
+  campaignRevisionId: objectId.required(),
+  placementKey: placementKey.required(),
+  waitMs: Joi.number().integer().min(0).max(90 * 24 * 60 * 60_000).default(0),
+  condition: Joi.string().valid("always", "account_unverified", "no_active_store").default("always"),
+  onConditionFalse: Joi.string().valid("wait", "skip", "exit").default("skip")
+}).required();
+const sequenceRevisionInputSchema = Joi.object({
+  entryEvent: Joi.string().valid("user_registered").default("user_registered"),
+  exitGoal: Joi.string().valid("none", "verified_account", "active_store").default("none"),
+  expiresAfterDays: Joi.number().integer().min(1).max(365).required(),
+  steps: Joi.array().min(1).max(20).items(sequenceStepSchema).required(),
+  changeSummary: safeText.allow("").max(1_000).default("")
+});
+
+router.get(
+  "/experiments",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(Joi.object({
+    page: Joi.number().integer().min(1).max(10_000).default(1),
+    limit: Joi.number().integer().min(1).max(100).default(20),
+    status: Joi.string().valid("draft", "active", "paused", "completed", "archived")
+  })),
+  async (req, res) => {
+    try {
+      res.json(await listAdministrativeCampaignExperiments(req.query));
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiments could not be loaded");
+    }
+  }
+);
+
+router.post(
+  "/experiments",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateBody(Joi.object({
+    campaignId: objectId.required(),
+    name: safeText.required().max(160)
+  })),
+  async (req, res) => {
+    try {
+      const experiment = await createAdministrativeCampaignExperimentDraft({
+        ...req.body,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.experiment.create", { campaignId: req.body.campaignId, changes: { experimentId: experiment._id } });
+      res.status(201).json(experiment);
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment could not be created");
+    }
+  }
+);
+
+router.post(
+  "/experiments/:id/revisions",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(idParams),
+  validateBody(experimentRevisionInputSchema),
+  async (req, res) => {
+    try {
+      const revision = await createAdministrativeCampaignExperimentRevision({
+        experimentId: req.params.id,
+        actorId: req.user.id,
+        ...req.body
+      });
+      await audit(req, "campaign.experiment.revision.create", {
+        campaignId: req.params.id,
+        revisionId: revision._id,
+        changes: { version: revision.version, primaryMetric: revision.primaryMetric }
+      });
+      res.status(201).json(revision);
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment revision could not be created");
+    }
+  }
+);
+
+router.get(
+  "/experiments/:id/report",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  validateQuery(Joi.object({ revisionId: objectId })),
+  async (req, res) => {
+    try {
+      res.json(await getAdministrativeCampaignExperimentReport({
+        experimentId: req.params.id,
+        revisionId: req.query.revisionId
+      }));
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment report could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/experiments/:id/revisions",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      res.json(await listAdministrativeCampaignExperimentRevisions(req.params.id));
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment revisions could not be loaded");
+    }
+  }
+);
+
+router.post(
+  "/experiments/:id/activate",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const experiment = await activateAdministrativeCampaignExperiment({
+        experimentId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.experiment.activate", { campaignId: experiment.campaignId, changes: { experimentId: experiment._id } });
+      res.json(experiment);
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment could not be activated");
+    }
+  }
+);
+
+router.post(
+  "/experiments/:id/pause",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const experiment = await pauseAdministrativeCampaignExperiment({
+        experimentId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.experiment.pause", { campaignId: experiment.campaignId, changes: { experimentId: experiment._id } });
+      res.json(experiment);
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment could not be paused");
+    }
+  }
+);
+
+router.post(
+  "/experiments/:id/complete",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const experiment = await completeAdministrativeCampaignExperiment({
+        experimentId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.experiment.complete", { campaignId: experiment.campaignId, changes: { experimentId: experiment._id } });
+      res.json(experiment);
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment could not be completed");
+    }
+  }
+);
+
+router.post(
+  "/experiments/:id/decision",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  validateBody(Joi.object({
+    winnerVariantKey: Joi.string().trim().lowercase().max(32).pattern(/^[a-z0-9_-]+$/).allow(null).default(null),
+    reason: safeText.required().min(10).max(1_000)
+  })),
+  async (req, res) => {
+    try {
+      const experiment = await decideAdministrativeCampaignExperiment({
+        experimentId: req.params.id,
+        actorId: req.user.id,
+        ...req.body
+      });
+      await audit(req, "campaign.experiment.decision", {
+        campaignId: experiment.campaignId,
+        changes: { winnerVariantKey: experiment.winnerVariantKey, reason: experiment.decisionReason }
+      });
+      res.json(experiment);
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment decision could not be saved");
+    }
+  }
+);
+
+router.post(
+  "/experiments/:id/archive",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const experiment = await archiveAdministrativeCampaignExperiment({
+        experimentId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.experiment.archive", { campaignId: experiment.campaignId, changes: { experimentId: experiment._id } });
+      res.json(experiment);
+    } catch (error) {
+      errorResponse(res, error, "Campaign experiment could not be archived");
+    }
+  }
+);
+
+router.get(
+  "/sequences",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateQuery(Joi.object({
+    page: Joi.number().integer().min(1).max(10_000).default(1),
+    limit: Joi.number().integer().min(1).max(100).default(20),
+    status: Joi.string().valid("draft", "active", "paused", "archived")
+  })),
+  async (req, res) => {
+    try {
+      res.json(await listAdministrativeCampaignSequences(req.query));
+    } catch (error) {
+      errorResponse(res, error, "Campaign sequences could not be loaded");
+    }
+  }
+);
+
+router.post(
+  "/sequences",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateBody(Joi.object({
+    key: campaignKey.required(),
+    name: safeText.required().max(160),
+    priority: Joi.number().integer().min(0).max(1_000).default(100)
+  })),
+  async (req, res) => {
+    try {
+      const sequence = await createAdministrativeCampaignSequence({
+        ...req.body,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.sequence.create", { campaignId: sequence._id, changes: { sequenceId: sequence._id, key: sequence.key } });
+      res.status(201).json(sequence);
+    } catch (error) {
+      errorResponse(res, error, "Campaign sequence could not be created");
+    }
+  }
+);
+
+router.post(
+  "/sequences/:id/revisions",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(idParams),
+  validateBody(sequenceRevisionInputSchema),
+  async (req, res) => {
+    try {
+      const revision = await createAdministrativeCampaignSequenceRevision({
+        sequenceId: req.params.id,
+        actorId: req.user.id,
+        ...req.body
+      });
+      await audit(req, "campaign.sequence.revision.create", {
+        campaignId: req.params.id,
+        revisionId: revision._id,
+        changes: { version: revision.version, stepCount: revision.steps.length }
+      });
+      res.status(201).json(revision);
+    } catch (error) {
+      errorResponse(res, error, "Campaign sequence revision could not be created");
+    }
+  }
+);
+
+router.get(
+  "/sequences/:id/stats",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      res.json(await getAdministrativeCampaignSequenceStats(req.params.id));
+    } catch (error) {
+      errorResponse(res, error, "Campaign sequence statistics could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/sequences/:id/revisions",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      res.json(await listAdministrativeCampaignSequenceRevisions(req.params.id));
+    } catch (error) {
+      errorResponse(res, error, "Campaign sequence revisions could not be loaded");
+    }
+  }
+);
+
+router.get(
+  "/sequences/:id/campaign-options",
+  requireAdminCampaignPermission("campaigns_read"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      res.json(await getAdministrativeCampaignSequenceCampaignOptions(req.params.id));
+    } catch (error) {
+      errorResponse(res, error, "Linked campaign options could not be loaded");
+    }
+  }
+);
+
+router.post(
+  "/sequences/:id/activate",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const sequence = await activateAdministrativeCampaignSequence({
+        sequenceId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.sequence.activate", { campaignId: sequence._id, changes: { sequenceId: sequence._id } });
+      res.json(sequence);
+    } catch (error) {
+      errorResponse(res, error, "Campaign sequence could not be activated");
+    }
+  }
+);
+
+router.post(
+  "/sequences/:id/pause",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const sequence = await pauseAdministrativeCampaignSequence({
+        sequenceId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.sequence.pause", { campaignId: sequence._id, changes: { sequenceId: sequence._id } });
+      res.json(sequence);
+    } catch (error) {
+      errorResponse(res, error, "Campaign sequence could not be paused");
+    }
+  }
+);
+
+router.post(
+  "/sequences/:id/archive",
+  requireAdminCampaignPermission("campaigns_publish"),
+  validateParams(idParams),
+  async (req, res) => {
+    try {
+      const sequence = await archiveAdministrativeCampaignSequence({
+        sequenceId: req.params.id,
+        actorId: req.user.id
+      });
+      await audit(req, "campaign.sequence.archive", { campaignId: sequence._id, changes: { sequenceId: sequence._id } });
+      res.json(sequence);
+    } catch (error) {
+      errorResponse(res, error, "Campaign sequence could not be archived");
     }
   }
 );

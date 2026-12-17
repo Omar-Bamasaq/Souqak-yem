@@ -473,12 +473,40 @@
 - رمز الأهلية موقّع بـHMAC؛ في الإنتاج يتطلب `ADMIN_CAMPAIGN_ELIGIBILITY_SECRET` ولا يستخدم سرًا ثابتًا في المصدر.
 - عدم كشف تفاصيل الخطأ الداخلي للعامة.
 
-## 7. حدود CAM-002 المؤجلة
+## 7. حدود CAM-002 التاريخية
 
-- لا توجد واجهة React أو محرر مرئي.
-- لا توجد مكتبة وسائط كاملة أو رفع.
-- لا توجد تحليلات أو تقرير أو CTR أو export.
-- لا يوجد A/B أو تسلسل أو Push أو scheduler إنتاجي.
+- تصف النقاط التالية حالة CAM-002 وقت تنفيذها، وليست وصفًا للحالة الحالية؛ أضيفت الواجهات الإدارية والتحليلات في مراحل لاحقة كما هو موضح في الأقسام أعلاه.
 - التكرار المتقدم والميزانية نفذا في CAM-007 عبر الجماهير والجدولة وحجوزات الانتباه؛ هذه القائمة التاريخية لا تمثل الحالة الحالية.
 - الاستهداف المتقدم نفذ في CAM-007؛ المعاملات غير المعروفة أو الحقول غير المدعومة تُرفض على الخادم.
 - إصدارات التطبيق القديمة تتعامل مع حقول غير معروفة بصورة آمنة، لكن لا يطلب التطبيق الحملات في هذه المرحلة.
+
+## واجهات CAM-009 للتجارب والرحلات
+
+جميع المسارات التالية تحت `/api/admin/campaigns`، وتتطلب جلسة إدارة وصلاحية الحملات المحددة. تنشئ الكتابة سجلات تدقيق؛ ولا تعرض الواجهات العامة إعدادات التجارب أو الرحلات الداخلية.
+
+| المسار | الصلاحية | الاستخدام |
+|---|---|---|
+| `GET /experiments` | `campaigns_read` | قائمة التجارب مع pagination والحالة |
+| `POST /experiments` | `campaigns_write` | إنشاء تجربة مسودة مرتبطة بحملة |
+| `GET /experiments/:id/revisions` | `campaigns_read` | مراجعات إعداد التجربة غير القابلة للتعديل |
+| `POST /experiments/:id/revisions` | `campaigns_write` | إنشاء مراجعة بذراعين وتوزيع 100% ومقياس وحدود محددة |
+| `GET /experiments/:id/report` | `campaigns_read` | تقرير الأذرع ونتيجة Fisher exact؛ يقبل `revisionId` اختياريًا |
+| `POST /experiments/:id/activate` | `campaigns_publish` | بدء تشغيل مراجعة صالحة |
+| `POST /experiments/:id/pause` | `campaigns_publish` | إيقاف التشغيل |
+| `POST /experiments/:id/complete` | `campaigns_publish` | إنهاء التشغيل |
+| `POST /experiments/:id/decision` | `campaigns_publish` | حفظ قرار يدوي وسبب؛ لا يوجد فائز تلقائي |
+| `POST /experiments/:id/archive` | `campaigns_publish` | أرشفة التجربة |
+| `GET /sequences` | `campaigns_read` | قائمة الرحلات |
+| `POST /sequences` | `campaigns_write` | إنشاء رحلة مسودة بمفتاح ثابت وأولوية |
+| `GET /sequences/:id/revisions` | `campaigns_read` | مراجعات الرحلة |
+| `POST /sequences/:id/revisions` | `campaigns_write` | إنشاء نسخة ثابتة للمدخل والشروط والخطوات |
+| `GET /sequences/:id/stats` | `campaigns_read` | أعداد الملتحقين وحالات الرحلة |
+| `GET /sequences/:id/campaign-options` | `campaigns_read` | خيارات الحملات المؤهلة لخطوات الرحلة |
+| `POST /sequences/:id/activate` | `campaigns_publish` | تفعيل مراجعة صالحة |
+| `POST /sequences/:id/pause` | `campaigns_publish` | إيقاف الرحلة |
+| `POST /sequences/:id/archive` | `campaigns_publish` | أرشفة الرحلة |
+
+- المراجعة التجريبية تقبل متغيرين بالضبط بمفاتيح ومراجعات مختلفة، نسبًا صحيحة من 1–99 مجموعها 100، ومراجعتين منشورتين للحملة نفسها تتطابقان في الأهلية. المقياس `unique_ctr` أو `unique_conversion_rate`، الحد 20–10,000، والمدة 7–90 يومًا.
+- تقرير القرار يستخدم Fisher exact ثنائي الطرف، α=0.05، ويمنع اعتماد متغير فائز قبل إكمال المدة والحد الأدنى وبلوغ الدلالة الإحصائية. القرار اليدوي «لا فائز» يحتاج سببًا أيضًا.
+- مراجعة الرحلة تقبل `entryEvent=user_registered`، وهدف خروج موثقًا، ومدة انتهاء 1–365 يومًا، و0–365 يومًا للتهدئة، و1–20 خطوة فريدة. شروط الخطوة: `always`, `account_unverified`, `no_active_store`؛ وسياسة الشرط غير المتحقق `wait`, `skip`, أو `exit`.
+- حدث الدخول لا يُقبل من العميل العام؛ ينشأ خادميًا بعد التسجيل، ويعاد فحص triggers المعلقة. لا تنتقل الخطوة إلا بعد حدث `impression` مؤهل. لا يتيح CAM-009 إرسال Push أو تسجيل مشاهدة من المعاينة.

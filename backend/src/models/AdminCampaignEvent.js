@@ -62,6 +62,8 @@ const adminCampaignEventSchema = new mongoose.Schema(
     conversionSource: { type: String, enum: ["phone_registration", "store_activation", "verification_approval", null], default: null, immutable: true },
     conversionSourceId: { type: mongoose.Schema.Types.ObjectId, default: null, immutable: true },
     conversionKey: { type: String, default: null, maxlength: 256, immutable: true },
+    experimentId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaignExperiment", default: null, immutable: true },
+    experimentRevisionId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaignExperimentRevision", default: null, immutable: true },
     experimentVariant: { type: String, default: null, maxlength: 64, immutable: true },
     occurredAt: { type: Date, required: true, immutable: true },
     requestId: {
@@ -111,6 +113,10 @@ adminCampaignEventSchema.index(
 adminCampaignEventSchema.index(
   { platform: 1, occurredAt: -1, campaignId: 1, revisionId: 1 },
   { name: "admin_campaign_event_platform_time_revision" }
+);
+adminCampaignEventSchema.index(
+  { experimentId: 1, experimentRevisionId: 1, experimentVariant: 1, eventType: 1, occurredAt: -1 },
+  { name: "admin_campaign_event_experiment_metrics" }
 );
 adminCampaignEventSchema.index(
   { conversionKey: 1 },

@@ -104,6 +104,10 @@ import {
   activateScheduledAdministrativeCampaigns,
   expireAdministrativeCampaigns
 } from "./services/adminCampaignLifecycle.js";
+import {
+  expireAdministrativeCampaignSequenceEnrollments,
+  processPendingAdministrativeCampaignSequenceTriggers
+} from "./services/adminCampaignSequences.js";
 import brokerageRoutes from "./routes/brokerage.js";
 import referralRoutes from "./routes/referrals.js";
 import adminReferralRoutes from "./routes/adminReferrals.js";
@@ -998,6 +1002,8 @@ setInterval(async () => {
 
     await expireAdministrativeCampaigns({ now });
     await activateScheduledAdministrativeCampaigns({ now });
+    await processPendingAdministrativeCampaignSequenceTriggers({ limit: 100 });
+    await expireAdministrativeCampaignSequenceEnrollments({ now, limit: 1_000 });
   } catch (e) { logger.error({ event: "cron_error", message: e.message }); if (process.env.SENTRY_DSN) Sentry.captureException(e); }
 }, 60 * 1000);
 

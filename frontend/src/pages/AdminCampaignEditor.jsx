@@ -43,6 +43,7 @@ const createRevision = {
   targeting: { audience: "all", categoryIds: [], platforms: ["web", "native"], rules: null, savedAudience: null },
   frequency: { mode: "always", maxCount: 1, windowMinutes: 60, cooldownMinutes: 60, hideAfterDismissal: false },
   schedule: { mode: "campaign_window", timezone: "Asia/Aden", daysOfWeek: [], timeWindows: [] },
+  sequenceId: null,
   changeSummary: ""
 };
 
@@ -95,6 +96,7 @@ export default function AdminCampaignEditor() {
   const [campaignId, setCampaignId] = useState(id || null);
   const [revisionId, setRevisionId] = useState(null);
   const [placements, setPlacements] = useState([]);
+  const [sequences, setSequences] = useState([]);
   const [categories, setCategories] = useState([]);
   const [step, setStep] = useState(0);
   const [previewMode, setPreviewMode] = useState("desktop");
@@ -118,13 +120,21 @@ export default function AdminCampaignEditor() {
     let mounted = true;
     (async () => {
       try {
-        const [placementResponse, categoryResponse] = await Promise.all([
+        const [placementResponse, categoryResponse, sequenceResponse] = await Promise.all([
           api.get("/admin/campaigns/placements"),
-          api.get("/categories/main")
+          api.get("/categories/main"),
+          campaignActionPermissions(user).read
+            ? api.get("/admin/campaigns/sequences", { params: { limit: 100 } })
+            : Promise.resolve({ data: { items: [] } })
         ]);
         if (!mounted) return;
         setPlacements(placementResponse.data || []);
+        setSequences(sequenceResponse.data.items || []);
         setCategories(flattenCategories(categoryResponse.data || []));
+        const requestedSequence = searchParams.get("sequenceId");
+        if (requestedSequence && !id) {
+          setRevision((current) => ({ ...current, sequenceId: requestedSequence }));
+        }
         const requestedPlacement = searchParams.get("placement");
         if (requestedPlacement) {
           const selectedPlacement = (placementResponse.data || []).find((item) => item.key === requestedPlacement);
@@ -213,7 +223,7 @@ export default function AdminCampaignEditor() {
       }
     })();
     return () => { mounted = false; };
-  }, [api, id, searchParams]);
+  }, [api, id, searchParams, user]);
 
   useEffect(() => {
     const handler = (event) => {
@@ -540,6 +550,25 @@ export default function AdminCampaignEditor() {
               <div><label className="text-xs font-black text-slate-500">تاريخ البداية</label><input type="datetime-local" value={campaign.startAt} onChange={(event) => updateCampaign("startAt", event.target.value)} className={inputClass} /></div>
               <div><label className="text-xs font-black text-slate-500">تاريخ النهاية</label><input type="datetime-local" value={campaign.endAt} onChange={(event) => updateCampaign("endAt", event.target.value)} className={inputClass} />{fieldError(errors, "endAt")}</div>
               <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">المنطقة الزمنية</label><input value={campaign.timezone} onChange={(event) => updateCampaign("timezone", event.target.value)} className={inputClass} /><p className="mt-1 text-[10px] font-bold text-slate-400">تحدد تفسير بداية ونهاية الحملة، مثل Asia/Aden.</p></div>
+              <div className="md:col-span-2">
+                <label className="text-xs font-black text-slate-500">ربط بمسار حملة إداري (اختياري)</label>
+                <select
+                  value={revision.sequenceId || ""}
+                  onChange={(event) => {
+                    setRevision((current) => ({ ...current, sequenceId: event.target.value || null }));
+                    setDirty(true);
+                  }}
+                  className={inputClass}
+                >
+                  <option value="">حملة مستقلة</option>
+                  {sequences.filter((sequence) => sequence.status !== "archived").map((sequence) => (
+                    <option key={sequence._id} value={sequence._id}>
+                      {sequence.name} — {sequence.status === "active" ? "نشط" : sequence.status === "paused" ? "متوقف" : "مسودة"}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[10px] font-bold text-slate-400">لن تُعرض كخطوة إلا بعد نشرها وربطها بمسار مطابق. لا ترسل المسارات إشعارات ولا تتجاوز شروط العرض.</p>
+              </div>
             </div>
           )}
 

@@ -23,6 +23,7 @@ import Wallet from "../models/Wallet.js";
 import Ad from "../models/Ad.js";
 import ReferralEngine from "../engines/ReferralEngine.js";
 import { recordAdministrativeCampaignConversionSafely } from "../services/adminCampaignConversions.js";
+import { recordAdministrativeCampaignUserRegistrationSafely } from "../services/adminCampaignSequences.js";
 import { findEligibleStorePwa } from "./storePwaApp.js";
 import {
   ACCESS_COOKIE_TTL_MS,
@@ -383,6 +384,7 @@ router.post("/verify-email", (_req, res) => {
         verified: false,
         verifiedAt: null
       });
+      await recordAdministrativeCampaignUserRegistrationSafely({ userId: user._id });
       await ReferralEngine.ensureProfile(user._id);
       await ReferralEngine.claimAttribution(user._id, req.cookies?.souqak_referral);
       await recordAdministrativeCampaignConversionSafely({
@@ -886,6 +888,7 @@ router.post("/phone-register", phoneRegistrationLimit, async (req, res) => {
       temporaryPassword: null,
       temporaryPasswordExpiresAt: null
     });
+    await recordAdministrativeCampaignUserRegistrationSafely({ userId: user._id });
     await ReferralEngine.ensureProfile(user._id);
     await ReferralEngine.claimAttribution(user._id, req.cookies?.souqak_referral);
 
