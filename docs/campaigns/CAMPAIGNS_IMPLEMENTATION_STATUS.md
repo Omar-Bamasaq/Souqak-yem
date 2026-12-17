@@ -264,6 +264,7 @@ CAM-009 منفذ ومختبر برمجيًا وعلى واجهة محلية، م
 - تصحيحات CAM-003-FIX: `9739af8` بالرسالة `fix(campaigns): improve CAM-003 admin UI layout and editor`.
 - الفرع مرفوع إلى `origin/feature/admin-campaign-manager`.
 - نقطة البداية التي تم التحقق منها بعد `git fetch`: `a91959eabcf6a0e0a04d37a9243682dc3544415e`، والفرع المحلي مطابق للفرع البعيد قبل تغييرات CAM-006.
+- CAM-009: التزام التنفيذ `a109a03d5b2fc64903dc0ce079cf6be26ed3e374` بالرسالة `feat(campaigns): add A/B experiments and sequences (CAM-009)`؛ رُفع إلى الفرع المستقل وتحقق تطابق المحلي والبعيد. لم يُضمّن ملف CAM-009-PROMPT.md.
 - تشمل تغييرات CAM-006 backend migration وواجهة/خدمات Web واختبارات ووثائق؛ التطبيق الأصلي React Native والإعلانات المدفوعة لم يتغيرا.
 - بعد اجتياز التحقق، سُلّم CAM-006 على الفرع المستقل ودُفع إلى `origin`; لا merge إلى `main`.
 - لا merge إلى `main`.
