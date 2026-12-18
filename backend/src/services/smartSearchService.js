@@ -1,4 +1,5 @@
 import Ad from "../models/Ad.js";
+import SearchHistory from "../models/SearchHistory.js";
 import { applyPublicStoreFilter, getPublicStoreProfileIds } from "../utils/storePublicVisibility.js";
 import mongoose from "mongoose";
 import { applyAdditionalAdSearchFilters } from "./adSearchFilters.js";
@@ -119,15 +120,6 @@ const ARABIC_SYNONYMS = {
  */
 const searchCache = new Map();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-
-const SearchHistorySchema = new mongoose.Schema({
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-  query: String,
-  clickedAdId: { type: mongoose.Schema.Types.ObjectId, ref: "Ad" },
-  timestamp: { type: Date, default: Date.now }
-});
-
-const SearchHistory = mongoose.models.SearchHistory || mongoose.model("SearchHistory", SearchHistorySchema);
 
 class SmartSearchService {
   /**

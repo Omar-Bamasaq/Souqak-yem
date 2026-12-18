@@ -24,6 +24,10 @@ function stableStringify(value) {
   return JSON.stringify(stableValue(value));
 }
 
+function indexKeySignature(keys) {
+  return JSON.stringify(keys);
+}
+
 function inferredIndexName(keys) {
   return Object.entries(keys).map(([field, direction]) => `${field}_${direction}`).join("_");
 }
@@ -84,12 +88,12 @@ export function buildIndexPlan(models = Object.values(mongoose.models)) {
       const name = options.name || inferredIndexName(keys);
       const entry = { keys, name, options };
       const sameName = indexesByName.get(name);
-      if (sameName && stableStringify(sameName.keys) !== stableStringify(keys)) {
+      if (sameName && indexKeySignature(sameName.keys) !== indexKeySignature(keys)) {
         throw new Error(`Model ${model.modelName} declares conflicting definitions for index ${name}.`);
       }
       indexesByName.set(name, entry);
 
-      const keySignature = stableStringify(keys);
+      const keySignature = indexKeySignature(keys);
       const sameKeys = indexesByKeys.get(keySignature) || [];
       const duplicate = sameKeys.find((previous) =>
         stableStringify(withoutBackground(previous.options)) ===
