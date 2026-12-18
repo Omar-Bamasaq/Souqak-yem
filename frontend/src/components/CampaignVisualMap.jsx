@@ -135,7 +135,8 @@ export default function CampaignVisualMap({
   onSelect,
   page = "home",
   platform = "web",
-  campaigns = []
+  campaigns = [],
+  campaignType
 }) {
   const placementByKey = useMemo(
     () => new Map(placements.map((placement) => [placement.key, placement])),
@@ -184,16 +185,22 @@ export default function CampaignVisualMap({
             );
           }
           const matchesPlatform = placement.client === "both" || placement.client === platform;
-          const available = Boolean(placement.enabled && matchesPlatform);
+          const matchesCampaignType = !campaignType || placement.allowedTypes.includes(campaignType);
+          const available = Boolean(placement.enabled && matchesPlatform && matchesCampaignType);
           const active = selected.includes(placement.key);
+          const canToggle = available || active;
           const linked = campaigns.filter((campaign) => campaign.revisionSummary?.placements?.includes(placement.key));
-          const disabledReason = !placement.enabled ? "المساحة متوقفة إداريًا" : "غير متاحة لهذه المنصة";
+          const disabledReason = !placement.enabled
+            ? "المساحة متوقفة إداريًا"
+            : !matchesPlatform
+              ? "غير متاحة لهذه المنصة"
+              : "غير متاحة لنوع الحملة الحالي";
 
           return (
             <button
               key={placement.key}
               type="button"
-              disabled={!available}
+              disabled={!canToggle}
               onClick={() => onSelect?.(placement.key)}
               aria-pressed={active}
               className={`relative flex min-h-20 w-full items-center gap-3 rounded-2xl border p-3 text-right transition disabled:cursor-not-allowed disabled:opacity-70 ${active ? "border-blue-500 bg-blue-50 shadow-md dark:bg-blue-950" : available ? "border-slate-200 bg-white hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800" : "border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"}`}

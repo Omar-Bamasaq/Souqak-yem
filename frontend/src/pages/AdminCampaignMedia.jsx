@@ -165,7 +165,7 @@ export default function AdminCampaignMedia() {
                 <CampaignMediaImage mediaId={media._id} alt={media.altText || media.name} className="h-full w-full" />
               </div>
               <h2 className="mt-3 truncate text-sm font-black text-slate-900 dark:text-white">{media.name}</h2>
-              <p className="mt-1 text-[10px] font-bold text-slate-400">{media.width}×{media.height} · {media.mimeType} · {(media.bytes / 1024).toFixed(0)}KB</p>
+              <p className="mt-1 text-[10px] font-bold text-slate-400">{media.width}×{media.height} · {media.mimeType} · {media.bytes < 1024 ? `${media.bytes} بايت` : `${(media.bytes / 1024).toFixed(1)} ك.ب`}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => { setViewing(media); setViewVariant("medium"); }} className="rounded-xl border px-3 py-2 text-xs font-black">عرض النسخ</button>
                 <button type="button" onClick={async () => {

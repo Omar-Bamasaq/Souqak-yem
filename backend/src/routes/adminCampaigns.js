@@ -36,8 +36,8 @@ import {
   stopAdministrativeCampaignEmergency
 } from "../services/adminCampaignLifecycle.js";
 import {
-  ensureAdministrativeCampaignPlacement,
-  ensureDefaultAdministrativeCampaignPlacements
+  ensureDefaultAdministrativeCampaignPlacements,
+  updateAdministrativeCampaignPlacement
 } from "../services/adminCampaignPlacements.js";
 import {
   getAdministrativeCampaignEmergencyState,
@@ -117,10 +117,20 @@ const campaignSchedule = Joi.object({
   timeWindows: Joi.array().max(8).items(Joi.object({
     start: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).required(),
     end: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).required()
-  }).required()).default([])
+  })).default([])
 }).default({}).custom((value, helpers) => (
   validateAdministrativeCampaignSchedule(value) ? helpers.error("any.invalid") : value
 ));
+const savedAudience = Joi.alternatives().try(
+  Joi.object({
+    audienceId: objectId.required(),
+    version: Joi.number().integer().min(1).required()
+  }),
+  Joi.object({
+    audienceId: Joi.valid(null).required(),
+    version: Joi.valid(null).required()
+  })
+).allow(null).default(null);
 
 const revisionSchema = Joi.object({
   content: Joi.object({
@@ -169,10 +179,7 @@ const revisionSchema = Joi.object({
     categoryIds: Joi.array().max(100).items(objectId).unique().default([]),
     platforms: Joi.array().min(1).max(2).unique().items(Joi.string().valid("web", "native")).default(["web", "native"]),
     rules: campaignRules,
-    savedAudience: Joi.object({
-      audienceId: objectId.required(),
-      version: Joi.number().integer().min(1).required()
-    }).allow(null).default(null)
+    savedAudience
   }).default({}),
   frequency: campaignFrequency,
   schedule: campaignSchedule,
@@ -949,9 +956,10 @@ router.put(
   }).min(1)),
   async (req, res) => {
     try {
-      const definition = ADMIN_CAMPAIGN_PLACEMENTS.find(({ key }) => key === req.params.key);
-      if (!definition) return res.status(404).json({ error: "Administrative campaign placement not found", code: "PLACEMENT_NOT_FOUND" });
-      const placement = await ensureAdministrativeCampaignPlacement({ ...definition, ...req.body, key: req.params.key });
+      if (!ADMIN_CAMPAIGN_PLACEMENTS.some(({ key }) => key === req.params.key)) {
+        return res.status(404).json({ error: "Administrative campaign placement not found", code: "PLACEMENT_NOT_FOUND" });
+      }
+      const placement = await updateAdministrativeCampaignPlacement(req.params.key, req.body);
       await audit(req, "campaign.placement.update", { changes: req.body });
       res.json(placement);
     } catch (error) {

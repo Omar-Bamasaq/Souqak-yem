@@ -19,11 +19,9 @@ export async function ensureAdministrativeCampaignPlacement(placement) {
 }
 
 export async function ensureDefaultAdministrativeCampaignPlacements() {
-  const placements = [];
-  for (const definition of getAdministrativeCampaignPlacementDefinitions()) {
-    placements.push(await ensureAdministrativeCampaignPlacement(definition));
-  }
-  return placements;
+  return ensureMissingAdministrativeCampaignPlacements(
+    ADMIN_CAMPAIGN_PLACEMENTS.map(({ key }) => key)
+  );
 }
 
 export async function ensureMissingAdministrativeCampaignPlacements(keys) {
@@ -44,4 +42,21 @@ export async function ensureMissingAdministrativeCampaignPlacements(keys) {
     placements.push(placement);
   }
   return placements;
+}
+
+export async function updateAdministrativeCampaignPlacement(key, updates) {
+  if (!key || !updates || typeof updates !== "object" || Object.keys(updates).length === 0) {
+    throw new Error("A placement key and at least one update are required");
+  }
+  const definition = ADMIN_CAMPAIGN_PLACEMENTS.find((placement) => placement.key === key);
+  if (!definition) throw new Error(`Unknown administrative campaign placement: ${key}`);
+
+  const insertDefaults = { ...definition };
+  for (const field of Object.keys(updates)) delete insertDefaults[field];
+
+  return AdminCampaignPlacement.findOneAndUpdate(
+    { key },
+    { $set: updates, $setOnInsert: insertDefaults },
+    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+  );
 }

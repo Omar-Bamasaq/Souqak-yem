@@ -3,6 +3,7 @@ const allowedOrigins = [
   "https://www.souqak-yem.com",
   "https://apps.souqak-yem.com"
 ];
+const localDevelopmentHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export function isAllowedCorsOrigin(origin) {
   if (allowedOrigins.includes(origin) || origin === process.env.STORE_PWA_ORIGIN) return true;
@@ -15,7 +16,7 @@ export function isAllowedCorsOrigin(origin) {
   }
   if (parsedOrigin.origin !== origin) return false;
 
-  return process.env.NODE_ENV !== "production" && parsedOrigin.hostname === "localhost";
+  return process.env.NODE_ENV !== "production" && localDevelopmentHosts.has(parsedOrigin.hostname);
 }
 
 export function socketAllowRequest(request, callback) {

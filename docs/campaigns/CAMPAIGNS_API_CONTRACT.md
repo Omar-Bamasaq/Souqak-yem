@@ -285,6 +285,7 @@
 - الصلاحية: `campaigns_placements`.
 - يسمح بتعديل `channel`, `surface`, `client`, `layout`, `allowedTypes`, `maxPerPage`, `popupPolicy`, `priorityRule`, `enabled`, و`version`.
 - لا يسمح بتغيير المفتاح أو استخدام مفتاح غير مسجل.
+- التحديث جزئي ويحافظ على الحقول التي لم تُرسل؛ قراءة المساحات تهيئ المفقود فقط ولا تعيد ضبط إعدادات الإدارة المحفوظة.
 
 ## واجهات CAM-004 الإضافية
 

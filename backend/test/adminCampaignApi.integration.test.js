@@ -255,13 +255,33 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
       placements: ["home.hero"],
       targeting: { audience: "all", categoryIds: [], platforms: ["web"] },
       frequency: { mode: "once_per_revision", maxCount: 1 },
-      schedule: { mode: "campaign_window", timezone: "Asia/Aden" },
+      schedule: {
+        mode: "campaign_window",
+        timezone: "Asia/Aden",
+        daysOfWeek: [],
+        timeWindows: []
+      },
       changeSummary: "Initial API revision"
     }
   });
   assert.equal(revisionCreate.status, 201, JSON.stringify(revisionCreate.body));
   assert.equal(revisionCreate.body.frequency?.mode, "once_per_revision", JSON.stringify(revisionCreate.body));
   const revisionId = revisionCreate.body._id;
+  const emptySavedAudienceUpdate = await request(`/api/admin/campaigns/${campaignId}/revisions/${revisionId}`, {
+    token: tokenFor(administrator),
+    method: "PATCH",
+    body: {
+      targeting: {
+        audience: "all",
+        categoryIds: [],
+        platforms: ["web"],
+        rules: null,
+        savedAudience: { audienceId: null, version: null }
+      }
+    }
+  });
+  assert.equal(emptySavedAudienceUpdate.status, 200, JSON.stringify(emptySavedAudienceUpdate.body));
+  assert.equal(emptySavedAudienceUpdate.body.targeting?.savedAudience?.audienceId || null, null);
   const revisionsBeforeAudience = await request(`/api/admin/campaigns/${campaignId}/revisions`, {
     token: tokenFor(reader)
   });
@@ -882,6 +902,41 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   });
   assert.equal(placementUpdate.status, 200);
   assert.equal(placementUpdate.body.maxPerPage, 2);
+
+  const placementsAfterUpdate = await request("/api/admin/campaigns/placements", {
+    token: tokenFor(placementsAdmin)
+  });
+  assert.equal(placementsAfterUpdate.status, 200);
+  assert.ok(placementsAfterUpdate.body.some(({ key }) => key === "home.partner"));
+  assert.ok(placementsAfterUpdate.body.some(({ key }) => key === "home.feed"));
+  assert.equal(placementsAfterUpdate.body.find(({ key }) => key === "home.hero").maxPerPage, 2);
+
+  const placementDisable = await request("/api/admin/campaigns/placements/home.hero", {
+    token: tokenFor(placementsAdmin),
+    method: "PUT",
+    body: { enabled: false }
+  });
+  assert.equal(placementDisable.status, 200);
+  const placementPartialUpdate = await request("/api/admin/campaigns/placements/home.hero", {
+    token: tokenFor(placementsAdmin),
+    method: "PUT",
+    body: { maxPerPage: 3 }
+  });
+  assert.equal(placementPartialUpdate.status, 200);
+  assert.equal(placementPartialUpdate.body.enabled, false);
+  assert.equal(placementPartialUpdate.body.maxPerPage, 3);
+
+  const placementsAfterDisable = await request("/api/admin/campaigns/placements", {
+    token: tokenFor(placementsAdmin)
+  });
+  assert.equal(placementsAfterDisable.body.find(({ key }) => key === "home.hero").enabled, false);
+  assert.equal(placementsAfterDisable.body.find(({ key }) => key === "home.hero").maxPerPage, 3);
+  const placementRestore = await request("/api/admin/campaigns/placements/home.hero", {
+    token: tokenFor(placementsAdmin),
+    method: "PUT",
+    body: { enabled: true }
+  });
+  assert.equal(placementRestore.body.enabled, true);
 
   const preview = await request(`/api/admin/campaigns/${campaignId}/preview?revisionId=${revisionId}`, {
     token: tokenFor(reader)

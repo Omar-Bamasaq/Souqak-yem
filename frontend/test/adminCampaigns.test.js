@@ -84,6 +84,28 @@ test("campaign placement cards show Arabic surfaces and keep technical keys seco
   assert.match(source, /2xl:grid-cols-3/);
 });
 
+test("campaign maps distinguish unregistered, disabled, platform, and campaign-type availability", () => {
+  const source = read("components/CampaignVisualMap.jsx");
+  const editorSource = read("pages/AdminCampaignEditor.jsx");
+  assert.match(source, /المساحة متوقفة إداريًا/);
+  assert.match(source, /غير متاحة لهذه المنصة/);
+  assert.match(source, /غير متاحة لنوع الحملة الحالي/);
+  assert.match(source, /matchesCampaignType/);
+  assert.match(source, /const canToggle = available \|\| active/);
+  assert.match(source, /disabled=\{!canToggle\}/);
+  assert.match(source, /متاحة للاختيار؛ العرض الفعلي غير مربوط بعد/);
+  assert.match(editorSource, /placements=\{placements\} selected=\{revision\.placements\} onSelect=\{togglePlacement\}[^>]*campaignType=\{campaign\.type\}/);
+  assert.doesNotMatch(editorSource, /compatiblePlacements/);
+});
+
+test("login and registration feature lists keep React keys unique when IDs repeat", () => {
+  for (const page of ["Login", "Register"]) {
+    const source = read(`pages/${page}.jsx`);
+    assert.match(source, /features\.map\(\(f,\s*index\)\s*=>/);
+    assert.match(source, /key=\{`\$\{f\.key\}-\$\{index\}`\}/);
+  }
+});
+
 test("admin campaign pages use the full admin shell and responsive internal grids", () => {
   const layout = read("layouts/MainLayout.jsx");
   const campaignList = read("pages/AdminCampaigns.jsx");
@@ -245,4 +267,9 @@ test("campaign media images use authenticated blob requests and report failures"
   assert.match(preview, /<CampaignMediaImage/);
   assert.match(preview, /mediaId=\{mediaId\}/);
   assert.match(details, /mediaId=\{\(draftRevision \|\| currentRevision\)\?\.content\?\.imageMediaId\}/);
+});
+
+test("campaign media cards show sub-kilobyte sizes without rounding down to zero", () => {
+  const media = read("pages/AdminCampaignMedia.jsx");
+  assert.match(media, /media\.bytes < 1024 \? `\$\{media\.bytes\} بايت` : `\$\{\(media\.bytes \/ 1024\)\.toFixed\(1\)\} ك\.ب`/);
 });

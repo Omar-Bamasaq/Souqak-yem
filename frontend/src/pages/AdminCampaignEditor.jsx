@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import { useAuth } from "../store/AuthContext.jsx";
@@ -235,10 +235,6 @@ export default function AdminCampaignEditor() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
 
-  const compatiblePlacements = useMemo(
-    () => placements.filter((placement) => placement.enabled && placement.allowedTypes.includes(campaign.type)),
-    [placements, campaign.type]
-  );
   const frequencyLabel = {
     always: "في كل طلب مؤهل",
     once: "مرة واحدة",
@@ -642,7 +638,7 @@ export default function AdminCampaignEditor() {
                   </select>
                 </label>
               </div>
-              <CampaignVisualMap placements={compatiblePlacements} selected={revision.placements} onSelect={togglePlacement} page={placementPage} platform={placementPlatform} />
+              <CampaignVisualMap placements={placements} selected={revision.placements} onSelect={togglePlacement} page={placementPage} platform={placementPlatform} campaignType={campaign.type} />
               {fieldError(errors, "placements")}
               <div><label className="text-xs font-black text-slate-500">المنصة</label><div className="mt-2 flex flex-wrap gap-2">{["web", "native"].map((platform) => <button key={platform} type="button" onClick={() => updateRevision("targeting", "platforms", revision.targeting.platforms.includes(platform) ? revision.targeting.platforms.filter((item) => item !== platform) : [...revision.targeting.platforms, platform])} className={`rounded-xl border px-4 py-2 text-sm font-black ${revision.targeting.platforms.includes(platform) ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-500"}`}>{platform === "web" ? "الموقع" : "التطبيق"}</button>)}</div></div>
             </div>

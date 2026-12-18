@@ -229,20 +229,23 @@ test("CAM-006 migration is idempotent and preserves administrative edits on isol
       placementKey: "home.services",
       platform: "web",
       authenticated: true,
+      userId: actor._id,
       now: eligibilityNow
-    })).length, 10);
+    })).campaigns.length, 10);
     assert.equal((await findEligibleAdministrativeCampaigns({
       placementKey: "home.partner",
       platform: "web",
       authenticated: true,
+      userId: actor._id,
       now: eligibilityNow
-    })).length, 1);
+    })).campaigns.length, 1);
     assert.equal((await findEligibleAdministrativeCampaigns({
       placementKey: "home.feed",
       platform: "web",
       authenticated: true,
+      userId: actor._id,
       now: eligibilityNow
-    })).length, 2);
+    })).campaigns.length, 2);
 
     const rollbackPlan = await runLegacyCampaignMigration({
       actorId: actor._id,
