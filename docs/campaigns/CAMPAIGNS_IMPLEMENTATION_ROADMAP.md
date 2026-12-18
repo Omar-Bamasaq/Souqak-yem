@@ -18,8 +18,8 @@
 | CAM-009 | A/B والحملات المتسلسلة | CAM-007، CAM-008 | allocation ثابت، decision، sequences، tests |
 | CAM-010 | الحملات الإشعارية | CAM-002، CAM-007، CAM-008 | Web Push، schedule، preferences، Native readiness |
 | CAM-011 | منع التعارض والأمان والأداء والاختبارات | CAM-005 إلى CAM-010 | policy، load/error tests، security review |
-| CAM-012 | الربط بتطبيق React Native | CAM-005، CAM-007، CAM-010، CAM-011 | client contract، placement، frequency، push، RTL/dark |
-| CAM-013 | مراجعة نهائية وجاهزية الإنتاج | جميع المراحل | migration rehearsal، release gate، rollback، sign-off |
+| CAM-012 | الربط بتطبيق React Native — مؤجلة بالكامل بقرار المالك في 2026-12-18، غير منفذة وغير مقبولة حتى اكتمال تطوير التطبيق | CAM-005، CAM-007، CAM-010، CAM-011، اكتمال صفحات التطبيق | client contract، placement، frequency، push، RTL/dark؛ قبول Native يظل مفتوحًا |
+| CAM-013 | مراجعة نهائية وجاهزية الإنتاج للموقع ولوحة الإدارة والخادم فقط | المراحل المنفذة ضمن نطاق الويب والخادم | migration rehearsal، release gate، rollback، sign-off؛ لا يشمل قبول تكامل Native |
 
 ## 2. ترتيب مقترح
 
@@ -31,8 +31,8 @@
 6. CAM-008.
 7. CAM-009 وCAM-010 بالتوازي إن أمكن، مع اختبارات تكامل منفصلة.
 8. CAM-011.
-9. CAM-012.
-10. CAM-013.
+9. CAM-012 مؤجلة بالكامل حتى اكتمال تطوير التطبيق الأصلي؛ لا تُنفذ كجزء من CAM-013.
+10. CAM-013 ضمن نطاق الموقع ولوحة الإدارة والخادم فقط، مع إبقاء قبول Native مفتوحًا.
 
 لا يُسقط أي مكون بسبب ترتيب التنفيذ؛ ترتيب CAM-006 بعد CAM-005 يمنع استبدال واجهات فعالة قبل جاهزية البديل.
 
@@ -94,18 +94,22 @@
 
 ### CAM-012 — Native
 
-- API contract، placement، local frequency، deep links، appVersion، RTL/dark، push، أداء FlatList.
+- **الحالة (قرار المالك 2026-12-18): مؤجلة بالكامل؛ لم تبدأ، وغير مكتملة وغير مقبولة.** السبب أن التطبيق الأصلي ما زال في مرحلة الصفحة الرئيسية وبقية صفحاته لم تُنفذ.
+- لا تُعدل ملفات التطبيق الأصلي، ولا تُنقل تعديلاته المحلية، ولا تُدمج فروعه في المرحلة المؤجلة أو ضمن CAM-013.
+- تبقى متطلبات API contract وplacement وlocal frequency وdeep links وappVersion وRTL/dark وPush وأداء FlatList ومتطلبات العميل القديم مفتوحة لمرحلة تكامل لاحقة بعد اكتمال صفحات التطبيق.
 
 ### CAM-013 — الإنتاج
 
-- rehearsal، migrations، feature flags، monitoring، rollback، owner sign-off.
+- النطاق الحالي: الموقع الإلكتروني ولوحة الإدارة والخادم فقط؛ يُنتظر برومبت CAM-013 المعدّل قبل البدء.
+- rehearsal، migrations، feature flags، monitoring، rollback، owner sign-off ضمن نطاق الويب والخادم.
+- لا تشمل CAM-013 قبول التطبيق الأصلي. يظل قبول تكامل Native مفتوحًا إلى أن يكتمل تطويره ويُنفذ تكامله واختباره في مرحلة مخصصة.
 
 ## 4. نقاط قرار
 
 - هل يسمح owner بوجود حقول target غير متاحة؟ لا.
 - هل تُستخدم `AdminPushNotification` كحملة؟ لا؛ يُبنى نموذج مستقل.
 - هل تُدمج البيانات المالية؟ لا.
-- هل يُفعّل Native قبل اكتمال API contract؟ لا.
+- هل يُفعّل Native قبل اكتمال تطوير صفحات التطبيق والتكامل وقبوله؟ لا؛ CAM-012 مؤجلة بقرار المالك.
 - هل يُحذف القديم بعد الترحيل؟ فقط بعد QA وتوافق المالك ومدة rollback.
 
 ## 5. مخاطر الجدول
