@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,13 +68,19 @@ try {
     const pid = shell(`pidof ${app}`).trim();
     assert.match(pid, /^\d+$/);
     shell(`dumpsys gfxinfo ${app} reset`);
-    if (trace) shell('atrace --async_start -b 4096 gfx view sched freq am');
+    let traceStarted = false;
+    if (trace) {
+      const start = spawnSync('adb', ['-s', device, 'shell', 'atrace --async_start -b 4096 gfx view sched freq am'],
+        { encoding: 'utf8', timeout: 30_000 });
+      traceStarted = start.status === 0 && !/unable to start|error writing/i.test((start.stdout ?? '') + (start.stderr ?? ''));
+      if (!traceStarted) console.warn('Android did not enable all trace options; retaining counters only.');
+    }
     try {
       shell(Array.from({ length: 10 }, () => 'input swipe 540 1750 540 560 450; sleep 0.25').join('; '));
     } finally {
       if (trace) {
         const raw = adb('exec-out', 'atrace', '-z', '--async_stop');
-        await writeFile(path.join(output, `trace-${i}.atrace`), raw);
+        if (traceStarted) await writeFile(path.join(output, `trace-${i}.atrace`), raw);
       }
     }
     const frameStats = shell(`dumpsys gfxinfo ${app} framestats`);
@@ -113,7 +119,7 @@ try {
       return counter ? [[name, Number(counter[1])]] : [];
     }));
     const thermal = shell('dumpsys thermalservice').match(/^\s*Thermal Status:\s*(\d+)/m);
-    reports.push({ ...report, diagnostics, thermalStatus: thermal ? Number(thermal[1]) : null,
+    reports.push({ ...report, diagnostics, traceStarted, thermalStatus: thermal ? Number(thermal[1]) : null,
       renders: renders ? JSON.parse(renders) : {} });
     console.log(label, i, JSON.stringify(reports.at(-1)));
   }
