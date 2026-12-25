@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
 import { isPublicId } from '../../api/marketplace';
@@ -18,6 +18,7 @@ import { useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
 import { appendImages, type SelectedImage } from '../../storage/upload-images';
+import { AdReportForm } from '../marketplace/AdReport';
 
 const listKey = (userId: string) => ['private', 'native', userId, 'conversations'] as const;
 type ThreadAction = 'mute' | 'unmute' | 'pin' | 'unpin' | 'hide' | 'block' | 'unblock' | 'message';
@@ -121,6 +122,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
   const messagesKey = [...listKey(userId), id];
   const blocksKey = ['private', 'native', userId, 'blocks'];
   const [options, setOptions] = useState(false);
+  const [report, setReport] = useState<{ id: string; seller: boolean } | null>(null);
   const [hiddenMessage, setHiddenMessage] = useState('');
   const [working, setWorking] = useState(false);
   const [draft, setDraft] = useState('');
@@ -280,11 +282,23 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
       <AppButton label={details.data.muted ? 'إلغاء الكتم' : 'كتم المحادثة'} disabled={working}
         onPress={() => void act(details.data?.muted ? 'unmute' : 'mute')} />
       {counterpart && blocks.data && <AppButton label={blocked ? 'إلغاء الحظر' : 'حظر المستخدم'} disabled={working}
-        onPress={() => void act(blocked ? 'unblock' : 'block')} />}
-      {details.data.adId && <AppButton label="عرض الإعلان والإبلاغ" tone="secondary" disabled={working}
-        onPress={() => { const adId = details.data?.adId; if (adId) { setOptions(false); router.push('/market/ad/' + adId); } }} />}
+        onPress={() => {
+          if (blocked) { void act('unblock'); return; }
+          Alert.alert('حظر المستخدم', 'هل تريد حظر هذا المستخدم وإيقاف التواصل معه؟', [
+            { text: 'إلغاء', style: 'cancel' }, { text: 'حظر', style: 'destructive', onPress: () => void act('block') },
+          ]);
+        }} />}
+      {counterpart && <AppButton label="الإبلاغ عن المستخدم" tone="secondary" disabled={working}
+        onPress={() => { setOptions(false); setReport({ id: counterpart, seller: true }); }} />}
+      {details.data.adId && <>
+        <AppButton label="عرض الإعلان" tone="secondary" disabled={working}
+          onPress={() => { const adId = details.data?.adId; if (adId) { setOptions(false); router.push('/market/ad/' + adId); } }} />
+        <AppButton label="الإبلاغ عن الإعلان" tone="secondary" disabled={working}
+          onPress={() => { const adId = details.data?.adId; if (adId) { setOptions(false); setReport({ id: adId, seller: false }); } }} />
+      </>}
       <AppButton label="إخفاء المحادثة من قائمتي" tone="secondary" disabled={working} onPress={() => void act('hide')} />
     </AppModal>}
+    {report && <AdReportForm id={report.id} seller={report.seller} closeConversationReport={() => setReport(null)} />}
     {hiddenMessage && <AppModal open title="إخفاء الرسالة من المحادثة لديك؟"
       onClose={() => { if (!working) setHiddenMessage(''); }}>
       <AppButton label="إخفاء الرسالة" loading={working} onPress={() => void act('message')} />
