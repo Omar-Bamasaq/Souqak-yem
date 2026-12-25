@@ -29,7 +29,8 @@ test("global push permission is not requested while opening a store page", () =>
   const manager = fs.readFileSync(path.join(root, "src", "components", "PushSubscriptionManager.jsx"), "utf8");
   const prompt = fs.readFileSync(path.join(root, "src", "components", "NotificationPrompt.jsx"), "utf8");
 
-  assert.match(manager, /Notification\.permission === "default" && !isStoreRoute/);
+  assert.match(manager, /Notification\.permission !== "granted"/);
+  assert.match(manager, /subscribeToPush\(api, \{ requestPermission: false \}\)/);
   assert.match(prompt, /hasSeenNotificationPrompt === false && !isStoreRoute/);
   assert.match(prompt, /if \(!show \|\| isStoreRoute\) return null/);
 });

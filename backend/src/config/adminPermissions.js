@@ -96,6 +96,9 @@ export function permissionForRequest(req) {
     return "campaigns_write";
   }
   if (path === "/api/admin/campaigns" || path.startsWith("/api/admin/campaigns/")) {
+    if (req.method === "GET" && /^\/api\/admin\/campaigns\/editor(?:\/[a-f0-9]{24})?\/?$/i.test(path)) {
+      return "campaigns_write";
+    }
     if (path.startsWith("/api/admin/campaigns/placements")) return "campaigns_placements";
     if ((path.endsWith("/emergency-stop") && ["PUT", "POST"].includes(req.method))
       || /\/(?:publish|pause|resume|archive)$/.test(path)) {

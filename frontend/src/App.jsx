@@ -265,6 +265,7 @@ export default function App() {
   const initialPathname = React.useRef(location.pathname);
   const standaloneStore = /^\/(?:store\/[^/]+|cart)\/?$/.test(location.pathname) || (Boolean(storePwaAppContext) && location.pathname === "/");
   const isOwnerDashboard = /^\/my-(?:store|family-production)(?:\/|$)/.test(location.pathname);
+  const isAdminRoute = /^\/admin(?:-login\/?$|\/|$)/.test(location.pathname);
   const isStudio = /^\/my-(?:store|family-production)\/studio\/?$/.test(location.pathname);
 
   if (IS_MAINTENANCE) {
@@ -293,14 +294,14 @@ export default function App() {
 
   return (
     <>
-      {!isOwnerDashboard && !standaloneStore && <AppOpeningIntro />}
+      {!isAdminRoute && !isOwnerDashboard && !standaloneStore && <AppOpeningIntro />}
       {!isStudio && <PushSubscriptionManager />}
       {!isStudio && <FormErrorNavigation />}
-      {!isOwnerDashboard && !standaloneStore && <FirstVisitSessionIntro />}
+      {!isAdminRoute && !isOwnerDashboard && !standaloneStore && <FirstVisitSessionIntro />}
       <ScrollToTop />
       {!standaloneStore && location.pathname === "/" && <SupportChatFAB />}
       {!isOwnerDashboard && !standaloneStore && <WelcomePromotionSummary />}
-      {!isOwnerDashboard && !standaloneStore && <OnboardingTour />}
+      {!isAdminRoute && !isOwnerDashboard && !standaloneStore && <OnboardingTour />}
       <RouteErrorBoundary>
         <Suspense fallback={<LoadingSpinner fullPage />}>
           <Routes>

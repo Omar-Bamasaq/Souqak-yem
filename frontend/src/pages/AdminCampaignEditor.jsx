@@ -66,7 +66,7 @@ function fieldError(errors, key) {
 }
 
 function placementPageForKey(key) {
-  if (key?.startsWith("category.")) return "category";
+  if (key?.startsWith("category.") || key === "popup.category") return "category";
   if (key?.startsWith("search.") || key === "popup.search") return "search";
   if (key === "service.detail" || key?.startsWith("service.")) return "service";
   if (key === "global.notice") return "global";
@@ -93,6 +93,7 @@ export default function AdminCampaignEditor() {
       : {})
   }));
   const [revision, setRevision] = useState(createRevision);
+  const initialWindow = useRef(null);
   const [campaignId, setCampaignId] = useState(id || null);
   const [revisionId, setRevisionId] = useState(null);
   const [placements, setPlacements] = useState([]);
@@ -114,21 +115,22 @@ export default function AdminCampaignEditor() {
   const [templateErrors, setTemplateErrors] = useState({});
   const [savingTemplate, setSavingTemplate] = useState(false);
   const savingTemplateRef = useRef(false);
-  const canWriteCampaigns = campaignActionPermissions(user).write;
+  const { read: canReadCampaigns, write: canWriteCampaigns, publish: canPublishCampaigns } = campaignActionPermissions(user);
 
   useEffect(() => {
     let mounted = true;
     (async () => {
       try {
-        const [placementResponse, categoryResponse, sequenceResponse] = await Promise.all([
-          api.get("/admin/campaigns/placements"),
+        const [editorResponse, categoryResponse, sequenceResponse] = await Promise.all([
+          api.get(id ? `/admin/campaigns/editor/${id}` : "/admin/campaigns/editor"),
           api.get("/categories/main"),
-          campaignActionPermissions(user).read
+          canReadCampaigns
             ? api.get("/admin/campaigns/sequences", { params: { limit: 100 } })
             : Promise.resolve({ data: { items: [] } })
         ]);
         if (!mounted) return;
-        setPlacements(placementResponse.data || []);
+        const { campaign: source, revision: sourceRevision, placements: editorPlacements } = editorResponse.data;
+        setPlacements(editorPlacements);
         setSequences(sequenceResponse.data.items || []);
         setCategories(flattenCategories(categoryResponse.data || []));
         const requestedSequence = searchParams.get("sequenceId");
@@ -136,8 +138,12 @@ export default function AdminCampaignEditor() {
           setRevision((current) => ({ ...current, sequenceId: requestedSequence }));
         }
         const requestedPlacement = searchParams.get("placement");
-        if (requestedPlacement) {
-          const selectedPlacement = (placementResponse.data || []).find((item) => item.key === requestedPlacement);
+        const selectedPlacement = editorPlacements.find((item) => item.key === requestedPlacement && item.enabled);
+        if (selectedPlacement && !id) {
+          setCampaign((current) => ({
+            ...current,
+            type: selectedPlacement.allowedTypes.includes(current.type) ? current.type : selectedPlacement.allowedTypes[0]
+          }));
           setPlacementPage(placementPageForKey(requestedPlacement));
           setPlacementPlatform(selectedPlacement?.client === "native" ? "native" : "web");
           setRevision((current) => ({
@@ -175,21 +181,15 @@ export default function AdminCampaignEditor() {
             changeSummary: `أنشئت من قالب ${template.name}`
           });
         }
-        if (id) {
-          const [campaignResponse, revisionsResponse] = await Promise.all([
-            api.get(`/admin/campaigns/${id}`),
-            api.get(`/admin/campaigns/${id}/revisions`)
-          ]);
-          const source = campaignResponse.data;
-          const latestDraft = revisionsResponse.data.find((item) => !item.publishedAt);
-          const sourceRevision = latestDraft || revisionsResponse.data.find((item) => item._id === source.currentRevisionId);
+        if (source) {
+          initialWindow.current = source;
           setCampaign({
             key: source.key,
             name: source.name,
             type: source.type,
             priority: source.priority,
-            startAt: toLocalDateTime(source.startAt),
-            endAt: toLocalDateTime(source.endAt),
+            startAt: toLocalDateTime(source.startAt, source.timezone),
+            endAt: toLocalDateTime(source.endAt, source.timezone),
             timezone: source.timezone,
             status: source.status
           });
@@ -223,7 +223,7 @@ export default function AdminCampaignEditor() {
       }
     })();
     return () => { mounted = false; };
-  }, [api, id, searchParams, user]);
+  }, [api, id, searchParams, canReadCampaigns]);
 
   useEffect(() => {
     const handler = (event) => {
@@ -261,11 +261,22 @@ export default function AdminCampaignEditor() {
     setDirty(true);
   };
 
+  const campaignDate = (field) => fromLocalDateTime(
+    campaign[field],
+    campaign.timezone,
+    initialWindow.current?.timezone === campaign.timezone ? initialWindow.current[field] : undefined
+  );
+  const hasValidWindow = () => {
+    const start = campaignDate("startAt");
+    const end = campaignDate("endAt");
+    return start && end && end > start;
+  };
+
   const validate = () => {
     const next = {};
     if (!campaign.name.trim()) next.name = "اسم الحملة مطلوب.";
     if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(campaign.key)) next.key = "المفتاح يجب أن يكون أحرفًا لاتينية صغيرة وأرقامًا و(- أو .).";
-    if (!campaign.startAt || !campaign.endAt || new Date(campaign.endAt) <= new Date(campaign.startAt)) next.endAt = "تاريخ النهاية يجب أن يكون بعد البداية.";
+    if (!hasValidWindow()) next.endAt = "أدخل وقتًا صالحًا في المنطقة المحددة. يجب أن تكون النهاية بعد البداية.";
     if (!revision.content.title.trim()) next.title = "عنوان المحتوى مطلوب.";
     if (!revision.placements.length) next.placements = "اختر مساحة واحدة على الأقل.";
     if (revision.design.layout === "service_promo"
@@ -294,7 +305,7 @@ export default function AdminCampaignEditor() {
     if (index === 0) {
       if (!campaign.name.trim()) next.name = "اسم الحملة مطلوب.";
       if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(campaign.key)) next.key = "المفتاح يجب أن يكون أحرفًا لاتينية صغيرة وأرقامًا و(- أو .).";
-      if (!campaign.startAt || !campaign.endAt || new Date(campaign.endAt) <= new Date(campaign.startAt)) next.endAt = "تاريخ النهاية يجب أن يكون بعد البداية.";
+      if (!hasValidWindow()) next.endAt = "أدخل وقتًا صالحًا في المنطقة المحددة. يجب أن تكون النهاية بعد البداية.";
     }
     if (index === 1 && !revision.content.title.trim()) next.title = "عنوان المحتوى مطلوب.";
     if (index === 2 && revision.design.layout === "service_promo"
@@ -311,7 +322,7 @@ export default function AdminCampaignEditor() {
   };
 
   const stepComplete = (index) => {
-    if (index === 0) return Boolean(campaign.name.trim() && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(campaign.key) && campaign.startAt && campaign.endAt && new Date(campaign.endAt) > new Date(campaign.startAt));
+    if (index === 0) return Boolean(campaign.name.trim() && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(campaign.key) && hasValidWindow());
     if (index === 1) return Boolean(revision.content.title.trim());
     if (index === 2) return Boolean(revision.design.theme && revision.design.layout
       && (revision.design.layout !== "service_promo"
@@ -347,8 +358,8 @@ export default function AdminCampaignEditor() {
         name: campaign.name,
         type: campaign.type,
         priority: Number(campaign.priority),
-        startAt: fromLocalDateTime(campaign.startAt),
-        endAt: fromLocalDateTime(campaign.endAt),
+        startAt: campaignDate("startAt"),
+        endAt: campaignDate("endAt"),
         timezone: campaign.timezone
       };
 
@@ -515,13 +526,13 @@ export default function AdminCampaignEditor() {
             <span className="block text-[10px] font-bold text-slate-400">لا تُنشر الحملة</span>
           </button>
           {canWriteCampaigns && <button type="button" disabled={saving || savingTemplate} onClick={openTemplateDialog} className="min-h-11 rounded-xl border border-violet-200 px-4 text-sm font-black text-violet-700 disabled:opacity-60 dark:border-violet-900 dark:text-violet-300">حفظ كقالب</button>}
-          <button type="button" disabled={saving || savingTemplate} onClick={async () => {
+          {canPublishCampaigns && <button type="button" disabled={saving || savingTemplate} onClick={async () => {
             const result = await save({ publish: true });
             if (result) navigate(`/admin/campaigns/${result.campaignId}`);
           }} className="min-h-11 rounded-xl bg-blue-600 px-5 text-sm font-black text-white disabled:opacity-60">
             <span className="block">حفظ ونشر</span>
             <span className="block text-[10px] font-bold text-blue-100">يصبح مؤهلًا للعرض</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -539,13 +550,13 @@ export default function AdminCampaignEditor() {
         <section className="min-w-0 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
           {step === 0 && (
             <div className="grid gap-5 md:grid-cols-2">
-              <div><label className="text-xs font-black text-slate-500">اسم الحملة</label><input value={campaign.name} onChange={(event) => updateCampaign("name", event.target.value)} className={inputClass} />{fieldError(errors, "name")}</div>
-              <div><label className="text-xs font-black text-slate-500">المفتاح الفريد</label><input value={campaign.key} disabled={isEdit} onChange={(event) => { setKeyEdited(true); updateCampaign("key", event.target.value.toLowerCase()); }} className={`${inputClass} disabled:bg-slate-100`} /><p className="mt-1 text-[10px] font-bold text-slate-400">يُولّد تلقائيًا من الاسم ويمكن تعديله بأحرف لاتينية صغيرة وأرقام و(- أو .).</p>{fieldError(errors, "key")}</div>
-              <div><label className="text-xs font-black text-slate-500">نوع الحملة</label><select value={campaign.type} onChange={(event) => updateCampaign("type", event.target.value)} className={inputClass}>{CAMPAIGN_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
-              <div><label className="text-xs font-black text-slate-500">الأولوية</label><input type="number" min="0" max="1000" value={campaign.priority} onChange={(event) => updateCampaign("priority", event.target.value)} className={inputClass} /><p className="mt-1 text-[10px] font-bold text-slate-400">رقم أعلى يعني أولوية عرض أعلى عند تساوي الشروط.</p></div>
-              <div><label className="text-xs font-black text-slate-500">تاريخ البداية</label><input type="datetime-local" value={campaign.startAt} onChange={(event) => updateCampaign("startAt", event.target.value)} className={inputClass} /></div>
-              <div><label className="text-xs font-black text-slate-500">تاريخ النهاية</label><input type="datetime-local" value={campaign.endAt} onChange={(event) => updateCampaign("endAt", event.target.value)} className={inputClass} />{fieldError(errors, "endAt")}</div>
-              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">المنطقة الزمنية</label><input value={campaign.timezone} onChange={(event) => updateCampaign("timezone", event.target.value)} className={inputClass} /><p className="mt-1 text-[10px] font-bold text-slate-400">تحدد تفسير بداية ونهاية الحملة، مثل Asia/Aden.</p></div>
+              <div><label htmlFor="campaign-name" className="text-xs font-black text-slate-500">اسم الحملة</label><input id="campaign-name" value={campaign.name} onChange={(event) => updateCampaign("name", event.target.value)} className={inputClass} />{fieldError(errors, "name")}</div>
+              <div><label htmlFor="campaign-key" className="text-xs font-black text-slate-500">المفتاح الفريد</label><input id="campaign-key" value={campaign.key} disabled={isEdit} onChange={(event) => { setKeyEdited(true); updateCampaign("key", event.target.value.toLowerCase()); }} className={`${inputClass} disabled:bg-slate-100`} /><p className="mt-1 text-[10px] font-bold text-slate-400">يُولّد تلقائيًا من الاسم ويمكن تعديله بأحرف لاتينية صغيرة وأرقام و(- أو .).</p>{fieldError(errors, "key")}</div>
+              <div><label htmlFor="campaign-type" className="text-xs font-black text-slate-500">نوع الحملة</label><select id="campaign-type" value={campaign.type} onChange={(event) => updateCampaign("type", event.target.value)} className={inputClass}>{CAMPAIGN_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+              <div><label htmlFor="campaign-priority" className="text-xs font-black text-slate-500">الأولوية</label><input id="campaign-priority" type="number" min="0" max="1000" value={campaign.priority} onChange={(event) => updateCampaign("priority", event.target.value)} className={inputClass} /><p className="mt-1 text-[10px] font-bold text-slate-400">رقم أعلى يعني أولوية عرض أعلى عند تساوي الشروط.</p></div>
+              <div><label htmlFor="campaign-start" className="text-xs font-black text-slate-500">تاريخ البداية</label><input id="campaign-start" type="datetime-local" value={campaign.startAt} onChange={(event) => updateCampaign("startAt", event.target.value)} className={inputClass} /></div>
+              <div><label htmlFor="campaign-end" className="text-xs font-black text-slate-500">تاريخ النهاية</label><input id="campaign-end" type="datetime-local" value={campaign.endAt} onChange={(event) => updateCampaign("endAt", event.target.value)} className={inputClass} />{fieldError(errors, "endAt")}</div>
+              <div className="md:col-span-2"><label htmlFor="campaign-timezone" className="text-xs font-black text-slate-500">المنطقة الزمنية</label><input id="campaign-timezone" value={campaign.timezone} onChange={(event) => updateCampaign("timezone", event.target.value)} className={inputClass} /><p className="mt-1 text-[10px] font-bold text-slate-400">تحدد تفسير بداية ونهاية الحملة، مثل Asia/Aden.</p></div>
               <div className="md:col-span-2">
                 <label className="text-xs font-black text-slate-500">ربط بمسار حملة إداري (اختياري)</label>
                 <select
@@ -570,8 +581,8 @@ export default function AdminCampaignEditor() {
 
           {step === 1 && (
             <div className="grid gap-5 md:grid-cols-2">
-              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">العنوان الظاهر للمستخدم</label><input value={revision.content.title} onChange={(event) => updateRevision("content", "title", event.target.value)} className={inputClass} />{fieldError(errors, "title")}</div>
-              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">الوصف</label><textarea rows="4" value={revision.content.description} onChange={(event) => updateRevision("content", "description", event.target.value)} className={`${inputClass} py-3`} /></div>
+              <div className="md:col-span-2"><label htmlFor="campaign-title" className="text-xs font-black text-slate-500">العنوان الظاهر للمستخدم</label><input id="campaign-title" value={revision.content.title} onChange={(event) => updateRevision("content", "title", event.target.value)} className={inputClass} />{fieldError(errors, "title")}</div>
+              <div className="md:col-span-2"><label htmlFor="campaign-description" className="text-xs font-black text-slate-500">الوصف</label><textarea id="campaign-description" rows="4" value={revision.content.description} onChange={(event) => updateRevision("content", "description", event.target.value)} className={`${inputClass} py-3`} /></div>
               <div><label className="text-xs font-black text-slate-500">عبارة تمهيدية</label><input value={revision.content.eyebrow || ""} onChange={(event) => updateRevision("content", "eyebrow", event.target.value)} className={inputClass} /></div>
               <div><label className="text-xs font-black text-slate-500">عنوان النقاط التوضيحية</label><input value={revision.content.detailHeading || ""} onChange={(event) => updateRevision("content", "detailHeading", event.target.value)} className={inputClass} /></div>
               <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">النقاط التوضيحية</label><textarea rows="3" value={(revision.content.detailPoints || []).join("\n")} onChange={(event) => updateRevision("content", "detailPoints", event.target.value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean).slice(0, 3))} placeholder={"اكتب نقطة في كل سطر (حتى 3 نقاط)"} className={`${inputClass} py-3`} /></div>
@@ -587,9 +598,9 @@ export default function AdminCampaignEditor() {
                   </div>
                 </div>
               </div>
-              <div><label className="text-xs font-black text-slate-500">نص زر CTA</label><input value={revision.cta.label} onChange={(event) => updateRevision("cta", "label", event.target.value)} className={inputClass} /></div>
+              <div><label htmlFor="campaign-cta-label" className="text-xs font-black text-slate-500">نص زر CTA</label><input id="campaign-cta-label" value={revision.cta.label} onChange={(event) => updateRevision("cta", "label", event.target.value)} className={inputClass} /></div>
               <div><label className="text-xs font-black text-slate-500">نوع الرابط</label><select value={revision.cta.kind} onChange={(event) => updateRevision("cta", "kind", event.target.value)} className={inputClass}><option value="internal">داخلي</option><option value="external">خارجي</option></select></div>
-              <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">رابط CTA</label><input value={revision.cta.url || ""} onChange={(event) => updateRevision("cta", "url", event.target.value)} placeholder="/wallet أو https://..." className={inputClass} />{fieldError(errors, "ctaUrl")}</div>
+              <div className="md:col-span-2"><label htmlFor="campaign-cta-url" className="text-xs font-black text-slate-500">رابط CTA</label><input id="campaign-cta-url" value={revision.cta.url || ""} onChange={(event) => updateRevision("cta", "url", event.target.value)} placeholder="/wallet أو https://..." className={inputClass} />{fieldError(errors, "ctaUrl")}</div>
               <div className="md:col-span-2"><label className="text-xs font-black text-slate-500">ملخص التغيير</label><textarea rows="2" value={revision.changeSummary} onChange={(event) => setRevision({ ...revision, changeSummary: event.target.value })} className={`${inputClass} py-3`} /></div>
             </div>
           )}

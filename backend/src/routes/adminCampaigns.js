@@ -8,6 +8,7 @@ import { requireAdminCampaignPermission } from "../middleware/adminCampaignPermi
 import AdminAuditLog from "../models/AdminAuditLog.js";
 import AdminCampaign from "../models/AdminCampaign.js";
 import AdminCampaignPlacement from "../models/AdminCampaignPlacement.js";
+import AdminCampaignRevision from "../models/AdminCampaignRevision.js";
 import {
   ADMIN_CAMPAIGN_ILLUSTRATIONS,
   ADMIN_CAMPAIGN_STATUSES,
@@ -918,6 +919,31 @@ router.post(
       });
       await audit(req, "campaign.create", { campaignId: campaign._id, changes: { key: campaign.key, status: campaign.status } });
       res.status(201).json(campaign);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  }
+);
+
+router.get(
+  "/editor/:id?",
+  requireAdminCampaignPermission("campaigns_write"),
+  validateParams(Joi.object({ id: objectId })),
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const campaign = id ? await getAdministrativeCampaign(id) : null;
+      const revision = campaign
+        ? await AdminCampaignRevision.findOne({ campaignId: campaign._id, publishedAt: null })
+          .sort({ version: -1 }).lean()
+          || (campaign.currentRevisionId
+            ? await AdminCampaignRevision.findOne({ _id: campaign.currentRevisionId, campaignId: campaign._id }).lean()
+            : null)
+        : null;
+      await ensureDefaultAdministrativeCampaignPlacements();
+      const placements = await AdminCampaignPlacement.find()
+        .select("key client enabled allowedTypes maxPerPage -_id").sort({ key: 1 }).lean();
+      res.json({ campaign, revision, placements });
     } catch (error) {
       errorResponse(res, error);
     }

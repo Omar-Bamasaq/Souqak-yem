@@ -2,17 +2,22 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { useApi } from "../api/axios.js";
-import { CAMPAIGN_TYPES, PLACEMENT_NAMES } from "../lib/adminCampaigns.js";
+import { CAMPAIGN_STATUS, CAMPAIGN_TYPES, PLACEMENT_NAMES } from "../lib/adminCampaigns.js";
 
 const ZERO = { impressions: 0, uniqueViewers: 0, clicks: 0, uniqueClickers: 0, pushClicks: 0, uniquePushClickers: 0, ctr: 0, closes: 0, closeRate: 0, conversions: 0, conversionRate: 0 };
 
+const arabicNumber = new Intl.NumberFormat("ar-YE");
+const arabicPercentage = new Intl.NumberFormat("ar-YE", { style: "percent", maximumFractionDigits: 2 });
+const ctrLabel = "معدل النقر إلى الظهور";
+
 function percent(value) {
-  return `${(Number(value || 0) * 100).toFixed(2)}%`;
+  const rate = Number(value || 0);
+  return rate === 0 ? "صفر بالمئة" : arabicPercentage.format(rate);
 }
 
 function change(current, previous) {
-  if (!previous) return current ? "+100%" : "0%";
-  return `${((current - previous) / previous * 100).toFixed(1)}%`;
+  if (!previous) return current ? "لا أساس للمقارنة" : "";
+  return percent((current - previous) / previous);
 }
 
 export default function AdminCampaignAnalytics() {
@@ -77,9 +82,9 @@ export default function AdminCampaignAnalytics() {
     ["المشاهدون الفريدون", metrics.uniqueViewers, previous.uniqueViewers, false],
     ["النقرات", metrics.clicks, previous.clicks, false],
     ["الناقرون الفريدون", metrics.uniqueClickers, previous.uniqueClickers, false],
-    ["نقرات إشعارات Push", metrics.pushClicks, previous.pushClicks, false],
+    ["نقرات إشعارات المتصفح", metrics.pushClicks, previous.pushClicks, false],
     ["الناقرون الفريدون للإشعار", metrics.uniquePushClickers, previous.uniquePushClickers, false],
-    ["CTR", percent(metrics.ctr), percent(previous.ctr), true],
+    [ctrLabel, percent(metrics.ctr), percent(previous.ctr), true],
     ["الإغلاقات", metrics.closes, previous.closes, false],
     ["معدل الإغلاق", percent(metrics.closeRate), percent(previous.closeRate), true],
     ["التحويلات المثبتة", metrics.conversions, previous.conversions, false],
@@ -108,7 +113,7 @@ export default function AdminCampaignAnalytics() {
     }
   };
 
-  const hasData = timeseries.length > 0 || campaigns.items.length > 0;
+  const hasData = campaigns.items.length > 0 || [metrics.impressions, metrics.clicks, metrics.pushClicks, metrics.closes, metrics.conversions].some(Boolean);
 
   return (
     <div className="space-y-5">
@@ -126,37 +131,37 @@ export default function AdminCampaignAnalytics() {
       </header>
 
       <section className="grid gap-2 rounded-2xl border border-slate-100 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-5">
-        <select value={preset} onChange={(event) => { setPage(1); setPreset(event.target.value); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
+        <select aria-label="الفترة" value={preset} onChange={(event) => { setPage(1); setPreset(event.target.value); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
           {[["today", "اليوم"], ["7", "آخر 7 أيام"], ["30", "آخر 30 يومًا"], ["90", "آخر 90 يومًا"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <select value={filters.status} onChange={(event) => { setPage(1); setFilters({ ...filters, status: event.target.value }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
+        <select aria-label="حالة الحملة" value={filters.status} onChange={(event) => { setPage(1); setFilters({ ...filters, status: event.target.value }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
           <option value="">كل الحالات</option>
-          {["draft", "scheduled", "published", "paused", "ended", "archived"].map((status) => <option key={status} value={status}>{status}</option>)}
+          {Object.entries(CAMPAIGN_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <select value={filters.type} onChange={(event) => { setPage(1); setFilters({ ...filters, type: event.target.value }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
+        <select aria-label="نوع الحملة" value={filters.type} onChange={(event) => { setPage(1); setFilters({ ...filters, type: event.target.value }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
           <option value="">كل الأنواع</option>
           {CAMPAIGN_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
         </select>
-        <select value={filters.platform} onChange={(event) => { setPage(1); setFilters({ ...filters, platform: event.target.value }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
+        <select aria-label="المنصة" value={filters.platform} onChange={(event) => { setPage(1); setFilters({ ...filters, platform: event.target.value }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
           <option value="">كل المنصات</option>
           <option value="web">الموقع</option>
           <option value="native">التطبيق</option>
         </select>
-        <select value={filters.placementKey} onChange={(event) => { setPage(1); setFilters({ ...filters, placementKey: event.target.value }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
+        <select aria-label="المساحة" value={filters.placementKey} onChange={(event) => { setPage(1); setFilters({ ...filters, placementKey: event.target.value }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800">
           <option value="">كل المساحات</option>
           {Object.entries(PLACEMENT_NAMES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </section>
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">{error}<button type="button" onClick={load} className="mr-3 underline">إعادة المحاولة</button></div>}
-      {loading ? <div className="rounded-2xl bg-white p-10 text-center text-sm font-bold text-slate-400 dark:bg-slate-900">جاري تحميل التحليلات...</div> : (
+      {loading ? <div className="rounded-2xl bg-white p-10 text-center text-sm font-bold text-slate-400 dark:bg-slate-900">جاري تحميل التحليلات...</div> : summary && (
         <>
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {kpis.map(([label, current, previousValue, formatted]) => (
               <article key={label} className="rounded-2xl border border-slate-100 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                 <p className="text-xs font-black text-slate-500">{label}</p>
                 <div className="mt-2 flex items-end justify-between gap-2">
-                  <strong className="text-2xl font-black text-slate-900 dark:text-white">{formatted ? current : Number(current).toLocaleString("ar-YE")}</strong>
+                  <strong className="text-2xl font-black text-slate-900 dark:text-white">{formatted ? current : Number(current) === 0 ? "صفر" : arabicNumber.format(current)}</strong>
                   {!formatted && <span className="text-xs font-bold text-slate-400">{change(Number(current), Number(previousValue))}</span>}
                 </div>
               </article>
@@ -194,7 +199,7 @@ export default function AdminCampaignAnalytics() {
                       <option value="impressions">ترتيب المشاهدات</option>
                       <option value="clicks">ترتيب النقرات</option>
                       <option value="conversions">ترتيب التحويلات</option>
-                      <option value="ctr">ترتيب CTR</option>
+                      <option value="ctr">ترتيب {ctrLabel}</option>
                     </select>
                     <button type="button" onClick={() => setOrder(order === "desc" ? "asc" : "desc")} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-black dark:border-slate-700">{order === "desc" ? "تنازلي" : "تصاعدي"}</button>
                   </div>
@@ -202,7 +207,7 @@ export default function AdminCampaignAnalytics() {
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[760px] text-right text-xs">
                     <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700">
-                      <tr>{["الحملة", "المشاهدات", "الفريد", "النقرات", "الناقرون", "CTR", "الإغلاقات", "التحويلات"].map((label) => <th key={label} className="px-2 py-3 font-black">{label}</th>)}</tr>
+                      <tr>{["الحملة", "المشاهدات", "الفريد", "النقرات", "الناقرون", ctrLabel, "الإغلاقات", "التحويلات"].map((label) => <th key={label} className="px-2 py-3 font-black">{label}</th>)}</tr>
                     </thead>
                     <tbody>
                       {campaigns.items.map((campaign) => (

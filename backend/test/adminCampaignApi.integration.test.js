@@ -161,6 +161,15 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   assert.equal(create.status, 201);
   const campaignId = create.body._id;
   assert.equal(create.body.status, "draft");
+  const editor = await request(`/api/admin/campaigns/editor/${campaignId}`, { token: tokenFor(writer) });
+  assert.equal(editor.status, 200);
+  assert.equal(editor.body.campaign._id, campaignId);
+  assert.equal(editor.body.revision, null);
+  assert.ok(editor.body.placements.some(({ key }) => key === "home.hero"));
+  assert.equal((await request("/api/admin/campaigns/editor", { token: tokenFor(reader) })).status, 403);
+  assert.equal((await request("/api/admin/campaigns/placements", { token: tokenFor(writer) })).status, 403);
+  assert.equal((await request(`/api/admin/campaigns/${campaignId}`, { token: tokenFor(writer) })).status, 403);
+
 
   assert.equal((await request("/api/admin/campaigns/experiments")).status, 401);
   assert.equal((await request("/api/admin/campaigns/experiments", {
@@ -1040,4 +1049,32 @@ test("CAM-002 administrative and public campaign APIs enforce security and lifec
   assert.equal(state.status, "published");
   assert.equal(state.emergencyStopped, false);
   assert.equal(await AdminCampaign.countDocuments({ _id: duplicateId }), 1);
+
+  const unpublished = await request("/api/admin/campaigns", {
+    token: tokenFor(writer),
+    method: "POST",
+    body: { key: `unpublished-${suffix}`, name: "Unpublished campaign", type: "banner", startAt, endAt, timezone: "Asia/Aden" }
+  });
+  assert.equal(unpublished.status, 201);
+  const unpublishedRevision = await request(`/api/admin/campaigns/${unpublished.body._id}/revisions`, {
+    token: tokenFor(writer),
+    method: "POST",
+    body: {
+      campaignType: "banner",
+      content: { title: "Content from the latest draft" },
+      placements: ["home.hero"],
+      targeting: { platforms: ["web"], audience: "all" }
+    }
+  });
+  assert.equal(unpublishedRevision.status, 201);
+  const draftCopy = await request(`/api/admin/campaigns/${unpublished.body._id}/duplicate`, {
+    token: tokenFor(writer),
+    method: "POST",
+    body: { key: `draft-copy-${suffix}`, name: "Copied draft content" }
+  });
+  assert.equal(draftCopy.status, 201);
+  const draftCopyRevisions = await request(`/api/admin/campaigns/${draftCopy.body._id}/revisions`, { token: tokenFor(reader) });
+  assert.equal(draftCopyRevisions.body.length, 1);
+  assert.equal(draftCopyRevisions.body[0].content.title, unpublishedRevision.body.content.title);
+  assert.deepEqual(draftCopyRevisions.body[0].placements, unpublishedRevision.body.placements);
 });

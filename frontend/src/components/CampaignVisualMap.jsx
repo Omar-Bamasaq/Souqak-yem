@@ -12,6 +12,7 @@ const PAGE_LAYOUTS = {
     web: [
       { kind: "section", label: "البانر الرئيسي وعبارة الترحيب والبحث" },
       { kind: "placement", key: "home.hero" },
+      { kind: "placement", key: "popup.home" },
       { kind: "section", label: "شرائح الخدمات الترويجية" },
       { kind: "placement", key: "home.services" },
       { kind: "section", label: "المزادات وتقييم المنصة" },
@@ -46,6 +47,7 @@ const PAGE_LAYOUTS = {
     web: [
       { kind: "section", label: "رأس صفحة الفئة ومعلوماتها" },
       { kind: "placement", key: "category.top" },
+      { kind: "placement", key: "popup.category" },
       { kind: "section", label: "الفئات الفرعية" },
       { kind: "placement", key: "category.subcategory" },
       { kind: "section", label: "عوامل التصفية السريعة" },
@@ -115,6 +117,7 @@ const PAGE_LAYOUTS = {
       { kind: "section", label: "الصفحة الرئيسية ومحتواها" }
     ]
   },
+  push: { web: [{ kind: "placement", key: "push.web" }] },
   web: {
     web: [
       { kind: "section", label: "بداية جلسة الموقع" },
@@ -136,7 +139,8 @@ export default function CampaignVisualMap({
   page = "home",
   platform = "web",
   campaigns = [],
-  campaignType
+  campaignType,
+  inspectOnly = false
 }) {
   const placementByKey = useMemo(
     () => new Map(placements.map((placement) => [placement.key, placement])),
@@ -156,6 +160,7 @@ export default function CampaignVisualMap({
       </div>
 
       <div className={`relative space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-inner dark:border-slate-700 dark:bg-slate-900 ${platform === "native" ? "mx-auto max-w-sm" : ""}`}>
+        {layout.length === 0 && <p className="p-3 text-sm text-slate-500">لا توجد مساحة لهذه الصفحة على المنصة المحددة.</p>}
         {layout.map((item, index) => {
           if (item.kind === "section") {
             return (
@@ -188,7 +193,7 @@ export default function CampaignVisualMap({
           const matchesCampaignType = !campaignType || placement.allowedTypes.includes(campaignType);
           const available = Boolean(placement.enabled && matchesPlatform && matchesCampaignType);
           const active = selected.includes(placement.key);
-          const canToggle = available || active;
+          const canToggle = inspectOnly || available || active;
           const linked = campaigns.filter((campaign) => campaign.revisionSummary?.placements?.includes(placement.key));
           const disabledReason = !placement.enabled
             ? "المساحة متوقفة إداريًا"
@@ -216,7 +221,7 @@ export default function CampaignVisualMap({
                 </span>
                 {linked.length > 0 && <span className="mt-1 block text-[10px] font-black text-emerald-700">{linked.length} حملة مرتبطة</span>}
                 <span className={`mt-1 block text-[10px] font-black ${available ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`}>
-                  {available ? "متاحة للاختيار؛ العرض الفعلي غير مربوط بعد" : disabledReason}
+                  {available ? "متاحة للاختيار" : disabledReason}
                 </span>
               </span>
               <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-full ${available ? "bg-emerald-500" : "bg-slate-400"}`} />
@@ -226,7 +231,7 @@ export default function CampaignVisualMap({
       </div>
 
       <p className="mt-3 text-[10px] font-bold leading-5 text-slate-500">
-        يعكس المخطط ترتيب أقسام الموقع والتطبيق وفق مصادر الصفحات المتاحة. مواضع الحملات الإدارية المعروضة غير مربوطة فعليًا بعد؛ مواضع الإعلانات المدفوعة مستقلة ومحجوزة ولا يمكن اختيارها هنا.
+        المخطط تقريبي وفق مصادر الصفحات المتاحة. توضح تفاصيل كل مساحة حالة ربطها. المساحات المدفوعة محجوزة لإعلانات المستخدمين.
       </p>
     </section>
   );

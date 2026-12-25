@@ -6,7 +6,7 @@ export const CAMPAIGN_TYPES = [
   { value: "notice", label: "شريط تنبيه" },
   { value: "fullscreen", label: "شاشة كاملة" },
   { value: "service_card", label: "بطاقة خدمة أو شريك" },
-  { value: "push", label: "إشعار Push" },
+  { value: "push", label: "إشعار المتصفح" },
   { value: "welcome", label: "حملة ترحيبية" },
   { value: "seasonal", label: "حملة موسمية" },
   { value: "feature_launch", label: "إطلاق ميزة" }
@@ -128,18 +128,46 @@ export function formatCampaignDate(value) {
   }).format(date);
 }
 
-export function toLocalDateTime(value) {
-  if (!value) return "";
+export function toLocalDateTime(value, timezone = "Asia/Aden") {
+  if (value == null || value === "") return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
+  try {
+    const formatter = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      calendar: "iso8601",
+      numberingSystem: "latn",
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+    const parts = Object.fromEntries(formatter.formatToParts(date).map(({ type, value }) => [type, value]));
+    return `${parts.year.padStart(4, "0")}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  } catch (error) {
+    if (error instanceof RangeError) return "";
+    throw error;
+  }
 }
 
-export function fromLocalDateTime(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+export function fromLocalDateTime(value, timezone = "Asia/Aden", previousValue) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value || "")) return null;
+  if (previousValue && toLocalDateTime(previousValue, timezone) === value) {
+    return new Date(previousValue).toISOString();
+  }
+  const wallTime = Date.parse(`${value}Z`);
+  if (!Number.isFinite(wallTime) || new Date(wallTime).toISOString().slice(0, 16) !== value) return null;
+  let instant = wallTime;
+  // Recalculate the offset if the first estimate crosses a daylight-saving transition.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const localTime = toLocalDateTime(instant, timezone);
+    if (!localTime) return null;
+    if (localTime === value) return new Date(instant).toISOString();
+    instant += wallTime - Date.parse(`${localTime}Z`);
+  }
+  return null;
 }
 
 export function flattenCategories(categories = []) {

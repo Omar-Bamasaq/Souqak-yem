@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { isAdminCampaignPath, isCampaignDashboardPath } from "../src/lib/adminNavigation.js";
+
+import { fromLocalDateTime, toLocalDateTime } from "../src/lib/adminCampaigns.js";
 
 const root = process.cwd();
 const read = (file) => fs.readFileSync(path.join(root, "src", file), "utf8");
@@ -14,9 +17,78 @@ test("admin campaign routes and navigation use the campaign permissions", () => 
   assert.match(app, /path="campaigns\/:id\/edit"/);
   assert.match(app, /path="campaigns\/:id"/);
   assert.match(app, /path="campaigns\/placements"/);
+  assert.match(app, /path="campaigns\/placements\/map"/);
+  assert.match(app, /path="campaign-media"/);
+  assert.match(app, /path="campaign-templates"/);
   assert.match(app, /campaigns_read.*campaigns_write.*campaigns_publish.*campaigns_placements/);
   assert.match(layout, /to: "\/admin\/campaigns"/);
   assert.match(layout, /"\/admin\/campaigns": "campaigns_read"/);
+  assert.match(layout, /"\/admin\/campaigns\/placements": "campaigns_placements"/);
+});
+
+test("campaign navigation is isolated from market tools and retains permission filtering", () => {
+  const layout = read("pages/AdminLayout.jsx");
+  const marketStart = layout.indexOf('id: "market"');
+  const campaignsStart = layout.indexOf('id: "campaigns"');
+  const financeStart = layout.indexOf('id: "finance"');
+  assert.ok(marketStart >= 0 && campaignsStart > marketStart && financeStart > campaignsStart);
+  const marketSection = layout.slice(marketStart, campaignsStart);
+  const campaignsSection = layout.slice(campaignsStart, financeStart);
+
+  for (const route of [
+    "/admin/campaigns",
+    "/admin/campaigns/calendar",
+    "/admin/campaigns/audiences",
+    "/admin/campaigns/attention-settings",
+    "/admin/campaigns/analytics",
+    "/admin/campaigns/experiments",
+    "/admin/campaigns/sequences",
+    "/admin/campaigns/push",
+    "/admin/campaign-media",
+    "/admin/campaign-templates",
+    "/admin/campaigns/placements",
+    "/admin/campaigns/placements/map"
+  ]) {
+    assert.ok(campaignsSection.includes(`to: "${route}"`), `${route} is in إدارة الحملات`);
+  }
+  assert.doesNotMatch(marketSection, /\/admin\/campaign(?:s|-)/);
+  for (const route of ["/admin/ads", "/admin/auctions", "/admin/sold-ads", "/admin/archived-ads", "/admin/deleted-ads"]) {
+    assert.ok(marketSection.includes(`to: "${route}"`), `${route} remains in إدارة السوق`);
+  }
+  assert.match(layout, /permissionForLink\(link\.to\)/);
+});
+
+test("campaign section and dashboard link activate for direct campaign routes", () => {
+  assert.equal(isAdminCampaignPath("/admin/campaigns"), true);
+  assert.equal(isAdminCampaignPath("/admin/campaigns/507f1f77bcf86cd799439011/edit"), true);
+  assert.equal(isAdminCampaignPath("/admin/campaign-media"), true);
+  assert.equal(isAdminCampaignPath("/admin/campaign-templates"), true);
+  assert.equal(isAdminCampaignPath("/admin/ads"), false);
+
+  assert.equal(isCampaignDashboardPath("/admin/campaigns"), true);
+  assert.equal(isCampaignDashboardPath("/admin/campaigns/new"), true);
+  assert.equal(isCampaignDashboardPath("/admin/campaigns/507f1f77bcf86cd799439011"), true);
+  assert.equal(isCampaignDashboardPath("/admin/campaigns/507f1f77bcf86cd799439011/edit"), true);
+  for (const subpage of [
+    "calendar",
+    "audiences",
+    "attention-settings",
+    "analytics",
+    "experiments",
+    "sequences",
+    "push",
+    "placements",
+    "placements/map"
+  ]) {
+    assert.equal(isCampaignDashboardPath(`/admin/campaigns/${subpage}`), false);
+  }
+  assert.equal(isCampaignDashboardPath("/admin/campaign-media"), false);
+  assert.equal(isCampaignDashboardPath("/admin/campaign-templates"), false);
+
+  const layout = read("pages/AdminLayout.jsx");
+  assert.match(layout, /isAdminCampaignPath\(location\.pathname\)/);
+  assert.match(layout, /aria-expanded=\{Boolean\(openSections\[section\.id\]\)\}/);
+  assert.match(layout, /onClick=\{\(\) => setSidebarOpen\(false\)\}/);
 });
 
 test("campaign dashboard uses server pagination and real campaign data", () => {
@@ -91,9 +163,11 @@ test("campaign maps distinguish unregistered, disabled, platform, and campaign-t
   assert.match(source, /غير متاحة لهذه المنصة/);
   assert.match(source, /غير متاحة لنوع الحملة الحالي/);
   assert.match(source, /matchesCampaignType/);
-  assert.match(source, /const canToggle = available \|\| active/);
+  assert.match(source, /const canToggle = inspectOnly \|\| available \|\| active/);
   assert.match(source, /disabled=\{!canToggle\}/);
-  assert.match(source, /متاحة للاختيار؛ العرض الفعلي غير مربوط بعد/);
+  assert.match(source, /popup\.home/);
+  assert.match(source, /popup\.category/);
+  assert.match(read("pages/AdminCampaignPlacementMap.jsx"), /مربوطة بموقع سوقك/);
   assert.match(editorSource, /placements=\{placements\} selected=\{revision\.placements\} onSelect=\{togglePlacement\}[^>]*campaignType=\{campaign\.type\}/);
   assert.doesNotMatch(editorSource, /compatiblePlacements/);
 });
@@ -152,7 +226,7 @@ test("campaign template saving stays in editor scope and uses validated Arabic c
 
 test("campaign placement navigation does not also mark the campaign list active", () => {
   const layout = read("pages/AdminLayout.jsx");
-  assert.match(layout, /end=\{link\.to === "\/admin\/campaigns"\s*\?\s*location\.pathname === "\/admin\/campaigns"/);
+  assert.match(layout, /end=\{link\.to === "\/admin\/campaigns"\s*\?\s*!isCampaignDashboardPath\(location\.pathname\)/);
   assert.match(layout, /link\.to === "\/admin\/campaigns\/placements\/map"/);
 });
 
@@ -272,4 +346,12 @@ test("campaign media images use authenticated blob requests and report failures"
 test("campaign media cards show sub-kilobyte sizes without rounding down to zero", () => {
   const media = read("pages/AdminCampaignMedia.jsx");
   assert.match(media, /media\.bytes < 1024 \? `\$\{media\.bytes\} بايت` : `\$\{\(media\.bytes \/ 1024\)\.toFixed\(1\)\} ك\.ب`/);
+});
+
+test("campaign times are stored using the campaign timezone and preserve an unchanged instant", () => {
+  assert.equal(fromLocalDateTime("2027-01-04T09:00", "Asia/Aden"), "2027-01-04T06:00:00.000Z");
+  assert.equal(toLocalDateTime("2027-01-04T06:00:00.000Z", "Asia/Aden"), "2027-01-04T09:00");
+  assert.equal(fromLocalDateTime("2027-03-14T02:30", "America/New_York"), null);
+  assert.equal(fromLocalDateTime("2027-01-04T09:00", "Invalid/Zone"), null);
+  assert.equal(fromLocalDateTime("2027-11-07T01:30", "America/New_York", "2027-11-07T06:30:16Z"), "2027-11-07T06:30:16.000Z");
 });

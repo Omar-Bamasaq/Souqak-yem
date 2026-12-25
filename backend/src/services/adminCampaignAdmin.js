@@ -164,6 +164,11 @@ export async function duplicateAdministrativeCampaign({ campaignId, actorId, key
   assertObjectId(campaignId, "campaign ID");
   assertObjectId(actorId, "actor ID");
   const source = await getAdministrativeCampaign(campaignId);
+  const sourceRevision = source.currentRevisionId
+    ? await AdminCampaignRevision.findOne({ _id: source.currentRevisionId, campaignId: source._id }).lean()
+    : await AdminCampaignRevision.findOne({ campaignId: source._id, publishedAt: null }).sort({ version: -1 }).lean();
+  if (source.currentRevisionId && !sourceRevision) throw new Error("Source campaign revision is unavailable");
+
   const duplicate = await createAdministrativeCampaignDraft({
     actorId,
     input: {
@@ -177,9 +182,7 @@ export async function duplicateAdministrativeCampaign({ campaignId, actorId, key
       ownerId: source.ownerId
     }
   });
-  if (!source.currentRevisionId) return duplicate;
-  const sourceRevision = await AdminCampaignRevision.findById(source.currentRevisionId).lean();
-  if (!sourceRevision) throw new Error("Source campaign revision is unavailable");
+  if (!sourceRevision) return duplicate;
   const fields = [
     "content",
     "design",
@@ -194,11 +197,16 @@ export async function duplicateAdministrativeCampaign({ campaignId, actorId, key
     "sequenceId"
   ];
   const revision = Object.fromEntries(fields.map((field) => [field, sourceRevision[field]]));
-  await createAdministrativeCampaignRevision({
-    campaignId: duplicate._id,
-    actorId,
-    changeSummary: `Duplicated from ${source.key}`,
-    revision
-  });
+  try {
+    await createAdministrativeCampaignRevision({
+      campaignId: duplicate._id,
+      actorId,
+      changeSummary: `Duplicated from ${source.key}`,
+      revision
+    });
+  } catch (error) {
+    await AdminCampaign.deleteOne({ _id: duplicate._id, status: "draft", revisionCounter: 0 });
+    throw error;
+  }
   return AdminCampaign.findById(duplicate._id).lean();
 }

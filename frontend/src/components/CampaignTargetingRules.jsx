@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useAuth } from "../store/AuthContext.jsx";
 import { useApi } from "../api/axios.js";
 import { flattenCategories, PLACEMENT_NAMES } from "../lib/adminCampaigns.js";
 import {
@@ -192,6 +193,8 @@ function CampaignTargetingNode({
 
 export default function CampaignTargetingRules({ rules, onChange }) {
   const api = useApi();
+  const { user } = useAuth();
+  const canReadCampaigns = user?.role === "admin" || user?.permissions?.includes("campaigns_read");
   const [data, setData] = useState({ categories: [], governorates: [], cities: [], campaigns: [], placements: [] });
   const [error, setError] = useState("");
   const root = rules || DEFAULT_CAMPAIGN_RULES;
@@ -202,21 +205,21 @@ export default function CampaignTargetingRules({ rules, onChange }) {
       api.get("/categories/main"),
       api.get("/governorates", { params: { active: "true" } }),
       api.get("/cities", { params: { active: "true" } }),
-      api.get("/admin/campaigns", { params: { limit: 100 } })
+      canReadCampaigns ? api.get("/admin/campaigns", { params: { limit: 100 } }) : null
     ]).then(([categories, governorates, cities, campaigns]) => {
       if (!active) return;
       setData({
         categories: flattenCategories(categories.data || []),
         governorates: governorates.data || [],
         cities: cities.data || [],
-        campaigns: campaigns.data?.items || [],
+        campaigns: campaigns?.data?.items || [],
         placements: Object.entries(PLACEMENT_NAMES).map(([key, name]) => ({ key, name }))
       });
     }).catch((requestError) => {
       if (active) setError(requestError.response?.data?.error || "تعذر تحميل خيارات الاستهداف.");
     });
     return () => { active = false; };
-  }, [api]);
+  }, [api, canReadCampaigns]);
 
   const summary = useMemo(() => summarizeCampaignRules(root, {
     ...data,

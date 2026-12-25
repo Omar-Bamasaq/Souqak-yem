@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import { useAuth } from "../store/AuthContext.jsx";
-import { campaignActionPermissions } from "../lib/adminCampaigns.js";
+import { CAMPAIGN_STATUS, campaignActionPermissions, fromLocalDateTime, toLocalDateTime } from "../lib/adminCampaigns.js";
 
 const STATUS_LABELS = {
   scheduled: "مجدول",
@@ -12,26 +12,6 @@ const STATUS_LABELS = {
   stopped: "متوقف",
   failed: "فشل"
 };
-
-function adenInputValue(date) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Aden",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
-}
-
-function adenInputToIso(value) {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}:00+03:00`);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
 
 function formatAdenDate(value) {
   return new Intl.DateTimeFormat("ar-YE", {
@@ -55,7 +35,7 @@ export default function AdminCampaignPush() {
   const [campaignId, setCampaignId] = useState("");
   const [selectedCampaign, setSelectedCampaign] = useState(null);
   const [revisionId, setRevisionId] = useState("");
-  const [scheduledAt, setScheduledAt] = useState(() => adenInputValue(new Date(Date.now() + 5 * 60_000)));
+  const [scheduledAt, setScheduledAt] = useState(() => toLocalDateTime(new Date(Date.now() + 5 * 60_000)));
   const [audienceEstimate, setAudienceEstimate] = useState(null);
   const [audienceEstimateError, setAudienceEstimateError] = useState("");
   const [jobs, setJobs] = useState([]);
@@ -123,7 +103,7 @@ export default function AdminCampaignPush() {
   }, [api, campaignId]);
 
   useEffect(() => {
-    const isoDate = adenInputToIso(scheduledAt);
+    const isoDate = fromLocalDateTime(scheduledAt);
     if (!campaignId || !revisionId || !isoDate || new Date(isoDate) <= new Date()) {
       setAudienceEstimate(null);
       setAudienceEstimateError("");
@@ -154,7 +134,7 @@ export default function AdminCampaignPush() {
     try {
       const { data } = await api.post("/admin/campaign-push/test", { campaignId, revisionId });
       setMessage(data.status === "provider_accepted"
-        ? `قبل ${data.provider === "local-mock" ? "مزود المحاكاة المحلي" : "مزود Web Push"} رسالة الاختبار لحسابك. هذا لا يثبت وصولها إلى الجهاز.`
+        ? `قبل ${data.provider === "local-mock" ? "مزود المحاكاة المحلي" : "مزود إشعارات المتصفح"} رسالة الاختبار لحسابك. هذا لا يثبت وصولها إلى الجهاز.`
         : data.status === "unknown"
           ? "نتيجة مزود الإشعارات غير مؤكدة؛ لم تتم إعادة المحاولة تلقائيًا."
           : "لم يقبل مزود الإشعارات رسالة الاختبار.");
@@ -167,7 +147,7 @@ export default function AdminCampaignPush() {
 
   const schedule = async (event) => {
     event.preventDefault();
-    const isoDate = adenInputToIso(scheduledAt);
+    const isoDate = fromLocalDateTime(scheduledAt);
     if (!isoDate || new Date(isoDate) <= new Date()) {
       setError("اختر موعدًا مستقبليًا صالحًا بتوقيت صنعاء / عدن.");
       return;
@@ -219,14 +199,14 @@ export default function AdminCampaignPush() {
           <p className="text-xs font-black text-blue-600">مركز التسويق الإداري</p>
           <h1 className="mt-1 text-2xl font-black text-slate-900 dark:text-white">إشعارات الحملات</h1>
           <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">
-            Web Push للمستخدمين الذين وافقوا صراحةً. لا يُرسل هذا المركز إلى مشتركي الإشعارات التشغيلية تلقائيًا.
+            إشعارات المتصفح للمستخدمين الذين وافقوا صراحةً. لا يُرسل هذا المركز إلى مشتركي الإشعارات التشغيلية تلقائيًا.
           </p>
           <p className={`mt-2 text-xs font-black ${transportStatus?.configured ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`}>
             {transportStatus?.mode === "local-mock"
-              ? "النقل المحلي محاكاة فقط — لا تُرسل أي طلبات إلى مزودي Push."
+              ? "النقل المحلي محاكاة فقط — لا تُرسل أي طلبات إلى مزودي الإشعارات."
               : transportStatus?.configured
-                ? "النقل الفعلي Web Push مهيأ."
-                : "مزود Web Push غير مهيأ؛ الإرسال الفعلي متوقف."}
+                ? "النقل الفعلي لإشعارات المتصفح مهيأ."
+                : "مزود إشعارات المتصفح غير مهيأ؛ الإرسال الفعلي متوقف."}
           </p>
         </div>
         <Link to="/admin/campaigns" className="min-h-10 rounded-xl border border-slate-200 px-4 py-2 text-center text-sm font-black dark:border-slate-700">
@@ -245,9 +225,9 @@ export default function AdminCampaignPush() {
           </div>
           <label className="block space-y-2 text-sm font-bold text-slate-700 dark:text-slate-200">
             الحملة المنشورة
-            <select value={campaignId} onChange={(event) => setCampaignId(event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-800">
+            <select aria-label="الحملة المنشورة" value={campaignId} onChange={(event) => setCampaignId(event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-800">
               <option value="">اختر حملة إشعار</option>
-              {campaigns.map((campaign) => <option key={campaign._id} value={campaign._id}>{campaign.name} — {campaign.status}</option>)}
+              {campaigns.map((campaign) => <option key={campaign._id} value={campaign._id}>{campaign.name} — {CAMPAIGN_STATUS[campaign.status] || "حالة غير معروفة"}</option>)}
             </select>
           </label>
           <label className="block space-y-2 text-sm font-bold text-slate-700 dark:text-slate-200">
@@ -268,7 +248,7 @@ export default function AdminCampaignPush() {
           <p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
             {audienceEstimate
               ? `الحد الأعلى التقريبي للمشتركين الموافقين: ${Number(audienceEstimate.upperBound).toLocaleString("ar-YE")}؛ قد يقل العدد بعد تطبيق شروط الحملة وإعادة التحقق عند الإرسال.`
-              : audienceEstimateError || "تقدير الجمهور غير متاح حاليًا؛ سيُحسب المؤهلون الفعليون أثناء المعالجة."} قبول مزود Web Push لا يثبت وصول الإشعار أو قراءته، ولا تُسجّل مشاهدة عند الإرسال.
+              : audienceEstimateError || "تقدير الجمهور غير متاح حاليًا؛ سيُحسب المؤهلون الفعليون أثناء المعالجة."} قبول مزود إشعارات المتصفح لا يثبت وصول الإشعار أو قراءته، ولا تُسجّل مشاهدة عند الإرسال.
           </p>
           {permissions.publish && (
             <div className="flex flex-col gap-2 sm:flex-row">
