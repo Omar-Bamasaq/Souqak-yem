@@ -40,7 +40,9 @@ assert.ok(fixture.ok && (await fixture.json()).total === 360, 'Expected exactly 
 const title = shell('getprop ro.product.model').trim();
 const display = shell('wm size');
 assert.match(display, /1080x2340/, 'The swipe coordinates are fixed for the Galaxy M31 display.');
-if (!process.argv.includes('--skip-install')) adb('install', '--no-streaming', '-r', apk);
+if (!process.argv.includes('--skip-install')) {
+  execFileSync('adb', ['-s', device, 'install', '--no-streaming', '-r', apk], { timeout: 300_000 });
+}
 adb('reverse', 'tcp:5000', 'tcp:5000');
 const launcher = shell(`cmd package resolve-activity --brief ${app}`).trim().split(/\r?\n/).at(-1);
 assert.ok(launcher.startsWith(app + '/'));
