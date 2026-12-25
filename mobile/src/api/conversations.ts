@@ -1,6 +1,12 @@
 import { asRecord } from './contracts.ts';
 import { isPublicId } from './marketplace.ts';
 
+export function attachmentName(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const name = value.replace(/^(?:private\/|\/?uploads\/)/, '');
+  return /^[a-z\d][a-z\d._-]{0,190}\.(?:jpe?g|png|webp)$/i.test(name) && !name.includes('..') ? name : null;
+}
+
 export function decodeConversationId(value: unknown) {
   const id = asRecord(value)?._id;
   if (!isPublicId(id)) throw new Error('Invalid conversation id');
@@ -33,7 +39,9 @@ export function decodeMessage(value: unknown) {
   return {
     id: data._id, sender: isPublicId(sender) ? sender : null,
     text: typeof data.text === 'string' ? data.text : '', at: timestamp,
-    read: data.status === 'read', hasImages: Array.isArray(data.images) && data.images.length > 0,
+    read: data.status === 'read', images: Array.isArray(data.images)
+      ? data.images.slice(0, 5).flatMap((item) => { const name = attachmentName(item); return name ? [name] : []; })
+      : [],
   };
 }
 

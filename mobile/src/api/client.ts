@@ -3,7 +3,7 @@ import { asRecord, decodeCategories, decodeLiveness, decodeReadiness } from './c
 import { ApiError, kindForStatus } from './errors.ts';
 import { retryAfterMs } from './retry.ts';
 import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilters } from './search.ts';
-import { decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
+import { attachmentName, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import {
   decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
@@ -11,7 +11,24 @@ import {
   isPublicId, isPublicSlug, type CampaignPosition,
 } from './marketplace.ts';
 
-type Transport = (url: string, options: RequestInit) => Promise<Pick<Response, 'ok' | 'status' | 'headers' | 'json'>>;
+type TransportResponse = Pick<Response, 'ok' | 'status' | 'headers' | 'json' | 'arrayBuffer'>;
+type Transport = (url: string, options: RequestInit) => Promise<TransportResponse>;
+
+async function readAttachmentImage(response: TransportResponse) {
+  const type = response.headers.get('Content-Type')?.split(';', 1)[0].trim();
+  const length = Number(response.headers.get('Content-Length'));
+  const max = 5 * 1024 * 1024;
+  if (!type || !['image/jpeg', 'image/png', 'image/webp'].includes(type) ||
+      !Number.isSafeInteger(length) || length < 1 || length > max) throw new Error('Invalid attachment headers');
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > max) throw new Error('Invalid attachment size');
+  const parts: string[] = [];
+  const chunkSize = 12_288;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize))));
+  }
+  return 'data:' + type + ';base64,' + parts.join('');
+}
 
 export function createApiClient({
   configuredOrigin, development, localPerformance = false, transport, timeout = 8000,
@@ -30,7 +47,7 @@ export function createApiClient({
     decode: (value: unknown) => T,
     signal?: AbortSignal,
     acceptUnready = false,
-    request?: { body?: object; formData?: FormData; bearer?: string },
+    request?: { body?: object; formData?: FormData; bearer?: string; readBody?: (response: TransportResponse) => Promise<unknown> },
   ): Promise<T> {
     if (signal?.aborted) throw new ApiError('cancelled');
     if (!origin) throw new ApiError('configuration');
@@ -47,7 +64,7 @@ export function createApiClient({
         credentials: 'omit',
         redirect: 'error',
         headers: {
-          Accept: 'application/json', 'Cache-Control': request ? 'no-store' : 'no-cache',
+          Accept: request?.readBody ? 'image/*' : 'application/json', 'Cache-Control': request ? 'no-store' : 'no-cache',
           ...(request?.body ? { 'Content-Type': 'application/json' } : {}),
           ...(request?.bearer ? { Authorization: `Bearer ${request.bearer}` } : {}),
         },
@@ -72,8 +89,8 @@ export function createApiClient({
       try {
         if (response.status === 204) return decode(undefined);
         const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
-        if (contentType !== 'application/json') throw new Error('Expected JSON');
-        const decoded = decode(await response.json());
+        if (!request?.readBody && contentType !== 'application/json') throw new Error('Expected JSON');
+        const decoded = decode(request?.readBody ? await request.readBody(response) : await response.json());
         if (controller.signal.aborted) throw new Error('Aborted');
         return decoded;
       } catch {
@@ -182,6 +199,16 @@ export function createApiClient({
       : Promise.reject(new ApiError('missing')),
     sendMessage: (id: string, text: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/conversations/${id}/messages`, decodeMessage, signal, false, { bearer, body: { text } })
+      : Promise.reject(new ApiError('missing')),
+    sendMessageImages: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/conversations/${id}/messages`, decodeMessage, signal, false, { bearer, formData })
+      : Promise.reject(new ApiError('missing')),
+    conversationImage: (id: string, filename: string, bearer: string, signal?: AbortSignal) => isPublicId(id) && attachmentName(filename) === filename
+      ? read(`/api/auth/native/conversations/${id}/attachments/${encodeURIComponent(filename)}`,
+        (data) => {
+          if (typeof data !== 'string') throw new Error('Invalid attachment');
+          return data;
+        }, signal, false, { bearer, readBody: readAttachmentImage })
       : Promise.reject(new ApiError('missing')),
     markConversationRead: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/conversations/${id}/read`, (value) => {

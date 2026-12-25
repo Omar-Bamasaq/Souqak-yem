@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
 import { isPublicId } from '../../api/marketplace';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
+import { AppModal } from '../../components/AppModal';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -15,6 +17,7 @@ import { useDataState } from '../../data/DataProvider';
 import { useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
+import { appendImages, type SelectedImage } from '../../storage/upload-images';
 
 const listKey = (userId: string) => ['private', 'native', userId, 'conversations'] as const;
 
@@ -114,6 +117,9 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
   const client = useQueryClient();
   const messagesKey = [...listKey(userId), id];
   const [draft, setDraft] = useState('');
+  const [attachments, setAttachments] = useState<SelectedImage[]>([]);
+  const [preview, setPreview] = useState('');
+  const [picking, setPicking] = useState(false);
   const [failure, setFailure] = useState('');
   const [waiting, setWaiting] = useState(false);
   const inFlight = useRef(false);
@@ -133,13 +139,21 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
 
   async function send() {
     const text = draft.trim();
-    if (!text || inFlight.current || online === false) return;
+    if ((!text && !attachments.length) || inFlight.current || picking || online === false) return;
     inFlight.current = true;
     setWaiting(true);
     setFailure('');
     try {
-      await session.mutate((token, signal) => api.sendMessage(id, text, token, signal));
+      if (attachments.length) {
+        const form = new FormData();
+        if (text) form.append('text', text);
+        await appendImages(form, attachments);
+        await session.mutate((token, signal) => api.sendMessageImages(id, form, token, signal));
+      } else {
+        await session.mutate((token, signal) => api.sendMessage(id, text, token, signal));
+      }
       setDraft('');
+      setAttachments([]);
       await client.invalidateQueries({ queryKey: listKey(userId) });
     } catch (error) {
       setFailure(error instanceof Error ? error.message : 'تعذّر إرسال الرسالة.');
@@ -148,6 +162,22 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
     } finally {
       inFlight.current = false;
       setWaiting(false);
+    }
+  }
+
+  async function pickAttachments() {
+    if (picking || inFlight.current || attachments.length >= 5) return;
+    setPicking(true);
+    setFailure('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5 - attachments.length,
+      });
+      if (!result.canceled) setAttachments((current) => [...current, ...result.assets].slice(0, 5));
+    } catch {
+      setFailure('تعذّر اختيار المرفقات.');
+    } finally {
+      setPicking(false);
     }
   }
 
@@ -167,7 +197,8 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
         return <View style={[styles.bubble, { alignSelf: own ? 'flex-start' : 'flex-end',
           backgroundColor: own ? colors.tint : colors.surface, maxWidth: '88%' }]}>
           {item.text ? <AppText>{item.text}</AppText> : null}
-          {item.hasImages && <AppText variant="caption">مرفق صورة</AppText>}
+          {item.images.map((filename, index) => <AppButton key={filename + index} tone="secondary" icon="image-outline"
+            label={`عرض الصورة ${index + 1}`} disabled={online === false} onPress={() => setPreview(filename)} />)}
           <AppText variant="caption" color={colors.muted}>
             {new Date(item.at).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' })}
             {own && item.read ? ' · مقروءة' : ''}
@@ -176,15 +207,46 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
       }} />
     <View style={styles.content}>
       {failure && <AppText accessibilityRole="alert" color={colors.danger}>{failure}</AppText>}
+      <View style={styles.attachments}>
+        {attachments.map((image, index) => <Pressable key={image.uri + index}
+          accessibilityRole="button" accessibilityLabel={`إزالة المرفق ${index + 1}`} disabled={waiting || picking}
+          onPress={() => setAttachments((current) => current.filter((_, position) => position !== index))}>
+          <Image source={{ uri: image.uri }} style={styles.thumbnail} />
+          <AppText variant="caption">إزالة</AppText>
+        </Pressable>)}
+      </View>
       <AppInput label="الرسالة" value={draft} onChangeText={setDraft} multiline maxLength={1600} editable={!waiting} />
-      <AppButton label="إرسال" icon="send-outline" loading={waiting} disabled={online === false || !draft.trim() || query.isError}
+      <AppButton label="إرفاق صور" icon="attach-outline" tone="secondary" loading={picking}
+        disabled={waiting || attachments.length >= 5} onPress={() => void pickAttachments()} />
+      <AppButton label="إرسال" icon="send-outline" loading={waiting}
+        disabled={online === false || picking || (!draft.trim() && !attachments.length) || query.isError}
         onPress={() => void send()} />
     </View>
+    {preview && <AttachmentPreview key={preview} conversationId={id} filename={preview} userId={userId}
+      close={() => setPreview('')} />}
   </SafeAreaView>;
+}
+
+function AttachmentPreview({ conversationId, filename, userId, close }: {
+  conversationId: string; filename: string; userId: string; close: () => void;
+}) {
+  const { session } = useAuth();
+  const image = useQuery({
+    queryKey: ['private', 'native', userId, 'attachment', conversationId, filename],
+    retry: false, gcTime: 0, queryFn: ({ signal }) => session.read((token) => api.conversationImage(conversationId, filename, token, signal)),
+  });
+  return <AppModal open title="مرفق المحادثة" onClose={close}>
+    {image.data ? <Image source={{ uri: image.data }} style={styles.preview} resizeMode="contain" accessible
+      accessibilityLabel="صورة مرفقة بالمحادثة" /> : image.isPending ? <LoadingState />
+      : <ErrorState title="المرفق غير متاح" description="تحقق من الاتصال ثم أعد المحاولة." onRetry={() => void image.refetch()} />}
+  </AppModal>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { gap: space.sm, padding: space.lg },
   bubble: { gap: space.xs, padding: space.md, borderRadius: radius.card },
+  attachments: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  thumbnail: { width: 52, height: 42, borderRadius: radius.control },
+  preview: { width: '100%', height: 280 },
 });

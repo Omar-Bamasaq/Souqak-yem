@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -7,6 +6,7 @@ import { Alert, Image, StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
 import { ApiError } from '../../api/errors';
 import { isPublicId, type decodeListingEditor } from '../../api/marketplace';
+import { appendImages, type SelectedImage } from '../../storage/upload-images';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
@@ -20,7 +20,6 @@ import { radius, space } from '../../design/tokens';
 import { readListingDraft, saveListingDraft, type ListingForm } from './listing-draft';
 import { MarketImage } from './Cards';
 
-type SelectedImage = { uri: string; width: number; height: number };
 type ExistingListing = ReturnType<typeof decodeListingEditor>;
 const currencies = [
   { id: 'YER_ADEN', name: 'ريال يمني (عدن)' }, { id: 'YER_SANAA', name: 'ريال يمني (صنعاء)' },
@@ -28,21 +27,6 @@ const currencies = [
 ];
 const conditions = [{ id: 'new', name: 'جديد' }, { id: 'used', name: 'مستعمل' }, { id: 'like_new', name: 'كالجديد' }];
 const blank = (adType = ''): ListingForm => ({ adType, currency: 'YER_ADEN', condition: 'used' });
-
-async function appendImages(formData: FormData, images: SelectedImage[]) {
-  for (const [index, image] of images.entries()) {
-    const context = ImageManipulator.manipulate(image.uri);
-    try {
-      if (Math.max(image.width, image.height) > 1600) context.resize(image.width >= image.height ? { width: 1600 } : { height: 1600 });
-      const rendered = await context.renderAsync();
-      try {
-        const result = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
-        const part = { uri: result.uri, name: `listing-${index + 1}.jpg`, type: 'image/jpeg' };
-        formData.append('images', part as unknown as Blob);
-      } finally { rendered.release(); }
-    } finally { context.release(); }
-  }
-}
 
 export function CreateListingScreen() {
   const { state } = useAuth();

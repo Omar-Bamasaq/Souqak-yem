@@ -406,7 +406,7 @@ router.get("/:id", auth, async (req, res) => {
   }
 });
 
-router.get("/:id/attachments/:filename", auth, async (req, res) => {
+export async function readConversationAttachment(req, res) {
   try {
     const { id, filename } = req.params;
     if (!isSafeMessageAttachmentFilename(filename)) return res.sendStatus(404);
@@ -435,7 +435,9 @@ router.get("/:id/attachments/:filename", auth, async (req, res) => {
     console.error("Conversation attachment access error:", error);
     return res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.get("/:id/attachments/:filename", auth, readConversationAttachment);
 
 export async function listConversationMessages(req, res) {
   try {

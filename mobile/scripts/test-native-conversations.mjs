@@ -9,6 +9,7 @@ const origin = 'http://127.0.0.1:5000';
 const api = createApiClient({ configuredOrigin: origin, development: true, transport: fetch });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
+const sharp = require('sharp');
 
 function waitForEvent(socket, event) {
   return new Promise((resolve, reject) => {
@@ -35,6 +36,13 @@ test('native listing conversations enforce participant access and reuse the web 
   assert.equal(sent.text, 'رسالة من اختبار سوقك المحلي');
   assert.ok((await api.messages(id, buyer.accessToken)).some((message) => message.id === sent.id));
   await api.markConversationRead(id, buyer.accessToken);
+  const image = await sharp({ create: { width: 100, height: 80, channels: 3, background: '#225588' } }).jpeg().toBuffer();
+  const attachment = new FormData();
+  attachment.append('images', new Blob([image], { type: 'image/jpeg' }), 'conversation-fixture.jpg');
+  const attached = await api.sendMessageImages(id, attachment, buyer.accessToken);
+  assert.equal(attached.images.length, 1);
+  assert.match(await api.conversationImage(id, attached.images[0], buyer.accessToken), /^data:image\//);
+  await assert.rejects(api.conversationImage(id, attached.images[0], outsider.accessToken), { status: 404 });
 });
 
 test('native Socket.IO carries message and read events only after scoped authentication', async (t) => {

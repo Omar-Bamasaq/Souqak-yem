@@ -21,8 +21,10 @@ import {
 } from "./ads.js";
 import {
   conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
-  openAdConversation, requireConversationParticipant, sendConversationMessage,
+  openAdConversation, readConversationAttachment, requireConversationParticipant, sendConversationMessage,
 } from "./conversations.js";
+import { uploadMessageImages } from "../middleware/upload.js";
+import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
   clearNotifications, deleteNotification, listNotifications, markAllNotificationsRead,
   markNotificationRead, notificationUnreadCount,
@@ -59,8 +61,8 @@ router.use((req, res, next) => {
       req.headers["sec-fetch-site"] !== undefined || req.headers["x-souqak-store-pwa-id"] !== undefined) {
     return fail(res, 403, "NATIVE_REQUEST_REQUIRED");
   }
-  if (req.method === "POST" && !req.is("application/json") &&
-      !(/^\/listings(?:\/[a-f\d]{24}\/edit)?$/i.test(req.path) && req.is("multipart/form-data"))) {
+  const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$/i.test(req.path);
+  if (req.method === "POST" && !req.is("application/json") && !(multipartPath && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
   next();
@@ -152,8 +154,10 @@ router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, valida
 router.get("/conversations", requireSession, listConversations);
 router.post("/conversations/open", requireSession, body(z.strictObject({ adId: objectId })), openAdConversation);
 router.get("/conversations/:id/messages", requireSession, resourceId, listConversationMessages);
+router.get("/conversations/:id/attachments/:filename", requireSession, resourceId, readConversationAttachment);
 router.post("/conversations/:id/messages", requireSession, resourceId, conversationSendLimit,
-  body(z.strictObject({ text: z.string().trim().min(1).max(1600) })), requireConversationParticipant, sendConversationMessage);
+  requireConversationParticipant, uploadMessageImages.array("images", 5), rejectClientSuppliedAttachmentRefs,
+  body(z.strictObject({ text: z.string().trim().max(1600).optional() })), sendConversationMessage);
 router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
 const emptyBody = body(z.strictObject({}));
 router.get("/notifications", requireSession, listNotifications);
