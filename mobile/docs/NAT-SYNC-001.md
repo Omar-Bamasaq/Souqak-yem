@@ -34,5 +34,5 @@
 - انتهت مهلة تحميل صفحة إدارة Web Push في المتصفح عند اختبارها على خادم محاكاة محلي.
 - اجتاز Expo Doctor ‏19 من 20 فحصًا. أفاد بفروق تحديثات تصحيحية في Expo وExpo Linking وExpo Router وExpo Splash Screen.
 - سجّل `npm audit` صفرًا لتطبيق Native، وأربعة تنبيهات متوسطة للخادم وتنبيهًا عاليًا للويب في `es-toolkit`.
-- نجح تصدير حزمة Android بصيغة Hermes في `mobile/.expo/nat-sync-export`. أضيف دعم مسار CMake قصير لبناء الأداء على Windows، وأُصلح فحص Android لإعداد الشبكة بإعلان أن استثناء loopback يطابق العنوان وحده. توجد طريقة ضبط المسار في [بروتوكول الأداء](NAT-005-PERF.md).
+- نجح تصدير حزمة Android بصيغة Hermes في `mobile/.expo/nat-sync-export` وتجميع APK الاختباري Release لـ ARM64 في `mobile/.perf-build/sync.apk`. اجتاز بناء APK فحص lint وتحقق التوقيع باستخدام `apksigner`. أضيف دعم مسار CMake قصير لبناء الأداء على Windows، وأُصلح فحص Android لإعداد الشبكة بإعلان أن استثناء loopback يطابق العنوان وحده. توجد طريقة ضبط المسار في [بروتوكول الأداء](NAT-005-PERF.md).
 - فحص USB معلّق على توصيل هاتف. قياس NAT-005-PERF ومراجعة المعرض في المظهرين على الهاتف مفتوحان.
