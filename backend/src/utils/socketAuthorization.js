@@ -34,19 +34,20 @@ export function syncSocketAdminRoom(socket, user) {
   }
 }
 
-export function createSocketHandshakeAuth(verifyAccessToken, validateSession = async () => true) {
+export function createSocketHandshakeAuth(verifyAccessToken, validateSession = async () => true, allowNative = () => false) {
   return async (socket, next) => {
+    const native = socket.handshake?.auth?.appType === "native";
+    if (native && !allowNative(socket)) return next(new Error("Unauthorized"));
     const accessToken = socket.handshake?.auth?.token
-      || getSocketAccessToken(socket.handshake?.headers?.cookie);
+      || (!native && getSocketAccessToken(socket.handshake?.headers?.cookie));
     if (!accessToken) return next(new Error("Unauthorized"));
 
     try {
-      const payload = verifyAccessToken(accessToken);
-      const authenticatedUserId = getAuthenticatedSocketUserId(
-        accessToken,
-        null,
-        verifyAccessToken
-      );
+      const payload = native ? verifyAccessToken(accessToken, { allowNative: true }) : verifyAccessToken(accessToken);
+      if (native && (payload.appType !== "native" || !payload.sid || !Number.isFinite(payload.exp))) {
+        return next(new Error("Unauthorized"));
+      }
+      const authenticatedUserId = String(payload.userId || payload.id || "");
       if (!authenticatedUserId) return next(new Error("Unauthorized"));
       if (!(await validateSession(payload.sid || null, authenticatedUserId, accessToken, payload))) {
         return next(new Error("Unauthorized"));
@@ -54,6 +55,7 @@ export function createSocketHandshakeAuth(verifyAccessToken, validateSession = a
       socket.data.authenticatedUserId = authenticatedUserId;
       socket.data.authenticatedSessionId = payload.sid || null;
       socket.data.authenticatedAccessTokenHash = crypto.createHash("sha256").update(accessToken).digest("hex");
+      if (native) socket.data.nativeAccessExpiresAt = payload.exp * 1000;
       return next();
     } catch (error) {
       if (["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(error?.name)) {

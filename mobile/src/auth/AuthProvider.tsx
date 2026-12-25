@@ -6,6 +6,7 @@ import { useDataState } from '../data/DataProvider';
 import { ViewerProvider } from '../navigation/viewer';
 import { createSession, readStoreEligibility, type State } from './session';
 import { secureSession } from './secure-session';
+import { useConversationSocket } from '../features/messages/realtime';
 
 const privateKey = ['private', 'native'] as const;
 const storeTypes = ['store', 'family-production'] as const;
@@ -13,6 +14,7 @@ const AuthContext = createContext<{
   state: State;
   session: ReturnType<typeof createSession>;
   stores: (typeof storeTypes)[number][];
+  liveMessages: boolean;
 } | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
@@ -27,6 +29,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     },
   }));
   const userId = state.kind === 'authenticated' ? state.user.id : null;
+  const liveMessages = useConversationSocket(userId, session, online);
   const eligibility = useQuery({
     queryKey: [...privateKey, userId, 'stores'],
     enabled: Boolean(userId),
@@ -51,7 +54,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [online, session]);
 
   return (
-    <AuthContext.Provider value={{ state, session, stores }}>
+    <AuthContext.Provider value={{ state, session, stores, liveMessages }}>
       <ViewerProvider value={userId ? {
         kind: 'member', store: stores.length ? 'eligible' : eligibility.isPending || eligibility.isError ? 'unknown' : 'ineligible',
       } : { kind: 'guest' }}>

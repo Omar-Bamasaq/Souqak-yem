@@ -560,6 +560,10 @@ const io = new Server(server, {
 io.use(createSocketHandshakeAuth(
   jwtConfigBootstrap.verifyAccessToken,
   async (sessionId, userId, accessToken, payload) => {
+    if (payload.appType === "native") {
+      const user = await User.findById(userId).select("isDisabled isDeleted mustResetPassword temporaryPassword").lean();
+      if (!user || user.isDisabled || user.isDeleted || user.mustResetPassword || user.temporaryPassword) return false;
+    }
     if (sessionId) return isAuthSessionActive(sessionId, userId);
     const user = await User.findById(userId).select("isDisabled isDeleted legacyAccessTokensRevokedAt").lean();
     if (!user || user.isDisabled || user.isDeleted) return false;
@@ -568,6 +572,14 @@ io.use(createSocketHandshakeAuth(
       : 0;
     return !(revokedAt && payload.iat * 1000 <= revokedAt)
       && isLegacyAccessTokenActive(accessToken, userId);
+  },
+  (socket) => {
+    const headers = socket.handshake.headers;
+    if (headers.origin !== "https://souqak-yem.com" || headers["x-souqak-native-socket"] !== "1" ||
+        ["cookie", "sec-fetch-site", "x-souqak-store-pwa-id"].some((name) => headers[name] !== undefined)) return false;
+    if (process.env.NODE_ENV !== "production" || socket.request.socket.encrypted) return true;
+    const localProxy = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(socket.request.socket.remoteAddress);
+    return localProxy && headers["x-forwarded-proto"] === "https";
   }
 ));
 
@@ -579,6 +591,11 @@ io.on("connection", (socket) => {
   }
   if (socket.data.authenticatedAccessTokenHash) {
     socket.join(`access:${socket.data.authenticatedAccessTokenHash}`);
+  }
+  if (socket.data.nativeAccessExpiresAt) {
+    const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.nativeAccessExpiresAt - Date.now()));
+    socket.once("disconnect", () => clearTimeout(expiry));
+    return;
   }
   socket.on("join", async ({ chatId } = {}) => {
     try {

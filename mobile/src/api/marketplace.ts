@@ -40,6 +40,7 @@ export function decodeAd(value: unknown) {
     condition: str(data.condition), adType: data.adType === 'order' ? 'order' : 'sell',
     location: [named(data.governorateId), named(data.cityId)].filter(Boolean).join(' · '),
     sellerName: storeName || str(data.sellerName) || str(user?.name),
+    sellerId: isPublicId(user?._id) ? user._id : isPublicId(data.userId) ? data.userId : null,
     sellerImage: str(storeName ? store?.logo : user?.avatar, 600),
     sellerStore: storeName ? (store?.storeType === 'family-production' ? 'أسرة منتجة' : 'متجر') : '',
     sellerStoreSlug: isPublicSlug(store?.slug) ? store.slug : null,

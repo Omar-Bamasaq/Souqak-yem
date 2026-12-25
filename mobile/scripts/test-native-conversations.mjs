@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { io } from 'socket.io-client';
+import { createApiClient } from '../src/api/client.ts';
+
+const origin = 'http://127.0.0.1:5000';
+const api = createApiClient({ configuredOrigin: origin, development: true, transport: fetch });
+const require = createRequire(new URL('../../backend/package.json', import.meta.url));
+const { MongoClient, ObjectId } = require('mongoose').mongo;
+
+function waitForEvent(socket, event) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Timed out waiting for ' + event)), 5000);
+    socket.once(event, (payload) => { clearTimeout(timeout); resolve(payload); });
+  });
+}
+
+test('native listing conversations enforce participant access and reuse the web thread', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const buyer = await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password });
+  t.after(() => api.nativeLogout(buyer.refreshToken));
+  const outsider = await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password });
+  t.after(() => api.nativeLogout(outsider.refreshToken));
+  const { items: [ad] } = await api.ads();
+  assert.ok(ad, 'Start the isolated API with market fixtures');
+  const id = await api.openConversation(ad.id, buyer.accessToken);
+  assert.equal(await api.openConversation(ad.id, buyer.accessToken), id);
+  assert.ok((await api.conversations(buyer.accessToken)).some((entry) => entry.id === id));
+  await assert.rejects(api.messages(id, outsider.accessToken), { status: 403 });
+  await assert.rejects(api.sendMessage(id, 'ممنوع', outsider.accessToken), { status: 403 });
+  await assert.rejects(api.markConversationRead(id, outsider.accessToken), { status: 403 });
+  const sent = await api.sendMessage(id, 'رسالة من اختبار سوقك المحلي', buyer.accessToken);
+  assert.equal(sent.text, 'رسالة من اختبار سوقك المحلي');
+  assert.ok((await api.messages(id, buyer.accessToken)).some((message) => message.id === sent.id));
+  await api.markConversationRead(id, buyer.accessToken);
+});
+
+test('native Socket.IO carries message and read events only after scoped authentication', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const seller = await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password });
+  const buyer = await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password });
+  t.after(async () => { await api.nativeLogout(seller.refreshToken); await api.nativeLogout(buyer.refreshToken); });
+  const sellerProfile = await api.nativeMe(seller.accessToken);
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const listings = mongo.db().collection('ads');
+  const fixture = await listings.findOne({ nat005Fixture: 0 });
+  assert.ok(fixture, 'Start the isolated API with market fixtures');
+  const adId = new ObjectId();
+  const { nat005Fixture, ...listing } = fixture;
+  await listings.insertOne({ ...listing, _id: adId, storeProfileId: null,
+    userId: new ObjectId(sellerProfile.id), title: 'اختبار رسائل سوقك المحلية' });
+  t.after(async () => { await listings.deleteOne({ _id: adId }); await mongo.close(); });
+  const common = { autoConnect: false, reconnection: false, transports: ['websocket'],
+    extraHeaders: { Origin: 'https://souqak-yem.com', 'X-Souqak-Native-Socket': '1' } };
+  const rejected = io(origin, { ...common, auth: { token: seller.accessToken } });
+  t.after(() => rejected.disconnect());
+  const unauthorized = waitForEvent(rejected, 'connect_error');
+  rejected.connect();
+  assert.equal((await unauthorized).message, 'Unauthorized');
+
+  const receiver = io(origin, { ...common, auth: { token: seller.accessToken, appType: 'native' } });
+  const sender = io(origin, { ...common, auth: { token: buyer.accessToken, appType: 'native' } });
+  t.after(() => { receiver.disconnect(); sender.disconnect(); });
+  const connect = Promise.all([waitForEvent(receiver, 'connect'), waitForEvent(sender, 'connect')]);
+  receiver.connect();
+  sender.connect();
+  await connect;
+  const id = await api.openConversation(String(adId), buyer.accessToken);
+  const receive = waitForEvent(receiver, 'conversation:new_message');
+  const sent = await api.sendMessage(id, 'اختبار وصول الرسالة', buyer.accessToken);
+  assert.equal((await receive).message._id, sent.id);
+  const read = waitForEvent(sender, 'conversation:read');
+  await api.markConversationRead(id, seller.accessToken);
+  assert.equal((await read).conversationId, id);
+  assert.equal((await api.messages(id, buyer.accessToken)).find((message) => message.id === sent.id)?.read, true);
+});

@@ -1,1 +1,1 @@
-export { MessagesScreen as default } from '../../src/features/foundation/PreviewScreens';
+export { ConversationsScreen as default } from '../../src/features/messages/Conversations';

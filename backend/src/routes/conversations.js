@@ -31,7 +31,7 @@ import {
 
 const router = Router();
 
-async function requireConversationParticipant(req, res, next) {
+export async function requireConversationParticipant(req, res, next) {
   try {
     const foundConversation = await Conversation.findById(req.params.id);
     const conversation = await resolveCanonicalConversation(foundConversation);
@@ -76,7 +76,7 @@ router.get("/unread-count", auth, async (req, res) => {
   }
 });
 
-router.get("/", auth, async (req, res) => {
+export async function listConversations(req, res) {
   try {
     console.log("Fetching conversations for user:", req.user.id);
     let list = await Conversation.find({
@@ -222,9 +222,11 @@ router.get("/", auth, async (req, res) => {
     console.error("List conversations error:", error);
     res.status(500).json({ error: "Server error", message: error.message });
   }
-});
+}
 
-router.post("/open", auth, async (req, res) => {
+router.get("/", auth, listConversations);
+
+export async function openAdConversation(req, res) {
   try {
     const { adId, participantId } = req.body;
     if (!adId) return res.status(400).json({ error: "adId required" });
@@ -292,7 +294,9 @@ router.post("/open", auth, async (req, res) => {
     console.error("Open conversation error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.post("/open", auth, openAdConversation);
 
 // =============================================
 // ADMIN STATIC ROUTES (BEFORE DYNAMIC :id)
@@ -433,7 +437,7 @@ router.get("/:id/attachments/:filename", auth, async (req, res) => {
   }
 });
 
-router.get("/:id/messages", auth, async (req, res) => {
+export async function listConversationMessages(req, res) {
   try {
     const foundConversation = await Conversation.findById(req.params.id);
     const canonicalConversation = await resolveCanonicalConversation(foundConversation);
@@ -452,16 +456,13 @@ router.get("/:id/messages", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.post(
-  "/:id/messages",
-  auth,
-  rateLimit({ windowMs: 10_000, max: 5 }),
-  requireConversationParticipant,
-  uploadMessageImages.array("images", 5),
-  rejectClientSuppliedAttachmentRefs,
-  async (req, res) => {
+router.get("/:id/messages", auth, listConversationMessages);
+
+export const conversationSendLimit = rateLimit({ windowMs: 10_000, max: 5 });
+
+export async function sendConversationMessage(req, res) {
   try {
     const { text } = req.body || {};
     const conv = req.messageConversation;
@@ -546,9 +547,19 @@ router.post(
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.patch("/:id/read", auth, async (req, res) => {
+router.post(
+  "/:id/messages",
+  auth,
+  conversationSendLimit,
+  requireConversationParticipant,
+  uploadMessageImages.array("images", 5),
+  rejectClientSuppliedAttachmentRefs,
+  sendConversationMessage
+);
+
+export async function markConversationRead(req, res) {
   try {
     const conv = await Conversation.findById(req.params.id).lean();
     if (!conv) return res.status(404).json({ error: "Not found" });
@@ -571,7 +582,9 @@ router.patch("/:id/read", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.patch("/:id/read", auth, markConversationRead);
 
 router.patch("/:id/mute", auth, async (req, res) => {
   try {

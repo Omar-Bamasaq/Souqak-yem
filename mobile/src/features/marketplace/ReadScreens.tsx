@@ -19,6 +19,7 @@ import { AdCard, AuctionCard, MarketImage, StoreCard } from './Cards';
 import { AdGallery } from './AdGallery';
 import { AdReport } from './AdReport';
 import { FavoriteButton } from './Favorites';
+import { OpenListingConversation } from '../messages/Conversations';
 import { MarketplaceFeed } from './HomeScreen';
 import { auctionTime, marketMoney } from './presentation';
 import { freshness, useClock, useMarketplaceSections, useVerifiedDirectory } from './queries';
@@ -174,6 +175,8 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
         {result.kind === 'ad' && <>
           {fresh && <FavoriteButton key={value} adId={value} />}
           {fresh && <AdReport key={value + '-report'} id={value} />}
+          {fresh && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
+            adId={value} sellerId={result.data.sellerId} sellerName={result.data.sellerName} />}
           {result.data.sellerName ? <View style={styles.category}>
             <View style={styles.sellerPhoto}><MarketImage image={result.data.sellerImage} /></View>
             <View style={styles.flex}>

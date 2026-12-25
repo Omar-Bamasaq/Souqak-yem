@@ -15,6 +15,10 @@ import {
 import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "./phoneVerification.js";
 import { favoriteStatus, listFavorites, toggleFavorite } from "./favorites.js";
 import { adReportLimit, reportAd, validateAdReport } from "./ads.js";
+import {
+  conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
+  openAdConversation, requireConversationParticipant, sendConversationMessage,
+} from "./conversations.js";
 
 const router = Router();
 const context = { appType: "native", storeProfileId: null };
@@ -129,8 +133,16 @@ const favoriteAdId = (req, res, next) => /^[a-f\d]{24}$/i.test(req.params.adId)
 router.get("/favorites", requireSession, listFavorites);
 router.get("/favorites/:adId", requireSession, favoriteAdId, favoriteStatus);
 router.post("/favorites/:adId", requireSession, favoriteAdId, body(z.strictObject({})), toggleFavorite);
-router.post("/ads/:id/report", requireSession, adReportLimit, (req, res, next) =>
-  /^[a-f\d]{24}$/i.test(req.params.id) ? next() : fail(res, 400, "INVALID_INPUT"), validateAdReport, reportAd);
+const objectId = z.string().regex(/^[a-f\d]{24}$/i);
+const resourceId = (req, res, next) => objectId.safeParse(req.params.id).success
+  ? next() : fail(res, 400, "INVALID_INPUT");
+router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, validateAdReport, reportAd);
+router.get("/conversations", requireSession, listConversations);
+router.post("/conversations/open", requireSession, body(z.strictObject({ adId: objectId })), openAdConversation);
+router.get("/conversations/:id/messages", requireSession, resourceId, listConversationMessages);
+router.post("/conversations/:id/messages", requireSession, resourceId, conversationSendLimit,
+  body(z.strictObject({ text: z.string().trim().min(1).max(1600) })), requireConversationParticipant, sendConversationMessage);
+router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
 
 const text = z.string().trim().min(1).max(254);
 const passwordInput = z.string().min(1).max(256);

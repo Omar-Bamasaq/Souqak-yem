@@ -3,6 +3,7 @@ import { asRecord, decodeCategories, decodeLiveness, decodeReadiness } from './c
 import { ApiError, kindForStatus } from './errors.ts';
 import { retryAfterMs } from './retry.ts';
 import { decodeLocations, decodeSearchAttributes, searchFilters } from './search.ts';
+import { decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import {
   decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeSimilarAds, decodeStoreDetail, decodeVerified,
   isPublicId, isPublicSlug, type CampaignPosition,
@@ -155,6 +156,21 @@ export function createApiClient({
       isPublicId(id) ? read(`/api/auth/native/ads/${id}/report`, (value) => {
         if (!isPublicId(asRecord(value)?._id)) throw new Error('Invalid report response');
       }, signal, false, { bearer, body }) : Promise.reject(new ApiError('missing')),
+    conversations: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/conversations', decodeConversations, signal, false, { bearer }),
+    openConversation: (adId: string, bearer: string, signal?: AbortSignal) => isPublicId(adId)
+      ? read('/api/auth/native/conversations/open', decodeConversationId, signal, false, { bearer, body: { adId } })
+      : Promise.reject(new ApiError('missing')),
+    messages: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/conversations/${id}/messages`, decodeMessages, signal, false, { bearer })
+      : Promise.reject(new ApiError('missing')),
+    sendMessage: (id: string, text: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/conversations/${id}/messages`, decodeMessage, signal, false, { bearer, body: { text } })
+      : Promise.reject(new ApiError('missing')),
+    markConversationRead: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/conversations/${id}/read`, (value) => {
+        if (asRecord(value)?.ok !== true) throw new Error('Invalid acknowledgement');
+      }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
     nativeLogout: (refreshToken: string) =>
       read('/api/auth/native/logout', (value) => {
         if (value !== undefined) throw new Error('Expected no content');
