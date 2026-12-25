@@ -76,7 +76,8 @@ function getSafeErrorCode(error) {
 }
 
 function isAdCreationRequest(req) {
-  return req.method === "POST" && req.baseUrl === "/api/ads" && req.path === "/";
+  return req.method === "POST" && ((req.baseUrl === "/api/ads" && req.path === "/")
+    || (req.baseUrl === "/api/auth/native" && req.path === "/listings"));
 }
 
 function safeMetadataInteger(value) {

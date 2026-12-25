@@ -29,7 +29,7 @@ export function createApiClient({
     decode: (value: unknown) => T,
     signal?: AbortSignal,
     acceptUnready = false,
-    request?: { body?: object; bearer?: string },
+    request?: { body?: object; formData?: FormData; bearer?: string },
   ): Promise<T> {
     if (signal?.aborted) throw new ApiError('cancelled');
     if (!origin) throw new ApiError('configuration');
@@ -39,10 +39,10 @@ export function createApiClient({
     const cancel = () => controller.abort();
     signal?.addEventListener('abort', cancel, { once: true });
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; cancel(); }, timeout);
+    const timer = setTimeout(() => { timedOut = true; cancel(); }, request?.formData ? 90_000 : timeout);
     try {
       const response = await transport(origin + path, {
-        method: request?.body ? 'POST' : 'GET',
+        method: request?.body || request?.formData ? 'POST' : 'GET',
         credentials: 'omit',
         redirect: 'error',
         headers: {
@@ -50,7 +50,7 @@ export function createApiClient({
           ...(request?.body ? { 'Content-Type': 'application/json' } : {}),
           ...(request?.bearer ? { Authorization: `Bearer ${request.bearer}` } : {}),
         },
-        body: request?.body ? JSON.stringify(request.body) : undefined,
+        body: request?.formData ?? (request?.body ? JSON.stringify(request.body) : undefined),
         signal: controller.signal,
       });
       if (!response.ok && !(acceptUnready && response.status === 503)) {
@@ -193,6 +193,8 @@ export function createApiClient({
         if (!Array.isArray(value)) throw new Error('Expected own listings');
         return value.map(decodeOwnAd);
       }, signal, false, { bearer }),
+    createListing: (formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/listings', decodeOwnAd, signal, false, { bearer, formData }),
     ownAdAction: (id: string, action: 'archive' | 'republish' | 'delete', bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/listings/${id}/${action}`, (value) => {
         if (action !== 'delete') { decodeOwnAd(value); return; }

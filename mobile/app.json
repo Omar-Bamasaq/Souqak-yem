@@ -26,6 +26,14 @@
       ],
       "./plugins/with-android-object-path-limit",
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "يسمح سوقك باستخدام الكاميرا لالتقاط صور الإعلان.",
+          "photosPermission": "يسمح سوقك باختيار صور الإعلان.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/souqak.png",

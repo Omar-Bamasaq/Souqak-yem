@@ -1593,10 +1593,7 @@ const createAdRateLimit = rateLimit({
   message: "لقد تجاوزت الحد المسموح به لنشر الإعلانات. يرجى الانتظار قليلاً."
 });
 
-router.post(
-  "/",
-  auth,
-  requireRole(["seller", "user"]),
+export const adCreationPipeline = [
   requirePhoneVerification,
   createAdRateLimit,
   uploadAdImages.array("images", 10),
@@ -1919,7 +1916,10 @@ router.post(
   } catch (e) {
     res.status(400).json({ error: e && e.message ? e.message : "Create error" });
   }
-});
+  }
+];
+
+router.post("/", auth, requireRole(["seller", "user"]), ...adCreationPipeline);
 
 export async function republishAd(req, res) {
   try {

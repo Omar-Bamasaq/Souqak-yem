@@ -39,11 +39,11 @@ export function searchFilters(input: Readonly<Record<string, unknown>>) {
 export function decodeSearchAttributes(input: unknown) {
   if (!Array.isArray(input)) throw new Error('Expected category attributes');
   return input.map((entry) => {
-    const { _id, name, label, type, options, placeholder } = asRecord(entry) ?? {};
+    const { _id, name, label, type, options, placeholder, required, isRequired } = asRecord(entry) ?? {};
     const title = typeof label === 'string' && label.trim() ? label : name;
     if (!isPublicId(_id) || typeof title !== 'string' || !title.trim()) throw new Error('Invalid category attribute');
     return {
-      id: _id, name: title, type,
+      id: _id, name: title, type, required: required === true || isRequired === true,
       options: Array.isArray(options) ? [...new Set(options.filter((option): option is string => typeof option === 'string' && option.length > 0))] : [],
       placeholder: typeof placeholder === 'string' ? placeholder : undefined,
     };

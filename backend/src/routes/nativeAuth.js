@@ -15,7 +15,7 @@ import {
 } from "./auth.js";
 import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "./phoneVerification.js";
 import { favoriteStatus, listFavorites, toggleFavorite } from "./favorites.js";
-import { adReportLimit, closeAd, deleteAd, listOwnAds, reportAd, republishAd, validateAdReport } from "./ads.js";
+import { adCreationPipeline, adReportLimit, closeAd, deleteAd, listOwnAds, reportAd, republishAd, validateAdReport } from "./ads.js";
 import {
   conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
   openAdConversation, requireConversationParticipant, sendConversationMessage,
@@ -56,7 +56,10 @@ router.use((req, res, next) => {
       req.headers["sec-fetch-site"] !== undefined || req.headers["x-souqak-store-pwa-id"] !== undefined) {
     return fail(res, 403, "NATIVE_REQUEST_REQUIRED");
   }
-  if (req.method === "POST" && !req.is("application/json")) return fail(res, 415, "JSON_REQUIRED");
+  if (req.method === "POST" && !req.is("application/json") &&
+      !(req.path === "/listings" && req.is("multipart/form-data"))) {
+    return fail(res, 415, "JSON_REQUIRED");
+  }
   next();
 });
 router.use(limit(90, 60_000), json({ limit: "4kb" }));
@@ -161,6 +164,12 @@ router.get("/listings", requireSession, (req, res, next) => {
   if (!query.safeParse(req.query).success) return fail(res, 400, "INVALID_INPUT");
   return listOwnAds(req, res, next);
 });
+router.post("/listings", requireSession, (req, res, next) => {
+  if (!["user", "seller", "admin"].includes(req.account.role)) return fail(res, 403, "LISTING_ROLE_REQUIRED");
+  req.user.phone = req.account.phone;
+  req.user.phoneVerifiedAt = req.account.phoneVerifiedAt;
+  return next();
+}, ...adCreationPipeline);
 const requireOwnListing = safe(async (req, res, next) => {
   if (!await Ad.exists({ _id: req.params.id, userId: req.user.id, storeProfileId: null, isDeleted: { $ne: true } })) {
     return fail(res, 404, "LISTING_UNAVAILABLE");

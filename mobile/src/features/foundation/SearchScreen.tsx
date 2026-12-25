@@ -1,4 +1,4 @@
-﻿import { useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Keyboard } from 'react-native';
@@ -7,13 +7,12 @@ import { isPublicId } from '../../api/marketplace';
 import { searchFilters } from '../../api/search';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
-import { AppModal } from '../../components/AppModal';
+import { AppOptionPicker as Picker, type Option } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { useDataState } from '../../data/DataProvider';
 import { useScreenFocused } from '../../navigation/focus';
 
-type Option = { id: string; name: string };
 const choices = (items: [string, string][]): Option[] => items.map(([id, name]) => ({ id, name }));
 const sorts = choices([['new', 'الأحدث'], ['old', 'الأقدم'], ['views', 'الأكثر مشاهدة'],
   ['price_asc', 'الأقل سعرًا'], ['price_desc', 'الأعلى سعرًا'], ['featured', 'المميزة']]);
@@ -21,19 +20,6 @@ const types = choices([['sell', 'بيع'], ['order', 'طلب شراء']]);
 const currencies = choices([['YER_ADEN', 'ريال (عدن)'], ['YER_SANAA', 'ريال (صنعاء)'], ['SAR', 'ريال سعودي'], ['USD', 'دولار']]);
 const conditions = choices([['new', 'جديد'], ['used', 'مستعمل'], ['like_new', 'كالجديد']]);
 
-function Picker({ label, options, value, change, disabled }: {
-  label: string; options: Option[]; value?: string; change: (value: string) => void; disabled?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  return <>
-    <AppButton label={options.find(({ id }) => id === value)?.name ?? label}
-      tone="secondary" icon="chevron-down" disabled={disabled} onPress={() => setOpen(true)} />
-    {open && <AppModal open title={label} onClose={() => setOpen(false)}>
-      {[{ id: '', name: 'الكل' }, ...options].map((item) => <AppButton key={item.id} label={item.name}
-        tone={item.id === (value ?? '') ? 'primary' : 'secondary'} onPress={() => { change(item.id); setOpen(false); }} />)}
-    </AppModal>}
-  </>;
-}
 
 export function SearchScreen() {
   const router = useRouter();
