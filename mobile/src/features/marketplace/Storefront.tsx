@@ -18,6 +18,7 @@ import { useScreenFocused } from '../../navigation/focus';
 import { AdCard, MarketImage } from './Cards';
 import { freshness, useClock } from './queries';
 import { StoreSections } from './StoreSections';
+import { AddStoreCartItem } from './StoreCart';
 
 type Store = ReturnType<typeof decodeStoreDetail>;
 const key = ['public', api.origin, 'storefront'] as const;
@@ -101,6 +102,8 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/stores')} />
         <View style={styles.cover}><MarketImage image={root.cover || store.image} full /></View>
         <AppText variant="title" accessibilityRole="header">{store.name}</AppText>
+        {root.cartEnabled && <AppButton label="سلة المتجر" icon="cart-outline" tone="secondary"
+          onPress={() => router.push('/market/store-cart')} />}
         {root.family && <AppText variant="caption" color={colors.selected}>أسرة منتجة</AppText>}
         {store.activity && <AppText color={colors.muted}>{store.activity}</AppText>}
         {root.location && <AppText color={colors.muted}>{root.location}</AppText>}
@@ -136,7 +139,10 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         {catalog.isFetchingNextPage ? <LoadingState /> : null}
         <StoreSections {...sectionProps} sections={after} measure={() => undefined} />
       </View>}
-      renderItem={({ item }) => <View style={styles.item}><AdCard ad={item} fresh={fresh} /></View>} />
+      renderItem={({ item }) => <View style={styles.item}><AdCard ad={item} fresh={fresh} />
+        {root.cartEnabled && fresh && item.available === true && item.stock !== 0 &&
+          item.adType === 'sell' && !item.onContact && item.price !== null && <AddStoreCartItem id={item.id} />}
+      </View>} />
   </SafeAreaView>;
 }
 

@@ -236,7 +236,7 @@ export function decodeStoreDetail(value: unknown) {
   const designCollections = asRecord(raw?.designCollections) ?? {};
   return { store: decodeStore(raw), ...decodeStoreCatalog(data), categories, design, designProducts, designCollections,
     cover: str(raw?.cover, 600), location: str(raw?.location),
-    family: raw?.storeType === 'family-production', discounts: raw?.discountsEnabled === true,
+    family: raw?.storeType === 'family-production', discounts: raw?.discountsEnabled === true, cartEnabled: raw?.cartEnabled === true,
     phone: /^\+?\d{6,17}$/.test(phone) ? phone : null };
 }
 

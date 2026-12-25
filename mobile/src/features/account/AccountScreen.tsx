@@ -101,6 +101,7 @@ export function AccountScreen() {
       <AppButton label="المفضلة" onPress={() => router.push('/market/favorites')} tone="secondary" icon="heart-outline" />
       <AppButton label="إعلاناتي" onPress={() => router.push('/market/my-listings')} tone="secondary" icon="pricetags-outline" />
       <AppButton label="إدارة النشاط" onPress={() => router.push('/market/my-store')} tone="secondary" icon="storefront-outline" />
+      <AppButton label="سلة المتجر" onPress={() => router.push('/market/store-cart')} tone="secondary" icon="cart-outline" />
       <AppButton label="المستخدمون المحظورون" onPress={() => router.push('/market/blocked-users')} tone="secondary" icon="ban-outline" />
       <NotificationEntry />
       <AppButton label="توثيق رقم الهاتف" onPress={() => open('phone')} tone="secondary" />

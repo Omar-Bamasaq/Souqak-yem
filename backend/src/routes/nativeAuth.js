@@ -6,8 +6,8 @@ import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
-import { listOwnerStoreOrders, markOwnerStoreOrderNotificationsRead, readOwnerStoreOrder, readOwnerStoreOrderReceipt,
-  updateOwnerStoreOrderStatus } from "./storeCommerce.js";
+import { addStoreCartItem, listOwnerStoreOrders, markOwnerStoreOrderNotificationsRead, readOwnerStoreOrder,
+  readOwnerStoreOrderReceipt, readStoreCart, removeStoreCartItem, updateOwnerStoreOrderStatus, updateStoreCartItem } from "./storeCommerce.js";
 import { securityHeaders, botDetection } from "../middleware/security.js";
 import { createAuthSession, isAuthSessionActive, revokeNativeRefreshSession, rotateRefreshSession } from "../services/authSessions.js";
 import { canUseEmailAccountRecovery, findLoginAccount, recordFailedLogin, verifyLoginPassword } from "../services/loginCredentials.js";
@@ -177,6 +177,13 @@ router.post("/conversations/:id/messages", requireSession, resourceId, conversat
   body(z.strictObject({ text: z.string().trim().max(1600).optional() })), sendConversationMessage);
 router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
 const emptyBody = body(z.strictObject({}));
+const cartQuantity = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+router.get("/store-cart", requireSession, requireStoreOwnerRole, readStoreCart);
+router.post("/store-cart/items", requireSession, requireStoreOwnerRole,
+  body(z.strictObject({ productId: objectId, quantity: cartQuantity })), addStoreCartItem);
+router.post("/store-cart/items/:productId/quantity", requireSession, requireStoreOwnerRole,
+  body(z.strictObject({ quantity: cartQuantity })), updateStoreCartItem);
+router.post("/store-cart/items/:productId/remove", requireSession, requireStoreOwnerRole, emptyBody, removeStoreCartItem);
 router.get("/store-owner/orders", requireSession, requireStoreOwnerRole, listOwnerStoreOrders);
 router.get("/store-owner/orders/:orderId", requireSession, requireStoreOwnerRole, readOwnerStoreOrder);
 router.get("/store-owner/orders/:orderId/receipt", requireSession, requireStoreOwnerRole, safe(readOwnerStoreOrderReceipt));

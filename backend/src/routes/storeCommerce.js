@@ -193,7 +193,7 @@ async function getOwnerStoreWithOrdersFeature(req) {
   return error ? { error: { status: 403, message: error } } : { store, features };
 }
 
-router.get("/cart", auth, requireRole(customerRoles), async (req, res) => {
+export async function readStoreCart(req, res) {
   try {
     const cart = await StoreCart.findOne({ buyer: req.user.id }).lean();
     if (!cart) return res.json({ items: [], subtotal: 0, total: 0, storeProfileId: null, currency: null, bankAccounts: [] });
@@ -202,7 +202,11 @@ router.get("/cart", auth, requireRole(customerRoles), async (req, res) => {
     const featureError = requireFeature(featuresForCart, "cart");
     if (featureError) return res.status(403).json({ error: featureError });
     const items = await loadCartItems(cart, featuresForCart);
-    if (!items) return res.status(409).json({ error: "تغيّر توفر أحد المنتجات أو عملته؛ أزل المنتجات غير المتاحة من السلة." });
+    if (!items) {
+      if (req.nativeAccount) return res.json({ items: [], blockedItems: cart.items, subtotal: 0, total: 0,
+        storeProfileId: cart.storeProfileId, currency: null, bankAccounts: [] });
+      return res.status(409).json({ error: "تغيّر توفر أحد المنتجات أو عملته؛ أزل المنتجات غير المتاحة من السلة." });
+    }
     const subtotal = items.reduce((sum, item) => sum + item.subtotal, 0);
     return res.json({
       items,
@@ -231,9 +235,10 @@ router.get("/cart", auth, requireRole(customerRoles), async (req, res) => {
     console.error("Store cart read error:", error);
     return res.status(500).json({ error: "تعذر تحميل سلة المتجر." });
   }
-});
+}
 
-router.post("/cart/items", auth, requireRole(customerRoles), async (req, res) => {
+router.get("/cart", auth, requireRole(customerRoles), readStoreCart);
+export async function addStoreCartItem(req, res) {
   try {
     const { productId, quantity = 1 } = req.body || {};
     if (!isValidId(productId) || !Number.isSafeInteger(quantity) || quantity < 1) {
@@ -284,9 +289,10 @@ router.post("/cart/items", auth, requireRole(customerRoles), async (req, res) =>
     console.error("Store cart add error:", error);
     return res.status(500).json({ error: "تعذر إضافة المنتج إلى السلة." });
   }
-});
+}
 
-router.patch("/cart/items/:productId", auth, requireRole(customerRoles), async (req, res) => {
+router.post("/cart/items", auth, requireRole(customerRoles), addStoreCartItem);
+export async function updateStoreCartItem(req, res) {
   try {
     const quantity = req.body?.quantity;
     if (!isValidId(req.params.productId) || !Number.isSafeInteger(quantity) || quantity < 1) {
@@ -317,9 +323,10 @@ router.patch("/cart/items/:productId", auth, requireRole(customerRoles), async (
     console.error("Store cart quantity update error:", error);
     return res.status(500).json({ error: "تعذر تحديث كمية المنتج." });
   }
-});
+}
 
-router.delete("/cart/items/:productId", auth, requireRole(customerRoles), async (req, res) => {
+router.patch("/cart/items/:productId", auth, requireRole(customerRoles), updateStoreCartItem);
+export async function removeStoreCartItem(req, res) {
   try {
     if (!isValidId(req.params.productId)) return res.status(400).json({ error: "معرّف المنتج غير صالح." });
     const cart = await StoreCart.findOne({ buyer: req.user.id });
@@ -335,7 +342,9 @@ router.delete("/cart/items/:productId", auth, requireRole(customerRoles), async 
     console.error("Store cart remove error:", error);
     return res.status(500).json({ error: "تعذر حذف المنتج من السلة." });
   }
-});
+}
+
+router.delete("/cart/items/:productId", auth, requireRole(customerRoles), removeStoreCartItem);
 
 router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderReceipt, async (req, res) => {
   let session;
