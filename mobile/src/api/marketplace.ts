@@ -1,4 +1,5 @@
-﻿import { asRecord } from './contracts.ts';
+import { decodeStoreDesign } from './store-design.ts';
+import { asRecord } from './contracts.ts';
 
 const identifier = /^[a-f\d]{24}$/i;
 export function isPublicId(value: unknown): value is string {
@@ -124,7 +125,13 @@ export function decodeStoreDetail(value: unknown) {
   }) : [];
   const contact = asRecord(raw?.contact);
   const phone = typeof contact?.phone === 'string' ? contact.phone.replace(/[\s()-]/g, '') : '';
-  return { store: decodeStore(raw), ...decodeStoreCatalog(data), categories,
+  const design = (raw?.advancedCustomizationEnabled === true ? decodeStoreDesign(raw.publishedDesign) : null)
+    ?? decodeStoreDesign(raw?.defaultDesign);
+  const source = raw?.advancedCustomizationEnabled === true
+    ? raw.designProducts ?? asRecord(raw.advancedCustomization)?.featuredProducts : undefined;
+  const designProducts = Array.isArray(source) ? source.slice(0, 256).map(decodeAd) : [];
+  const designCollections = asRecord(raw?.designCollections) ?? {};
+  return { store: decodeStore(raw), ...decodeStoreCatalog(data), categories, design, designProducts, designCollections,
     cover: str(raw?.cover, 600), location: str(raw?.location),
     family: raw?.storeType === 'family-production', discounts: raw?.discountsEnabled === true,
     phone: /^\+?\d{6,17}$/.test(phone) ? phone : null };

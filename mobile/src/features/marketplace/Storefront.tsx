@@ -1,10 +1,10 @@
 ﻿import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Linking, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
-import { isPublicSlug, type decodeStoreDetail } from '../../api/marketplace';
+import { isPublicSlug, type Ad, type decodeStoreDetail } from '../../api/marketplace';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
@@ -17,6 +17,7 @@ import { radius, space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
 import { AdCard, MarketImage } from './Cards';
 import { freshness, useClock } from './queries';
+import { StoreSections } from './StoreSections';
 
 type Store = ReturnType<typeof decodeStoreDetail>;
 const key = ['public', api.origin, 'storefront'] as const;
@@ -52,6 +53,8 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [offers, setOffers] = useState(false);
+  const list = useRef<FlatList<Ad>>(null);
+  const anchors = useRef<Record<string, number>>({});
   const discounts = root.discounts && offers;
   const initial = !category && !query && !discounts;
   const catalog = useInfiniteQuery({
@@ -72,9 +75,25 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
     });
   }, [catalog.data, now]);
   const fresh = online !== false && !catalog.isError && !storeFailed && now - catalog.dataUpdatedAt <= freshness;
+  const sections = root.design?.sections ?? [];
+  const catalogIndex = sections.findIndex(({ type }) => type === 'catalog');
+  const before = catalogIndex < 0 ? sections : sections.slice(0, catalogIndex);
+  const after = catalogIndex < 0 ? [] : sections.slice(catalogIndex + 1);
+  const story = sections.find(({ type, props }) => type === 'story' &&
+    (props.text || (Array.isArray(props.images) && props.images.length)));
+  function navigate(target: 'products' | 'story' | 'contact') {
+    if (target === 'story' && story && after.includes(story)) {
+      list.current?.scrollToEnd();
+      return;
+    }
+    const anchor = target === 'story' ? story?.id ?? 'products' : target;
+    list.current?.scrollToOffset({ offset: anchors.current[anchor] ?? 0 });
+  }
+  const measure = (id: string, y: number) => { anchors.current[id] = y; };
+  const sectionProps = { root, fresh: fresh && now - updatedAt <= freshness, now, discounts, chooseCategory: setCategory, navigate };
 
   return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-    <FlatList data={products} keyExtractor={(item) => item.id} numColumns={2} columnWrapperStyle={styles.columns}
+    <FlatList ref={list} data={products} keyExtractor={(item) => item.id} numColumns={2} columnWrapperStyle={styles.columns}
       contentContainerStyle={styles.content} refreshing={catalog.isRefetching}
       onRefresh={() => { if (online !== false) { refreshStore(); void catalog.refetch(); } }}
       onEndReached={() => { if (catalog.hasNextPage && !catalog.isFetching && !storeFailed && online !== false) void catalog.fetchNextPage(); }}
@@ -86,7 +105,7 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         {store.activity && <AppText color={colors.muted}>{store.activity}</AppText>}
         {root.location && <AppText color={colors.muted}>{root.location}</AppText>}
         {store.description && <AppText>{store.description}</AppText>}
-        <View style={styles.actions}>
+        <View style={styles.actions} onLayout={({ nativeEvent }) => measure('contact', nativeEvent.layout.y)}>
           <AppButton label="مشاركة المتجر" icon="share-social-outline" tone="secondary" onPress={() => {
             const url = 'https://souqak-yem.com/store/' + encodeURIComponent(store.slug);
             void Share.share({ title: store.name, message: store.name + '\n' + url }).catch(() => Alert.alert('تعذّرت المشاركة'));
@@ -94,7 +113,10 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
           {!!root.phone && !storeFailed && <AppButton label="اتصال" icon="call-outline" tone="secondary"
             onPress={() => void Linking.openURL('tel:' + root.phone).catch(() => Alert.alert('تعذّر فتح الاتصال'))} />}
         </View>
-        <AppText variant="subtitle">المنتجات</AppText>
+        <StoreSections {...sectionProps} sections={before} measure={measure} />
+        <View onLayout={({ nativeEvent }) => measure('products', nativeEvent.layout.y)}>
+          <AppText variant="subtitle">المنتجات</AppText>
+        </View>
         <AppInput label="بحث في المتجر" value={term} maxLength={100} icon="search-outline"
           onChangeText={setTerm} onSubmitEditing={() => setQuery(term.trim())} returnKeyType="search" />
         <AppButton label="بحث" tone="secondary" onPress={() => setQuery(term.trim())} />
@@ -110,7 +132,10 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         ? <ErrorState title="كتالوج المتجر غير متاح" description="تحقق من الاتصال ثم أعد المحاولة."
           onRetry={online === false ? undefined : () => { refreshStore(); void catalog.refetch(); }} />
         : catalog.isPending ? <LoadingState /> : <AppText>لا توجد منتجات مطابقة.</AppText>}
-      ListFooterComponent={catalog.isFetchingNextPage ? <LoadingState /> : undefined}
+      ListFooterComponent={<View style={styles.header}>
+        {catalog.isFetchingNextPage ? <LoadingState /> : null}
+        <StoreSections {...sectionProps} sections={after} measure={() => undefined} />
+      </View>}
       renderItem={({ item }) => <View style={styles.item}><AdCard ad={item} fresh={fresh} /></View>} />
   </SafeAreaView>;
 }
