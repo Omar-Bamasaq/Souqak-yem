@@ -1,7 +1,22 @@
 ﻿import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
-import { decodeAds, decodeCampaigns, decodeVerified } from '../src/api/marketplace.ts';
+import { decodeAdDetail, decodeAds, decodeCampaigns, decodeVerified } from '../src/api/marketplace.ts';
+
+test('listing specifications keep false, zero, and populated labels', () => {
+  const listing = decodeAdDetail({ _id: '000000000000000000000010', title: 'إعلان', attributes: [
+    { attributeId: { label: 'الضمان' }, value: false },
+    { attributeId: { name: 'المسافة' }, value: 0 },
+    { attributeId: { label: 'الألوان' }, value: ['أبيض', 'أسود'] },
+    { attributeId: { label: 'فارغ' }, value: '' },
+    { attributeId: '000000000000000000000020', value: 'مجهول' },
+  ] });
+  assert.deepEqual(listing.specifications, [
+    { label: 'الضمان', value: 'لا' },
+    { label: 'المسافة', value: '0' },
+    { label: 'الألوان', value: 'أبيض، أسود' },
+  ]);
+});
 import { collapsePages, publicImage, marketMoney } from '../src/features/marketplace/presentation.ts';
 
 const origin = 'http://127.0.0.1:5000';

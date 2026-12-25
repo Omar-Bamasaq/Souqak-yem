@@ -7,7 +7,7 @@ import { attachmentName, decodeConversation, decodeConversationId, decodeConvers
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
-  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
+  decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
   decodeSimilarAds, decodeStoreCatalog, decodeStoreDetail, decodeVerified,
   isPublicId, isPublicSlug, type CampaignPosition,
 } from './marketplace.ts';
@@ -123,7 +123,7 @@ export function createApiClient({
         .then((page) => ({ ...page, receivedAt: Date.now() }));
     },
     ad: (id: string, signal?: AbortSignal) => isPublicId(id)
-      ? read(`/api/ads/${id}`, decodeAd, signal) : Promise.reject(new ApiError('missing')),
+      ? read(`/api/ads/${id}`, decodeAdDetail, signal) : Promise.reject(new ApiError('missing')),
     similarAds: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/ads/${id}/similar?limit=8`, decodeSimilarAds, signal) : Promise.reject(new ApiError('missing')),
     listingComments: (id: string, page: number, signal?: AbortSignal) => isPublicId(id)

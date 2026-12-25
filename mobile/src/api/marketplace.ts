@@ -54,6 +54,26 @@ export function decodeAd(value: unknown) {
   };
 }
 export type Ad = ReturnType<typeof decodeAd>;
+export function decodeAdDetail(value: unknown) {
+  const ad = decodeAd(value);
+  const attributes = asRecord(value)?.attributes;
+  const specifications = Array.isArray(attributes) ? attributes.flatMap((raw) => {
+    const item = asRecord(raw);
+    const attribute = asRecord(item?.attributeId);
+    const label = str(attribute?.label) || str(attribute?.name);
+    const field = item?.value;
+    const values = Array.isArray(field) ? field : [field];
+    const display = values.flatMap((entry) => {
+      if (entry === true || entry === 'true') return ['نعم'];
+      if (entry === false || entry === 'false') return ['لا'];
+      if (typeof entry === 'number' && Number.isFinite(entry)) return [String(entry)];
+      const text = str(entry, 1000).trim();
+      return text ? [text] : [];
+    }).join('، ');
+    return label && display ? [{ label, value: display }] : [];
+  }) : [];
+  return { ...ad, specifications };
+}
 export const decodeSimilarAds = (value: unknown) => list(value, decodeAd, 8);
 export function decodeOwnAd(value: unknown) {
   const data = asRecord(value);

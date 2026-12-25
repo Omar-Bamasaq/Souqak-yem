@@ -166,6 +166,15 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
       </AppText>}
       {data.description ? <AppText>{data.description}</AppText> : null}
       {result.kind === 'ad' && <>
+        {result.data.specifications.length > 0 && <>
+          <AppText variant="subtitle">المواصفات</AppText>
+          {result.data.specifications.map((item, index) => <View key={item.label + index}
+            style={[styles.category, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <AppText color={colors.muted} style={styles.flex}>{item.label}</AppText>
+            <AppText variant="label" style={styles.flex}>{item.value}</AppText>
+          </View>)}
+        </>}
+        {fresh && result.data.delivery && <AppText color={colors.selected}>خدمة التوصيل متاحة</AppText>}
         {fresh && <FavoriteButton key={value} adId={value} />}
         {fresh && <AdReport key={value + '-report'} id={value} />}
         {fresh && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
