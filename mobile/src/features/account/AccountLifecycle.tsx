@@ -13,6 +13,7 @@ import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { useAppTheme } from '../../design/theme';
 import { space } from '../../design/tokens';
+import { localPerformance } from '../../performance/local-profile';
 
 type Page = 'register' | 'personal-recovery' | 'email-recovery' | 'email-recovery/reset' |
   'required-password' | 'profile' | 'change-password' | 'delete-account' | 'phone';
@@ -45,6 +46,7 @@ const statuses: Record<string, string> = {
 export function AccountPolicies() {
   const [error, setError] = useState(false);
   const open = (path: string) => {
+    if (localPerformance) { setError(true); return; }
     setError(false);
     void Linking.openURL('https://souqak-yem.com/' + path).catch(() => setError(true));
   };
@@ -52,7 +54,7 @@ export function AccountPolicies() {
     <View style={{ gap: space.sm }}>
       <AppButton label="الشروط والأحكام" tone="secondary" onPress={() => open('terms')} />
       <AppButton label="سياسة الخصوصية" tone="secondary" onPress={() => open('privacy')} />
-      {error && <AppText accessibilityRole="alert">تعذّر فتح الرابط.</AppText>}
+      {error && <AppText accessibilityRole="alert">{localPerformance ? 'الروابط الخارجية غير متاحة في نسخة قياس الأداء.' : 'تعذّر فتح الرابط.'}</AppText>}
     </View>
   );
 }

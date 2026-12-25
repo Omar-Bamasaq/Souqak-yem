@@ -6,11 +6,13 @@ import { AppText } from '../../components/AppText';
 import { AppIcon } from '../../components/AppIcon';
 import { useAppTheme } from '../../design/theme';
 import { useScreenFocused } from '../../navigation/focus';
+import { countRender } from '../../performance/local-profile';
 import { radius, size, space } from '../../design/tokens';
 import { MarketImage } from './Cards';
 import { freshness, useCampaign, useClock } from './queries';
 
 export const SponsoredSlot = memo(function SponsoredSlot({ position }: { position: CampaignPosition }) {
+  countRender('sponsored');
   const router = useRouter();
   const { colors } = useAppTheme();
   const focused = useScreenFocused();

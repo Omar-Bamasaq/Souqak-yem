@@ -47,7 +47,7 @@ export function useAdsFeed(criteria: Criteria = {}, home = false) {
   const headFlight = useRef(false);
   const query = useInfiniteQuery({
     queryKey: key, initialPageParam: first, staleTime: Infinity, gcTime: 5 * 60_000,
-    enabled: focused && online !== false, structuralSharing: false,
+    enabled: focused && online !== false,
     queryFn: ({ pageParam, signal }) => api.ads({ ...criteria, ...pageParam }, signal),
     getNextPageParam: (last) => last.page < Math.min(last.pages, 100)
       ? { page: last.page + 1, revision: last.revision } : undefined,
@@ -88,23 +88,14 @@ export function useAdsFeed(criteria: Criteria = {}, home = false) {
   refreshRef.current = refresh;
   const last = query.data?.pages.at(-1);
   const firstPage = query.data?.pages[0];
-  const [confirmedAt, setConfirmedAt] = useState(0);
-  const firstPageRef = useRef<AdsPage | undefined>(undefined);
   useEffect(() => {
-    if (!firstPage) return;
-    if (firstPageRef.current !== firstPage) {
-      firstPageRef.current = firstPage;
-      const time = Date.now();
-      setConfirmedAt(time);
-      if (home && api.origin) {
-        // The offline preview omits commercial and account fields.
-        const items = firstPage.items.map(({ id, title, images, adType, expiresAt }) => ({
-          _id: id, title, images: images.slice(0, 1), adType,
-          expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
-        }));
-        void writePublicFile('nat005-home', { origin: api.origin, time, page: { ...firstPage, items } });
-      }
-    }
+    if (!home || !firstPage || !api.origin) return;
+    // The offline preview omits commercial and account fields.
+    const items = firstPage.items.map(({ id, title, images, adType, expiresAt }) => ({
+      _id: id, title, images: images.slice(0, 1), adType,
+      expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+    }));
+    void writePublicFile('nat005-home', { origin: api.origin, time: firstPage.receivedAt, page: { ...firstPage, items } });
   }, [firstPage, home]);
 
   useEffect(() => {
@@ -146,7 +137,7 @@ export function useAdsFeed(criteria: Criteria = {}, home = false) {
 
   const pages = query.data?.pages;
   const items = useMemo(() => collapsePages(pages ?? (snapshot ? [snapshot] : [])), [pages, snapshot]);
-  return { ...query, items, refresh, refreshing, refreshFailed, confirmedAt, online };
+  return { ...query, items, refresh, refreshing, refreshFailed, confirmedAt: firstPage?.receivedAt ?? 0, online };
 }
 
 export function useMarketplaceSections(enabled: boolean, section?: 'stores' | 'auctions') {

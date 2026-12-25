@@ -7,9 +7,11 @@ import { AppIcon } from '../../components/AppIcon';
 import { AppText } from '../../components/AppText';
 import { useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
+import { countRender } from '../../performance/local-profile';
 import { auctionTime, marketMoney, marketPriceParts, publicImage } from './presentation';
 
 export const MarketImage = memo(function MarketImage({ image = '', full = false }: { image?: string; full?: boolean }) {
+  countRender('image');
   const { colors } = useAppTheme();
   const [failed, setFailed] = useState(0);
   const original = publicImage(api.origin, image, 'full');
@@ -37,6 +39,7 @@ const conditionLabel: Record<string, string> = { new: 'جديد', used: 'مست�
 export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horizontal = false }: {
   ad: Ad; fresh: boolean; sponsored?: boolean; horizontal?: boolean;
 }) {
+  countRender('ad');
   const router = useRouter();
   const { colors, scheme } = useAppTheme();
   const price = fresh ? (ad.onContact ? 'السعر عند التواصل' : marketMoney(ad.price, ad.currency)) : '';
@@ -143,6 +146,7 @@ export const StoreCard = memo(function StoreCard({ store, verified, compact = fa
 });
 
 export function AuctionCard({ auction, now, inShelf = false }: { auction: Auction; now: number; inShelf?: boolean }) {
+  countRender('auctionCard');
   const { colors } = useAppTheme();
   const router = useRouter();
   return (

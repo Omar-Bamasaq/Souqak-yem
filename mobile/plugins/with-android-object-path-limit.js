@@ -1,6 +1,6 @@
 const { withProjectBuildGradle } = require('expo/config-plugins');
 
-module.exports = function withAndroidObjectPathLimit(config) {
+module.exports = function withAndroidObjectPathLimit(config, { applicationObjectPathMax = 254 } = {}) {
   return withProjectBuildGradle(config, (config) => {
     const objectPathLimit = '-DCMAKE_OBJECT_PATH_MAX=245';
     if (config.modResults.contents.includes(objectPathLimit)) {
@@ -21,7 +21,7 @@ if (System.getProperty('os.name').startsWith('Windows')) {
                 project.androidComponents.finalizeDsl { android ->
                     if (pluginId == 'com.android.application') {
                         android.externalNativeBuild.cmake.buildStagingDirectory = new File(rootProject.projectDir.parentFile, '.cxx')
-                        android.defaultConfig.externalNativeBuild.cmake.arguments '-DCMAKE_OBJECT_PATH_MAX=254'
+                        android.defaultConfig.externalNativeBuild.cmake.arguments '-DCMAKE_OBJECT_PATH_MAX=${applicationObjectPathMax}'
                     } else if (android.externalNativeBuild.cmake.path != null) {
                         android.defaultConfig.externalNativeBuild.cmake.arguments '${objectPathLimit}'
                     }

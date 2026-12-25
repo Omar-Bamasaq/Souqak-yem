@@ -10,14 +10,15 @@ import {
 type Transport = (url: string, options: RequestInit) => Promise<Pick<Response, 'ok' | 'status' | 'headers' | 'json'>>;
 
 export function createApiClient({
-  configuredOrigin, development, transport, timeout = 8000,
+  configuredOrigin, development, localPerformance = false, transport, timeout = 8000,
 }: {
   configuredOrigin?: string;
   development: boolean;
+  localPerformance?: boolean;
   transport: Transport;
   timeout?: number;
 }) {
-  const origin = resolveApiOrigin(configuredOrigin, development);
+  const origin = resolveApiOrigin(configuredOrigin, development, localPerformance);
   let rateLimitedUntil = 0;
 
   async function read<T>(

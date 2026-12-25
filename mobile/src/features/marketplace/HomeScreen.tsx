@@ -11,6 +11,7 @@ import { AppText } from '../../components/AppText';
 import { usePublicCategories } from '../../data/public-queries';
 import { useAppTheme } from '../../design/theme';
 import { useScreenFocused } from '../../navigation/focus';
+import { countRender, localPerformance, markPerformance } from '../../performance/local-profile';
 import type { Ad, CampaignPosition } from '../../api/marketplace';
 import { AdCard, AuctionCard, StoreCard } from './Cards';
 import { Gradient, HomeTrustCards, InFeedPromotion, ServiceCarousel } from './HomePromotions';
@@ -91,6 +92,7 @@ const MarketNav = memo(function MarketNav() {
 const HomeHeader = memo(function HomeHeader({ notice, promotionsVisible, onPromotionsLayout }: {
   notice?: string; promotionsVisible: boolean; onPromotionsLayout: (height: number) => void;
 }) {
+  countRender('header');
   const router = useRouter();
   const { colors, scheme } = useAppTheme();
   const [servicesOpen, setServicesOpen] = useState(false);
@@ -223,6 +225,7 @@ function VerifiedShelf({ query, online, onPress, colors }: {
 function EndingAuctions({ query, online, visible }: {
   query: ReturnType<typeof useMarketplaceSections>['auctions']; online: boolean | null; visible: boolean;
 }) {
+  countRender('auctionShelf');
   const router = useRouter();
   const { colors } = useAppTheme();
   const now = useClock(1000, visible && Boolean(query.data?.some(({ endAt }) => endAt > Date.now())));
@@ -254,6 +257,7 @@ const rowKey = (item: Row) => item.key;
 export function MarketplaceFeed({ home = false, category, search, featured, heading }: {
   home?: boolean; category?: string; search?: string; featured?: boolean; heading?: ReactNode;
 }) {
+  countRender('feed');
   const { colors, scheme } = useAppTheme();
   const [promotionsVisible, setPromotionsVisible] = useState(true);
   const promotionBottom = useRef(0);
@@ -274,21 +278,35 @@ export function MarketplaceFeed({ home = false, category, search, featured, head
     updateVisibility();
   }, [updateVisibility]);
   const feed = useAdsFeed({ category, search, featured }, home);
+  const pages = feed.data?.pages;
+  const hasAds = Boolean(pages?.[0]?.items.length);
+  useEffect(() => {
+    if (!localPerformance || !home) return;
+    const frame = requestAnimationFrame(() => {
+      markPerformance('home');
+      if (hasAds) markPerformance('ads-ready');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [home, hasAds]);
   const now = Date.now();
   const deadlines = useMemo(() => [
     feed.confirmedAt + freshness,
-    ...(feed.data?.pages.flatMap((page) => [page.receivedAt + freshness]) ?? []),
+    ...(pages?.map((page) => page.receivedAt + freshness) ?? []),
     ...feed.items.flatMap(({ expiresAt, sponsoredUntil }) => [expiresAt ?? 0, sponsoredUntil ?? 0]),
-  ], [feed.confirmedAt, feed.data?.pages, feed.items]);
+  ], [feed.confirmedAt, pages, feed.items]);
   useDeadline(deadlines.reduce<number | undefined>((next, time) =>
     time > now && (next === undefined || time < next) ? time : next, undefined));
   const fresh = feed.online !== false && !feed.isRefetchError && !feed.refreshFailed &&
     feed.confirmedAt > 0 && now - feed.confirmedAt < freshness;
   const notice = feed.online === false ? 'لا يوجد اتصال. الأسعار والتوفر غير مؤكّدين.'
     : feed.isError || feed.refreshFailed ? 'تعذّر تحديث السوق. الأسعار والتوفر غير مؤكّدين.' : undefined;
-  const freshIds = useMemo(() => new Set(fresh ? feed.data?.pages
-    .filter((page) => now - page.receivedAt < freshness)
-    .flatMap((page) => page.items.map(({ id }) => id)) : []), [feed.data?.pages, fresh, now]);
+  const expiredPageThrough = pages?.reduce((latest, page) => page.receivedAt + freshness <= now
+    ? Math.max(latest, page.receivedAt) : latest, -1) ?? -1;
+  const freshIds = useMemo(() => new Set(fresh ? pages
+    ?.filter((page) => page.receivedAt > expiredPageThrough)
+    .flatMap((page) => page.items.map(({ id }) => id)) : []), [pages, fresh, expiredPageThrough]);
+  const endedSponsorshipThrough = feed.items.reduce((latest, ad) => ad.sponsoredUntil && ad.sponsoredUntil <= now
+    ? Math.max(latest, ad.sponsoredUntil) : latest, 0);
   const expiration = feed.items.reduce((previous, ad) => ad.expiresAt && ad.expiresAt <= now
     ? Math.max(previous, ad.expiresAt) : previous, 0);
   const rows = useMemo(() => {
@@ -303,11 +321,14 @@ export function MarketplaceFeed({ home = false, category, search, featured, head
     });
     return result;
   }, [category, expiration, feed.items, home]);
-  const renderRow: ListRenderItem<Row> = useCallback(({ item }) => <View style={styles.cell}>
-    {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
-      sponsored={item.ad.sponsoredUntil !== null && item.ad.sponsoredUntil > now} /> :
-      'promo' in item ? <InFeedPromotion kind={item.promo} /> : <SponsoredSlot position={item.position} />}
-  </View>, [freshIds, now]);
+  const renderRow: ListRenderItem<Row> = useCallback(({ item }) => {
+    countRender('row');
+    return <View style={styles.cell}>
+      {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
+        sponsored={item.ad.sponsoredUntil !== null && item.ad.sponsoredUntil > endedSponsorshipThrough} /> :
+        'promo' in item ? <InFeedPromotion kind={item.promo} /> : <SponsoredSlot position={item.position} />}
+    </View>;
+  }, [freshIds, endedSponsorshipThrough]);
   const next = () => {
     if (feed.hasNextPage && !feed.isFetching && !feed.refreshing && !feed.isFetchNextPageError &&
         feed.online !== false) void feed.fetchNextPage();

@@ -14,6 +14,8 @@
 
 للتجربة المعزولة شغّل `node mobile/scripts/local-api.mjs --auth-fixtures --market-fixtures` من جذر المستودع، ثم `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test mobile/scripts/test-marketplace.mjs` مع استمرار الخادم المحلي.
 
+لقياس نسخة Android محلية مستقلة، شغّل `node mobile/scripts/build-performance.mjs local` ثم `node mobile/scripts/measure-performance.mjs local 5` من جذر المستودع. اترك خادم البيانات الاصطناعية قيد التشغيل ووصل Galaxy M31 عبر USB. يستخدم البناء معرف `com.souqak.yem.perf` وحزمة Hermes مضمّنة وتوقيع التطوير المحلي. يحفظ البناء والتقارير في `mobile/.perf-build/` و`mobile/.expo/nat005-perf/`. عند نقص اعتماديات Gradle المثبتة استخدم الخيار `--download` لأمر البناء مرة واحدة.
+
 - `app/` لمسارات Expo Router، مع Native Stack في الجذر وTabs في `app/(tabs)/`.
 - `src/design/` لألوان المظهر ودلالات الحالات والمسافات والخطوط والحواف والظلال. يحمّل Expo Font وزني IBM Plex Sans Arabic المحليين من `assets/fonts/` مع ترخيص SIL OFL. [مصدر أصول الخط](https://github.com/google/fonts/tree/702964cf46bd1bf33d0745d24bbaac33edf8b8af/ofl/ibmplexsansarabic)
 - `src/components/` للمكونات المشتركة وحالات التحميل والفراغ والخطأ، و`src/features/foundation/` لمحتوى الشاشات التأسيسية.

@@ -22,6 +22,15 @@ test('development defaults to loopback; release permits only the known HTTPS ori
   await assert.rejects(client.categories(), { kind: 'configuration' });
 });
 
+test('the release performance profile accepts only the USB loopback origin', async () => {
+  assert.equal(resolveApiOrigin(undefined, false, true), developmentOrigin);
+  for (const configuredOrigin of ['https://api.souqak-yem.com', 'http://192.168.0.2:5000', 'http://127.0.0.1:8081']) {
+    const client = createApiClient({ development: false, localPerformance: true, configuredOrigin,
+      transport: () => assert.fail('unexpected network request') });
+    await assert.rejects(client.categories(), { kind: 'configuration' });
+  }
+});
+
 test('public paths send GET requests with cookies and redirects disabled', async () => {
   const calls = [];
   const client = makeClient(async (url, options) => {
