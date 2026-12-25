@@ -45,8 +45,10 @@ function isolateServer() {
     return connect.apply(this, args);
   };
   const listen = net.Server.prototype.listen;
-  net.Server.prototype.listen = function (port, callback) {
-    if (Number(port) !== apiPort) throw new Error('Unexpected listener in local API.');
+  net.Server.prototype.listen = function (options, callback) {
+    if (Number(options?.port) !== apiPort || options.host !== host) {
+      throw new Error('Unexpected listener in local API.');
+    }
     return listen.call(this, apiPort, host, callback);
   };
   globalThis.fetch = async () => { throw new Error('Outbound fetch is disabled in the local API.'); };
@@ -137,7 +139,7 @@ async function supervise() {
     server = spawn(process.execPath, [script, '--server'], {
       cwd: work,
       env: {
-        ...system, NODE_ENV: 'development', PORT: String(apiPort), MONGODB_URI: replicaUri,
+        ...system, NODE_ENV: 'development', HOST: host, PORT: String(apiPort), MONGODB_URI: replicaUri,
         JWT_SECRET: secrets.access, JWT_REFRESH_SECRET: secrets.refresh,
         PHONE_VERIFICATION_HMAC_SECRET: secrets.refresh,
         FRONTEND_ORIGIN: 'http://localhost:8081', FRONTEND_URL: 'http://localhost:8081',

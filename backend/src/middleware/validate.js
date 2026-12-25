@@ -1,8 +1,12 @@
 import Joi from "joi";
 
-export function validateBody(schema) {
+export function validateBody(schema, { noDefaults = false } = {}) {
   return (req, res, next) => {
-    const { error, value } = schema.validate(req.body, { abortEarly: false, stripUnknown: true });
+    const { error, value } = schema.validate(req.body, {
+      abortEarly: false,
+      stripUnknown: true,
+      noDefaults
+    });
     if (error) {
       return res.status(400).json({
         error: "Validation error",

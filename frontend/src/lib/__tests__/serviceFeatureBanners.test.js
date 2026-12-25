@@ -1,25 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getServicePageBanner, SERVICE_FEATURE_BANNERS } from "../serviceFeatureBanners.js";
+import {
+  getServiceCampaignPlacement,
+  isPaidPromotionPath,
+  SERVICE_CAMPAIGN_ROUTES,
+  PAID_PROMOTION_PATHS
+} from "../serviceCampaignRoutes.js";
 
-test("service banners point to existing service pages and use unique destinations", () => {
-  assert.equal(SERVICE_FEATURE_BANNERS.length, 11);
-  assert.equal(new Set(SERVICE_FEATURE_BANNERS.map(({ id }) => id)).size, 11);
-  assert.equal(new Set(SERVICE_FEATURE_BANNERS.map(({ to }) => to)).size, 11);
-  assert.ok(SERVICE_FEATURE_BANNERS.every(({ title, description, action, theme, details, servicePaths }) =>
-    title && description && action && theme && details.length === 3 && servicePaths.length > 0
-  ));
+test("migrated service pages map to distinct campaign placements", () => {
+  const keys = SERVICE_CAMPAIGN_ROUTES.map(({ key }) => key);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(keys.length >= 9);
+  for (const { key, paths = [], prefixes = [] } of SERVICE_CAMPAIGN_ROUTES) {
+    for (const route of paths) assert.equal(getServiceCampaignPlacement(route), key);
+    for (const prefix of prefixes) assert.equal(getServiceCampaignPlacement(`${prefix}123`), key);
+  }
 });
 
-test("service pages resolve to a detailed banner about the current service", () => {
-  for (const banner of SERVICE_FEATURE_BANNERS) {
-    for (const servicePath of banner.servicePaths) {
-      assert.equal(getServicePageBanner(servicePath), banner);
-    }
-  }
-  assert.equal(getServicePageBanner("/auctions/123"), SERVICE_FEATURE_BANNERS.find(({ id }) => id === "auctions"));
-  assert.equal(getServicePageBanner("/quote-requests/123"), SERVICE_FEATURE_BANNERS.find(({ id }) => id === "quote-requests"));
-  assert.equal(getServicePageBanner("/my-quote-offers"), SERVICE_FEATURE_BANNERS.find(({ id }) => id === "quote-requests"));
-  assert.equal(getServicePageBanner("/"), null);
-  assert.equal(getServicePageBanner("/not-a-service"), null);
+test("service campaign routes preserve paid-ad promotion as an independent experience", () => {
+  assert.equal(getServiceCampaignPlacement("/auctions/123"), "service.auctions");
+  assert.equal(getServiceCampaignPlacement("/quote-requests/123"), "service.quote-requests");
+  assert.equal(getServiceCampaignPlacement("/my-quote-offers"), "service.quote-requests");
+  assert.equal(getServiceCampaignPlacement("/"), null);
+  assert.equal(getServiceCampaignPlacement("/not-a-service"), null);
+  assert.ok(PAID_PROMOTION_PATHS.every(isPaidPromotionPath));
+  assert.equal(isPaidPromotionPath("/seller/subscriptions"), false);
 });

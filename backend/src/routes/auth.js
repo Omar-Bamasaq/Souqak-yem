@@ -23,6 +23,8 @@ import Withdrawal from "../models/Withdrawal.js";
 import Wallet from "../models/Wallet.js";
 import Ad from "../models/Ad.js";
 import ReferralEngine from "../engines/ReferralEngine.js";
+import { recordAdministrativeCampaignConversionSafely } from "../services/adminCampaignConversions.js";
+import { recordAdministrativeCampaignUserRegistrationSafely } from "../services/adminCampaignSequences.js";
 import { findEligibleStorePwa } from "./storePwaApp.js";
 import {
   ACCESS_COOKIE_TTL_MS,
@@ -382,8 +384,14 @@ router.post("/verify-email", (_req, res) => {
         verified: false,
         verifiedAt: null
       });
+      await recordAdministrativeCampaignUserRegistrationSafely({ userId: user._id });
       await ReferralEngine.ensureProfile(user._id);
       await ReferralEngine.claimAttribution(user._id, req.cookies?.souqak_referral);
+      await recordAdministrativeCampaignConversionSafely({
+        userId: user._id,
+        source: "phone_registration",
+        sourceId: user._id
+      });
     } else {
       user.isEmailVerified = true;
       user.verified = false;
@@ -885,6 +893,7 @@ export const registerByPhone = (native = false) => async (req, res) => {
       temporaryPassword: null,
       temporaryPasswordExpiresAt: null
     });
+    if (!native) await recordAdministrativeCampaignUserRegistrationSafely({ userId: user._id });
     await ReferralEngine.ensureProfile(user._id);
     const referralCode = native ? req.body.referralCode : req.cookies?.souqak_referral;
     if (referralCode) await ReferralEngine.claimAttribution(user._id, referralCode);
@@ -1307,6 +1316,50 @@ router.post("/unsubscribe", auth, async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.get("/campaign-push-consent", auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select("campaignPushConsent").lean();
+    res.json({
+      enabled: user?.campaignPushConsent?.enabled === true,
+      updatedAt: user?.campaignPushConsent?.updatedAt || null
+    });
+  } catch (error) {
+    console.error("Could not load campaign push consent", { name: error?.name || "Error" });
+    res.status(500).json({ error: "تعذر تحميل موافقة الإشعارات التسويقية." });
+  }
+});
+
+router.put("/campaign-push-consent", auth, async (req, res) => {
+  if (typeof req.body?.enabled !== "boolean") {
+    return res.status(400).json({ error: "يجب تحديد حالة موافقة الإشعارات التسويقية." });
+  }
+  try {
+    if (req.body.enabled) {
+      const hasSubscription = await User.exists({
+        _id: req.user.id,
+        "pushSubscriptions.0": { $exists: true }
+      });
+      if (!hasSubscription) {
+        return res.status(400).json({ error: "فعّل إشعارات المتصفح أولًا لإدارة موافقتك التسويقية." });
+      }
+    }
+    const updatedAt = new Date();
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: { "campaignPushConsent.enabled": req.body.enabled, "campaignPushConsent.updatedAt": updatedAt } },
+      { new: true }
+    ).select("campaignPushConsent").lean();
+    if (!user) return res.status(404).json({ error: "الحساب غير موجود." });
+    res.json({
+      enabled: user.campaignPushConsent?.enabled === true,
+      updatedAt: user.campaignPushConsent?.updatedAt || updatedAt
+    });
+  } catch (error) {
+    console.error("Could not update campaign push consent", { name: error?.name || "Error" });
+    res.status(500).json({ error: "تعذر تحديث موافقة الإشعارات التسويقية." });
   }
 });
 

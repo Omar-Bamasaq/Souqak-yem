@@ -17,7 +17,8 @@
     "prelaunch:indexes:verify": "node src/scripts/prelaunchIndexesVerify.js",
     "auth-sessions:indexes": "node src/scripts/authSessionIndexes.js",
     "backfill:store-legacy-cutoff": "node src/scripts/backfillStoreLegacyListingsCutoff.js",
-    "watermark:ads": "node src/scripts/applyAdWatermark.js"
+    "watermark:ads": "node src/scripts/applyAdWatermark.js",
+    "migrate:campaigns:legacy": "node src/scripts/migrateLegacyCampaignContent.js"
   },
   "dependencies": {
     "@sentry/node": "^7.114.0",

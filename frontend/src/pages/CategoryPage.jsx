@@ -18,6 +18,9 @@ import {
   isPublicCategoryIndexable
 } from "../../../shared/seoRules.mjs";
 import { createCategoryStructuredData } from "../lib/structuredData.js";
+import CampaignDeliveryCard from "../components/CampaignDeliveryCard.jsx";
+import AdministrativeCampaignPopup from "../components/AdministrativeCampaignPopup.jsx";
+import { useCampaignPlacement } from "../hooks/useCampaignPlacement.js";
 
 export default function CategoryPage() {
   const { slug, subSlug: routeSubSlug } = useParams();
@@ -238,6 +241,12 @@ export default function CategoryPage() {
     return category?.children?.find(c => c.slug === subSlug) || 
            (category?.slug === "purchase-orders" ? purchaseOrderMainCategories.find(c => c.slug === subSlug) : null);
   }, [category, subSlug, purchaseOrderMainCategories]);
+  const activeCategoryId = selectedSubcategory?.id || category?.id || null;
+  const categoryTop = useCampaignPlacement(
+    subSlug ? "category.subcategory" : "category.top",
+    activeCategoryId
+  );
+  const categoryFeed = useCampaignPlacement("category.feed", activeCategoryId);
 
   useEffect(() => {
     if (selectedSubcategory && category?.slug === "purchase-orders") {
@@ -592,6 +601,10 @@ export default function CategoryPage() {
           siteBaseUrl: resolveSiteBaseUrl(import.meta.env.PUBLIC_SITE_URL)
         }) : null}
       />
+      <AdministrativeCampaignPopup
+        placementKey="popup.category"
+        categoryId={activeCategoryId}
+      />
       {/* Breadcrumbs */}
       <nav className="flex items-center gap-2 text-xs text-gray-500 overflow-x-auto whitespace-nowrap pb-1">
         <Link to="/" className="hover:text-blue-600">الرئيسية</Link>
@@ -840,6 +853,15 @@ export default function CategoryPage() {
         </div>
       )}
 
+      {categoryTop.campaigns.map((campaign) => (
+        <CampaignDeliveryCard
+          key={`admin-category-top-${campaign.id}`}
+          campaign={campaign}
+          placement={subSlug ? "category.subcategory" : "category.top"}
+          categoryId={activeCategoryId}
+          recordEvent={categoryTop.recordEvent}
+        />
+      ))}
       <div className="flex flex-col gap-4 pt-3 lg:flex-row lg:gap-8 lg:pt-4">
         {/* Sidebar - Desktop Only */}
         <aside className="hidden lg:block w-72 flex-shrink-0 space-y-6">
@@ -877,6 +899,16 @@ export default function CategoryPage() {
                 {ads.map((ad, index) => (
                   <Fragment key={ad._id}>
                   {index === 4 && <SponsoredAdSlot position="category" />}
+                  {index === 6 && categoryFeed.campaigns.map((campaign) => (
+                    <CampaignDeliveryCard
+                      key={`admin-category-feed-${campaign.id}`}
+                      campaign={campaign}
+                      placement="category.feed"
+                      categoryId={activeCategoryId}
+                      recordEvent={categoryFeed.recordEvent}
+                      compact
+                    />
+                  ))}
                   <ProductCard
                     product={ad}
                     to={`/ad/${ad._id}`}

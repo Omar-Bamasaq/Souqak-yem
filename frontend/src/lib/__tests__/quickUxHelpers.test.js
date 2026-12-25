@@ -191,7 +191,7 @@ test("digital service label is unified without changing real payment text", () =
   assert.match(readSource("pages/Home.jsx"), /الخدمات الرقمية/);
   assert.match(readSource("components/NavBar.jsx"), /الخدمات الرقمية/);
   assert.match(readSource("pages/AccountHub.jsx"), /label: "الخدمات الرقمية"/);
-  assert.match(readSource("lib/serviceFeatureBanners.js"), /title: "الخدمات الرقمية وتمام باي"/);
+  assert.match(readSource("lib/serviceCampaignRoutes.js"), /service\.wallet-services/);
   assert.match(readSource("pages/WalletServices.jsx"), /خدمات الدفع الإلكتروني/);
 });
 

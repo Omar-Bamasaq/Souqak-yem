@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../components/Logo.jsx";
 import AdminNotificationBell from "../components/AdminNotificationBell.jsx";
 import { useApi } from "../api/axios.js";
 import { useChat } from "../store/ChatContext.jsx";
 import { useAuth } from "../store/AuthContext.jsx";
+import { isAdminCampaignPath, isCampaignDashboardPath } from "../lib/adminNavigation.js";
 
 export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -14,33 +15,7 @@ export default function AdminLayout() {
   const { socket } = useChat();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    fetchUnreadSupport();
-
-    if (socket) {
-      socket.on("support:new_message", () => {
-        fetchUnreadSupport();
-      });
-      socket.on("support:unread_count_update", () => {
-        fetchUnreadSupport();
-      });
-    }
-
-    return () => {
-      if (socket) {
-        socket.off("support:new_message");
-        socket.off("support:unread_count_update");
-      }
-    };
-  }, [socket]);
-
-  const fetchUnreadSupport = async () => {
-    try {
-      const res = await api.get("/support/admin/unread-count");
-      setUnreadSupport(res.data.count || 0);
-    } catch {}
-  };
+  const location = useLocation();
 
   useEffect(() => {
     const handler = (e) => {
@@ -58,6 +33,7 @@ export default function AdminLayout() {
 
   const [openSections, setOpenSections] = useState({
     market: false,
+    campaigns: false,
     finance: false,
     souqakServices: false,
     users: false,
@@ -67,6 +43,11 @@ export default function AdminLayout() {
   const toggleSection = (section) => {
     setOpenSections(prev => ({ ...prev, [section]: !prev[section] }));
   };
+
+  useEffect(() => {
+    if (!isAdminCampaignPath(location.pathname)) return;
+    setOpenSections(prev => prev.campaigns ? prev : { ...prev, campaigns: true });
+  }, [location.pathname]);
 
   const menuSections = [
     {
@@ -84,6 +65,25 @@ export default function AdminLayout() {
         { to: "/admin/governorates", label: "المحافظات" },
         { to: "/admin/cities", label: "المدن" },
         { to: "/admin/reports", label: "البلاغات" }
+      ]
+    },
+    {
+      id: "campaigns",
+      label: "إدارة الحملات",
+      icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 11l18-5-5 18-4-8-9-5zm9 5l5 5" /></svg>,
+      links: [
+        { to: "/admin/campaigns", label: "حملات سوقك" },
+        { to: "/admin/campaigns/calendar", label: "تقويم الحملات" },
+        { to: "/admin/campaigns/audiences", label: "الجماهير المحفوظة" },
+        { to: "/admin/campaigns/attention-settings", label: "حدود العرض" },
+        { to: "/admin/campaigns/analytics", label: "الإحصاءات والتقارير" },
+        { to: "/admin/campaigns/experiments", label: "اختبارات النسخ" },
+        { to: "/admin/campaigns/sequences", label: "تسلسل الحملات" },
+        { to: "/admin/campaigns/push", label: "إشعارات الحملات" },
+        { to: "/admin/campaign-media", label: "مكتبة وسائط الحملات" },
+        { to: "/admin/campaign-templates", label: "قوالب الحملات" },
+        { to: "/admin/campaigns/placements", label: "إدارة المساحات" },
+        { to: "/admin/campaigns/placements/map", label: "خريطة مساحات الحملات" }
       ]
     },
     {
@@ -168,6 +168,17 @@ export default function AdminLayout() {
       "/admin/dashboard": "dashboard",
       "/admin/support-inbox": "support_inbox",
       "/admin/ads": "ads",
+      "/admin/campaigns": "campaigns_read",
+      "/admin/campaigns/calendar": "campaigns_read",
+      "/admin/campaigns/audiences": "campaigns_read",
+      "/admin/campaigns/attention-settings": "campaigns_read",
+      "/admin/campaigns/analytics": "campaigns_read",
+      "/admin/campaigns/experiments": "campaigns_read",
+      "/admin/campaigns/sequences": "campaigns_read",
+      "/admin/campaign-media": "campaigns_read",
+      "/admin/campaign-templates": "campaigns_read",
+      "/admin/campaigns/placements": "campaigns_placements",
+      "/admin/campaigns/placements/map": "campaigns_placements",
       "/admin/auctions": "auctions",
       "/admin/sold-ads": "sold_ads",
       "/admin/archived-ads": "archived_ads",
@@ -201,12 +212,40 @@ export default function AdminLayout() {
     };
     const permission = pagePermissions[cleanPath];
     const legacyGroups = { ads: ["ads", "sold_ads", "archived_ads", "deleted_ads"], market: ["categories", "tags", "governorates", "cities"], finance: ["finance_hub", "escrow", "plans", "commissions", "withdrawals"], users: ["users", "phone_users", "password_reset_requests", "deleted_users", "managed_sellers"], support: ["support_inbox", "messaging"], reports: ["reports", "analytics", "platform_reviews", "brokerage", "referrals", "activity_logs", "recycle_bin"], system: ["system_health", "welcome_promotion", "settings"] };
+    if (cleanPath === "/admin/campaigns") {
+      return ["campaigns_read", "campaigns_write", "campaigns_publish", "campaigns_placements"]
+        .some((key) => supervisorPermissions.has(key));
+    }
+    if (cleanPath === "/admin/campaign-media" || cleanPath === "/admin/campaign-templates") {
+      return ["campaigns_read", "campaigns_write", "campaigns_publish", "campaigns_placements"]
+        .some((key) => supervisorPermissions.has(key));
+    }
     return supervisorPermissions.has(permission) || [...supervisorPermissions].some((value) => legacyGroups[value]?.includes(permission));
   };
   const visibleMenuSections = menuSections
     .map((section) => ({ ...section, links: section.links.filter((link) => permissionForLink(link.to) && (!link.adminOnly || user?.role === "admin")) }))
     .filter((section) => section.links.length > 0);
   const visibleNavLinks = navLinks.filter((link) => permissionForLink(link.to));
+  const canReadSupport = permissionForLink("/admin/support-inbox");
+
+  useEffect(() => {
+    if (!canReadSupport) return;
+    let active = true;
+    const refreshSupport = async () => {
+      try {
+        const { data } = await api.get("/support/admin/unread-count");
+        if (active) setUnreadSupport(data.count || 0);
+      } catch {}
+    };
+    refreshSupport();
+    socket?.on("support:new_message", refreshSupport);
+    socket?.on("support:unread_count_update", refreshSupport);
+    return () => {
+      active = false;
+      socket?.off("support:new_message", refreshSupport);
+      socket?.off("support:unread_count_update", refreshSupport);
+    };
+  }, [api, canReadSupport, socket]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-950 flex flex-col md:flex-row">
@@ -217,7 +256,7 @@ export default function AdminLayout() {
           <span className="font-black text-blue-600">لوحة الإدارة</span>
         </div>
         <div className="flex items-center gap-2">
-          <Link to="/admin/support-inbox" className="relative p-2 rounded-lg bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300">
+          {canReadSupport && <Link to="/admin/support-inbox" className="relative p-2 rounded-lg bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300">
             <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
             </svg>
@@ -226,10 +265,13 @@ export default function AdminLayout() {
                 {unreadSupport}
               </span>
             )}
-          </Link>
-          <AdminNotificationBell />
+          </Link>}
+          {user?.role === "admin" && <AdminNotificationBell />}
           <button 
             onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label={sidebarOpen ? "إغلاق قائمة الإدارة" : "فتح قائمة الإدارة"}
+            aria-expanded={sidebarOpen}
+            aria-controls="admin-sidebar"
             className="p-2 rounded-lg bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300"
           >
             {sidebarOpen ? (
@@ -254,9 +296,9 @@ export default function AdminLayout() {
       )}
 
       {/* Sidebar */}
-      <aside className={`
-        fixed md:sticky top-0 z-50 h-screen w-72 bg-white dark:bg-slate-900 border-l dark:border-slate-700 transition-transform duration-300 ease-in-out overflow-y-auto
-        ${sidebarOpen ? "translate-x-0" : "translate-x-full md:translate-x-0"}
+      <aside id="admin-sidebar" className={`
+        fixed md:sticky right-0 top-0 z-50 h-screen w-64 xl:w-72 bg-white dark:bg-slate-900 border-l dark:border-slate-700 transition-transform duration-300 ease-in-out overflow-y-auto
+        ${sidebarOpen ? "translate-x-0" : "invisible translate-x-full md:visible md:translate-x-0"}
       `}>
         <div className="p-6">
           <Link to="/" className="flex items-center gap-3 mb-8 group">
@@ -271,12 +313,15 @@ export default function AdminLayout() {
               <NavLink
                 key={link.to}
                 to={link.to}
+                end={link.to === "/admin/campaigns"
+                  ? location.pathname === "/admin/campaigns"
+                  : link.to.startsWith("/admin/campaign-") || link.to === "/admin/campaigns/placements/map"}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) => `
                   flex items-center justify-between px-4 py-3 rounded-xl text-sm font-bold transition-all mb-1
                   ${isActive 
                     ? "bg-blue-600 text-white shadow-lg shadow-blue-100 translate-x-1" 
-                    : "text-gray-500 hover:bg-gray-50 hover:text-gray-900"}
+                    : "text-gray-500 hover:bg-gray-50 hover:text-gray-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"}
                 `}
               >
                 <div className="flex items-center gap-3">
@@ -297,7 +342,8 @@ export default function AdminLayout() {
               <div key={section.id} className="mt-4">
                 <button
                   onClick={() => toggleSection(section.id)}
-                  className="flex w-full items-center justify-between px-4 py-3 text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+                  aria-expanded={Boolean(openSections[section.id])}
+                  className={`flex w-full items-center justify-between px-4 py-3 transition-colors ${section.id === "campaigns" && isAdminCampaignPath(location.pathname) ? "text-blue-600 dark:text-blue-400" : "text-gray-400 hover:text-gray-900 dark:hover:text-white"}`}
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex-shrink-0">{section.icon}</span>
@@ -321,6 +367,9 @@ export default function AdminLayout() {
                             ? "bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400" 
                             : "text-gray-500 hover:text-gray-900 dark:hover:text-slate-300"}
                         `}
+                        end={link.to === "/admin/campaigns"
+                          ? !isCampaignDashboardPath(location.pathname)
+                          : link.to.startsWith("/admin/campaigns") || link.to === "/admin/campaign-media" || link.to === "/admin/campaign-templates"}
                       >
                         {link.label}
                       </NavLink>
@@ -352,7 +401,7 @@ export default function AdminLayout() {
       <main className="flex-1 min-w-0 bg-gray-50/50 dark:bg-slate-950">
         {/* Desktop Header with Notifications */}
         <header className="hidden md:flex items-center justify-end gap-4 px-8 py-4 bg-white/80 dark:bg-slate-900/85 backdrop-blur-md border-b dark:border-slate-700 sticky top-0 z-20">
-          <Link 
+          {canReadSupport && <Link
             to="/admin/support-inbox" 
             className="relative p-2 rounded-xl bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600 transition-all active:scale-95"
             title="مراسلات الدعم"
@@ -365,11 +414,11 @@ export default function AdminLayout() {
                 {unreadSupport}
               </span>
             )}
-          </Link>
-          <AdminNotificationBell />
+          </Link>}
+          {user?.role === "admin" && <AdminNotificationBell />}
         </header>
 
-        <div className="p-4 md:p-8 max-w-7xl mx-auto">
+        <div className="w-full min-w-0 max-w-[1600px] mx-auto px-4 py-5 md:px-6 md:py-7 xl:px-8">
           <Outlet />
         </div>
       </main>

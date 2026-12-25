@@ -98,8 +98,8 @@ export default function Login() {
             <h3 className="text-2xl font-bold mb-2">{t("login.featuresTitle")}</h3>
             <p className="text-white/80 text-sm mb-6 shrink-0">كل ما تحتاجه لبيع وشراء آمن في اليمن</p>
             <div className="overflow-y-auto pr-2 custom-scrollbar space-y-4 max-h-[450px]">
-              {features.map((f) => (
-                <div key={f.key} className="flex items-start gap-3 p-3 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 transition-all duration-200 group text-right">
+              {features.map((f, index) => (
+                <div key={`${f.key}-${index}`} className="flex items-start gap-3 p-3 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 transition-all duration-200 group text-right">
                   <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0 group-hover:bg-white/30 transition-colors">
                     <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">{iconSvg(f.icon)}</svg>
                   </div>

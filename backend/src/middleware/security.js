@@ -50,6 +50,8 @@ export const securityHeaders = helmet({
 export const csrfProtection = (req, res, next) => {
   const safeMethods = ["GET", "HEAD", "OPTIONS"];
   if (safeMethods.includes(req.method)) {
+    // Only the bootstrap endpoint issues the cookie. Parallel read requests must not replace it.
+    if (req.method !== "GET" || req.path !== "/csrf-token") return next();
     const token = req.cookies?.csrfToken || crypto.randomBytes(32).toString("hex");
     req.csrfToken = token;
     if (!req.cookies?.csrfToken) {

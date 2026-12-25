@@ -47,6 +47,34 @@ The validator rejects non-indexable ads, duplicate IDs/slugs, incomplete categor
 
 An absent, invalid, stale (when a maximum age is configured), or incomplete snapshot must fail before page generation. Generate and validate an authorized local export separately before selecting local mode.
 
+## Synthetic local build verification
+
+For isolated build/regression checks only, `createSyntheticPrerenderSnapshot.mjs`
+can generate 22 clearly labeled synthetic categories and zero ads. It requires
+both `SEO_PRERENDER_TEST_MODE=true` and `SEO_PRERENDER_DATA_SOURCE=local`,
+rejects production mode and paths inside the repository, validates the snapshot
+before exclusive publication, and never contacts an API or MongoDB. Its output
+must remain outside the checkout and must not be used for deployment or
+production data.
+
+PowerShell example from `frontend/`:
+
+```powershell
+$snapshot = Join-Path $env:TEMP "souqak-cam011-synthetic-seo.json"
+$env:SEO_PRERENDER_TEST_MODE = "true"
+$env:SEO_PRERENDER_DATA_SOURCE = "local"
+$env:SEO_PRERENDER_SNAPSHOT_PATH = $snapshot
+$env:SEO_PRERENDER_MAX_AGE_MS = "86400000"
+$env:PUBLIC_SITE_URL = "https://souqak-yem.com"
+node scripts/createSyntheticPrerenderSnapshot.mjs --output $snapshot
+npm run build
+Remove-Item -LiteralPath $snapshot
+```
+
+The generated build still runs Vite and the full prerender pipeline; the
+synthetic dataset exists only to validate route generation and must never be
+promoted as a release snapshot.
+
 ## Standalone public API exporter
 
 Run on a connected preparation machine **before** entering the offline build.
