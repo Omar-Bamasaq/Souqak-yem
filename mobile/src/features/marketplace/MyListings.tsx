@@ -101,6 +101,8 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
           {item.expiresAt && <AppText variant="caption">الانتهاء · {new Date(item.expiresAt).toLocaleDateString('ar')}</AppText>}
           {item.views !== null && <AppText variant="caption">المشاهدات · {item.views}</AppText>}
           <View style={styles.actions}>
+            {!item.sold && !item.archived && <AppButton label="تعديل" tone="secondary" disabled={disabled}
+              onPress={() => router.push({ pathname: '/market/edit-listing/[id]', params: { id: item.id } })} />}
             {publication && !item.archived && (item.status === 'approved' || item.sold) &&
               <AppButton label={actions.archive} tone="secondary" disabled={disabled} onPress={() => confirm(item, 'archive')} />}
             {publication && ['rejected', 'expired'].includes(item.status) &&

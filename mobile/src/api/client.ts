@@ -6,7 +6,7 @@ import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilte
 import { decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import {
-  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeOwnAd, decodeSimilarAds, decodeStoreDetail, decodeVerified,
+  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd, decodeSimilarAds, decodeStoreDetail, decodeVerified,
   isPublicId, isPublicSlug, type CampaignPosition,
 } from './marketplace.ts';
 
@@ -195,6 +195,15 @@ export function createApiClient({
       }, signal, false, { bearer }),
     createListing: (formData: FormData, bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/listings', decodeOwnAd, signal, false, { bearer, formData }),
+    listingEditor: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/listings/${id}`, decodeListingEditor, signal, false, { bearer })
+      : Promise.reject(new ApiError('missing')),
+    updateListing: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/listings/${id}/edit`, decodeOwnAd, signal, false, { bearer, formData })
+      : Promise.reject(new ApiError('missing')),
+    removeListingImage: (id: string, filename: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/listings/${id}/images/remove`, decodeOwnAd, signal, false, { bearer, body: { filename } })
+      : Promise.reject(new ApiError('missing')),
     ownAdAction: (id: string, action: 'archive' | 'republish' | 'delete', bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/listings/${id}/${action}`, (value) => {
         if (action !== 'delete') { decodeOwnAd(value); return; }

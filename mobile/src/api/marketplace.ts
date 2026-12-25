@@ -60,6 +60,34 @@ export function decodeOwnAd(value: unknown) {
     sold: data?.sold === true || data?.status === 'sold', publishedAt: date(data?.publishedAt),
     views: number(data?.views) ?? number(data?.viewCount) };
 }
+export function decodeListingEditor(value: unknown) {
+  const data = asRecord(value) ?? {};
+  const ad = decodeOwnAd(value);
+  const reference = (id: unknown) => {
+    const key = asRecord(id)?._id ?? id;
+    return isPublicId(key) ? key : '';
+  };
+  const contacts = asRecord(data.contactInfo);
+  const attributes: Record<string, string> = {};
+  if (Array.isArray(data.attributes)) {
+    for (const entry of data.attributes) {
+      const item = asRecord(entry);
+      const id = reference(item?.attributeId);
+      const value = item?.value;
+      if (id && (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')) {
+        attributes['attr_' + id] = String(value);
+      }
+    }
+  }
+  return { ...ad, form: {
+    ...attributes, title: ad.title, description: ad.description, adType: ad.adType,
+    price: typeof data.price === 'number' ? String(data.price) : '', currency: ad.currency ?? 'YER_ADEN',
+    category: reference(data.categoryId), governorate: reference(data.governorateId), city: reference(data.cityId),
+    condition: ad.condition, onContact: ad.onContact ? '1' : '', negotiable: data.negotiable === true ? '1' : '',
+    phone: contacts?.showPhone === true ? str(contacts.phone) : '',
+    whatsapp: contacts?.showWhatsApp === true ? str(contacts.whatsapp) : '',
+  } };
+}
 export function decodeAds(value: unknown) {
   const data = asRecord(value);
   const page = number(data?.page);

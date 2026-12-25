@@ -460,7 +460,7 @@ router.get("/search-suggestions", async (req, res) => {
   }
 });
 
-router.get("/:id/owner", auth, requireRole(["seller", "user"]), async (req, res) => {
+export async function readOwnAd(req, res) {
   try {
     const ad = await Ad.findById(req.params.id)
       .populate("governorateId", "name")
@@ -476,12 +476,11 @@ router.get("/:id/owner", auth, requireRole(["seller", "user"]), async (req, res)
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.patch(
-  "/:id",
-  auth,
-  requireRole(["seller", "user"]),
+router.get("/:id/owner", auth, requireRole(["seller", "user"]), readOwnAd);
+
+export const adEditingPipeline = [
   protectSensitiveFields,
   uploadAdImages.array("images", 10),
   processImages(),
@@ -824,7 +823,9 @@ router.patch(
       res.status(400).json({ error: error?.message || "Update error" });
     }
   }
-);
+];
+
+router.patch("/:id", auth, requireRole(["seller", "user"]), ...adEditingPipeline);
 
 router.patch("/:id/unfeature", auth, requireRole(["seller"]), async (req, res) => {
   try {
@@ -1993,17 +1994,7 @@ router.patch(
   republishAd
 );
 
-router.delete(
-  "/:id/images/:filename",
-  auth,
-  requireRole(["seller", "user"]),
-  validateParams(
-    Joi.object({
-      id: Joi.string().length(24).hex().required(),
-      filename: Joi.string().pattern(/^[A-Za-z0-9_.-]+$/).required()
-    })
-  ),
-  async (req, res) => {
+export async function removeAdImage(req, res) {
   try {
     const { id, filename } = req.params;
     const ad = await Ad.findById(id);
@@ -2024,7 +2015,20 @@ router.delete(
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-  });
+}
+
+router.delete(
+  "/:id/images/:filename",
+  auth,
+  requireRole(["seller", "user"]),
+  validateParams(
+    Joi.object({
+      id: Joi.string().length(24).hex().required(),
+      filename: Joi.string().pattern(/^[A-Za-z0-9_.-]+$/).required()
+    })
+  ),
+  removeAdImage
+);
 
 // Delete ad -> Soft delete instead of hard delete
 export async function deleteAd(req, res) {

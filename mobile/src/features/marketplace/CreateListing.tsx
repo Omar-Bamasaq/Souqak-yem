@@ -1,24 +1,27 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Alert, Image, StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
 import { ApiError } from '../../api/errors';
+import { isPublicId, type decodeListingEditor } from '../../api/marketplace';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
-import { LoadingState } from '../../components/ScreenStates';
+import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
 import { readListingDraft, saveListingDraft, type ListingForm } from './listing-draft';
+import { MarketImage } from './Cards';
 
 type SelectedImage = { uri: string; width: number; height: number };
+type ExistingListing = ReturnType<typeof decodeListingEditor>;
 const currencies = [
   { id: 'YER_ADEN', name: 'ريال يمني (عدن)' }, { id: 'YER_SANAA', name: 'ريال يمني (صنعاء)' },
   { id: 'SAR', name: 'ريال سعودي' }, { id: 'USD', name: 'دولار' },
@@ -52,14 +55,32 @@ export function CreateListingScreen() {
   return <Composer key={state.user.id} userId={state.user.id} />;
 }
 
-function Composer({ userId }: { userId: string }) {
+export function EditListingScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { state, session } = useAuth();
+  const { online } = useDataState();
+  const userId = state.kind === 'authenticated' ? state.user.id : null;
+  const query = useQuery({ queryKey: ['private', 'native', userId, 'listing-editor', id],
+    enabled: !!userId && isPublicId(id) && online !== false,
+    queryFn: ({ signal }) => session.read((token) => api.listingEditor(id!, token, signal)) });
+  if (!userId || !isPublicId(id) || online === false || query.isError) return <AppScreen standalone>
+    <ErrorState title="تعذّر فتح الإعلان للتعديل" description="تحقق من الاتصال وصلاحية حسابك للوصول إلى الإعلان."
+      onRetry={userId && isPublicId(id) && online !== false ? () => void query.refetch() : undefined} />
+  </AppScreen>;
+  if (query.isPending) return <AppScreen standalone><LoadingState /></AppScreen>;
+  if (query.data.archived || query.data.sold) return <AppScreen standalone><AppText>هذا الإعلان غير متاح للتعديل.</AppText></AppScreen>;
+  return <Composer key={userId + ':' + id} userId={userId} existing={query.data} />;
+}
+
+function Composer({ userId, existing }: { userId: string; existing?: ExistingListing }) {
   const { session } = useAuth();
   const { colors } = useAppTheme();
   const { online } = useDataState();
   const router = useRouter();
   const client = useQueryClient();
-  const [form, setForm] = useState<ListingForm>(blank);
+  const [form, setForm] = useState<ListingForm>(() => existing?.form ?? blank());
   const [images, setImages] = useState<SelectedImage[]>([]);
+  const [oldImages, setOldImages] = useState(existing?.images ?? []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [phoneRequired, setPhoneRequired] = useState(false);
@@ -67,6 +88,7 @@ function Composer({ userId }: { userId: string }) {
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const category = form.subcategory || form.category;
   const sell = form.adType === 'sell';
+  const imageLimit = Math.max(0, 10 - oldImages.length);
   const key = ['public', api.origin, 'listing-options'];
   const categories = useQuery({ queryKey: [...key, 'categories'], enabled: !!form.adType && online !== false,
     queryFn: ({ signal }) => api.categories(signal) });
@@ -79,10 +101,10 @@ function Composer({ userId }: { userId: string }) {
   const cities = useQuery({ queryKey: [...key, 'cities', form.governorate], enabled: !!form.governorate && online !== false,
     queryFn: ({ signal }) => api.cities(form.governorate, signal) });
   const draft = useQuery({ queryKey: ['private', 'native', userId, 'listing-draft'],
-    queryFn: async () => (await readListingDraft(userId)) ?? null, retry: false });
+    queryFn: async () => (await readListingDraft(userId)) ?? null, retry: false, enabled: !existing });
 
   async function chooseImages(camera: boolean) {
-    if (editing.current || images.length >= 10) return;
+    if (editing.current || images.length >= imageLimit) return;
     editing.current = true;
     setBusy(true);
     setMessage('');
@@ -92,8 +114,8 @@ function Composer({ userId }: { userId: string }) {
         return;
       }
       const result = camera ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'] })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 10 - images.length });
-      if (!result.canceled) setImages((current) => [...current, ...result.assets].slice(0, 10));
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: imageLimit - images.length });
+      if (!result.canceled) setImages((current) => [...current, ...result.assets].slice(0, imageLimit));
     } catch {
       setMessage('تعذّر فتح الصور. أعد المحاولة.');
     } finally {
@@ -106,7 +128,7 @@ function Composer({ userId }: { userId: string }) {
     if (editing.current || online === false) return;
     const price = form.onContact === '1' ? 0 : Number(form.price || 0);
     if (form.title?.trim().length < 3 || !form.title || !category || !form.governorate || !form.city ||
-        !Number.isFinite(price) || price < 0 || (sell && (!images.length || (!form.onContact && price === 0)))) {
+        !Number.isFinite(price) || price < 0 || (sell && (!images.length && !oldImages.length || (!form.onContact && price === 0)))) {
       setMessage('أكمل العنوان والفئة والموقع. يتطلب إعلان البيع صورة وسعرًا عند عرض السعر.');
       return;
     }
@@ -131,19 +153,43 @@ function Composer({ userId }: { userId: string }) {
       for (const [name, value] of Object.entries(fields)) formData.append(name, value);
       for (const [name, flag] of [['phone', 'showPhone'], ['whatsapp', 'showWhatsApp']]) {
         if (form[name]?.trim()) { formData.append(flag, 'true'); formData.append(name, form[name].trim()); }
+        else if (existing) formData.append(flag, 'false');
       }
       const values = attributes.data?.flatMap(({ id }) => form['attr_' + id]?.trim()
         ? [{ attributeId: id, value: form['attr_' + id].trim() }] : []);
       if (values?.length) formData.append('attributes', JSON.stringify(values));
       await appendImages(formData, images);
-      await session.mutate((token, signal) => api.createListing(formData, token, signal));
+      await session.mutate((token, signal) => existing
+        ? api.updateListing(existing.id, formData, token, signal) : api.createListing(formData, token, signal));
       void client.invalidateQueries({ queryKey: ['private', 'native', userId, 'own-listings'] });
-      setForm(blank());
-      setImages([]);
-      router.push('/market/my-listings');
+      if (existing) {
+        client.removeQueries({ queryKey: ['private', 'native', userId, 'listing-editor', existing.id] });
+        router.dismissTo('/market/my-listings');
+      } else {
+        setForm(blank());
+        setImages([]);
+        router.push('/market/my-listings');
+      }
     } catch (error) {
       setPhoneRequired(error instanceof ApiError && error.code === 'PHONE_VERIFICATION_REQUIRED');
       setMessage(error instanceof Error ? error.message : 'تعذّر إرسال الإعلان.');
+    } finally {
+      editing.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function removeImage(filename: string) {
+    if (!existing || editing.current || online === false) return;
+    editing.current = true;
+    setBusy(true);
+    setMessage('');
+    try {
+      const updated = await session.mutate((token, signal) => api.removeListingImage(existing.id, filename, token, signal));
+      setOldImages(updated.images);
+      void client.invalidateQueries({ queryKey: ['private', 'native', userId, 'own-listings'] });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'تعذّر حذف الصورة.');
     } finally {
       editing.current = false;
       setBusy(false);
@@ -154,8 +200,9 @@ function Composer({ userId }: { userId: string }) {
     <AppInput label={label} value={form[name] ?? ''} onChangeText={(value) => set(name, value)}
       maxLength={maxLength} keyboardType={keyboardType} editable={!busy} multiline={name === 'description'} />;
   const optionsError = [categories, children, attributes, governorates, cities].some((query) => query.isError);
-  return <AppScreen>
-    <AppText variant="title" accessibilityRole="header">{form.adType ? (sell ? 'بيع غرض' : 'طلب غرض') : 'نوع الإعلان'}</AppText>
+  return <AppScreen standalone={!!existing}>
+    {existing && <AppButton label="رجوع" tone="secondary" onPress={() => router.back()} disabled={busy} />}
+    <AppText variant="title" accessibilityRole="header">{existing ? 'تعديل الإعلان' : form.adType ? (sell ? 'بيع غرض' : 'طلب غرض') : 'نوع الإعلان'}</AppText>
     {message && <AppText accessibilityRole="alert" color={colors.selected}>{message}</AppText>}
     {phoneRequired && <AppButton label="توثيق الهاتف من الحساب" onPress={() => router.push('/account')} />}
     {!form.adType ? <>
@@ -163,7 +210,7 @@ function Composer({ userId }: { userId: string }) {
       <AppButton label="طلب غرض" onPress={() => setForm(blank('order'))} />
       {draft.data && <AppButton label="استئناف مسودة الإعلان" tone="secondary" onPress={() => setForm(draft.data!)} />}
     </> : <>
-      <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => { setForm(blank()); setImages([]); }} />
+      {!existing && <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => { setForm(blank()); setImages([]); }} />}
       {field('title', 'عنوان الإعلان', 120)}
       {field('description', 'الوصف', 2000)}
       {optionsError && <AppButton label="إعادة تحميل الحقول" tone="secondary" disabled={busy || online === false}
@@ -202,16 +249,24 @@ function Composer({ userId }: { userId: string }) {
         disabled={busy} onPress={() => set('negotiable', form.negotiable ? '' : '1')} />
       {field('phone', 'رقم الهاتف الظاهر للتواصل، اختياري', 24, 'phone-pad')}
       {field('whatsapp', 'رقم واتساب الظاهر للتواصل، اختياري', 24, 'phone-pad')}
+      {oldImages.map((image, index) => <View key={image + index} style={styles.photoRow}>
+        <View style={styles.photo}><MarketImage image={image} /></View>
+        <AppButton label="حذف الصورة المنشورة" tone="secondary" disabled={busy || online === false}
+          onPress={() => Alert.alert('حذف الصورة المنشورة؟', undefined, [
+            { text: 'إلغاء', style: 'cancel' },
+            { text: 'حذف', style: 'destructive', onPress: () => void removeImage(image) },
+          ])} />
+      </View>)}
       {images.map((image, index) => <View key={image.uri + index} style={styles.photoRow}>
         <Image source={{ uri: image.uri }} style={styles.photo} accessibilityLabel={`الصورة ${index + 1}`} />
         <AppButton label="إزالة الصورة" tone="secondary" disabled={busy}
           onPress={() => setImages((current) => current.filter((_, position) => position !== index))} />
       </View>)}
-      <AppButton label="اختيار صور" icon="images-outline" tone="secondary" disabled={busy || images.length >= 10}
+      <AppButton label="اختيار صور" icon="images-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
         onPress={() => void chooseImages(false)} />
-      <AppButton label="التقاط صورة" icon="camera-outline" tone="secondary" disabled={busy || images.length >= 10}
+      <AppButton label="التقاط صورة" icon="camera-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
         onPress={() => void chooseImages(true)} />
-      <AppButton label="حفظ مسودة الحقول" tone="secondary" disabled={busy} onPress={() => {
+      {!existing && <AppButton label="حفظ مسودة الحقول" tone="secondary" disabled={busy} onPress={() => {
         if (editing.current) return;
         editing.current = true;
         setBusy(true);
@@ -219,8 +274,9 @@ function Composer({ userId }: { userId: string }) {
           client.setQueryData(['private', 'native', userId, 'listing-draft'], form);
           setMessage('حُفظت حقول المسودة على الجهاز. يمكن اختيار الصور مرة أخرى عند استئنافها.');
         }).catch(() => setMessage('تعذّر حفظ المسودة.')).finally(() => { editing.current = false; setBusy(false); });
-      }} />
-      <AppButton label="إرسال الإعلان للمراجعة" disabled={online === false} loading={busy} onPress={() => void publish()} />
+      }} />}
+      <AppButton label={existing ? 'حفظ التعديلات' : 'إرسال الإعلان للمراجعة'}
+        disabled={online === false} loading={busy} onPress={() => void publish()} />
     </>}
   </AppScreen>;
 }

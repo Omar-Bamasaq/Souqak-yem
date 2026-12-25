@@ -15,7 +15,10 @@ import {
 } from "./auth.js";
 import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "./phoneVerification.js";
 import { favoriteStatus, listFavorites, toggleFavorite } from "./favorites.js";
-import { adCreationPipeline, adReportLimit, closeAd, deleteAd, listOwnAds, reportAd, republishAd, validateAdReport } from "./ads.js";
+import {
+  adCreationPipeline, adEditingPipeline, adReportLimit, closeAd, deleteAd, listOwnAds, readOwnAd,
+  removeAdImage, reportAd, republishAd, validateAdReport,
+} from "./ads.js";
 import {
   conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
   openAdConversation, requireConversationParticipant, sendConversationMessage,
@@ -57,7 +60,7 @@ router.use((req, res, next) => {
     return fail(res, 403, "NATIVE_REQUEST_REQUIRED");
   }
   if (req.method === "POST" && !req.is("application/json") &&
-      !(req.path === "/listings" && req.is("multipart/form-data"))) {
+      !(/^\/listings(?:\/[a-f\d]{24}\/edit)?$/i.test(req.path) && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
   next();
@@ -182,6 +185,13 @@ router.post("/listings/:id/archive", requireSession, resourceId, emptyBody, requ
   (req, res) => { req.body.reason = "archive"; return closeAd(req, res); });
 router.post("/listings/:id/republish", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing, republishAd);
 router.post("/listings/:id/delete", requireSession, resourceId, emptyBody, requireOwnListing, deleteAd);
+const requireListingEditor = (req, res, next) => ["user", "seller", "admin"].includes(req.account.role)
+  ? next() : fail(res, 403, "LISTING_ROLE_REQUIRED");
+router.get("/listings/:id", requireSession, resourceId, requireListingEditor, requireOwnListing, readOwnAd);
+router.post("/listings/:id/edit", requireSession, resourceId, requireListingEditor, requireOwnListing, ...adEditingPipeline);
+router.post("/listings/:id/images/remove", requireSession, resourceId, requireListingEditor, requireOwnListing,
+  body(z.strictObject({ filename: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]+$/).max(255) })),
+  (req, res) => { req.params.filename = req.body.filename; return removeAdImage(req, res); });
 
 const text = z.string().trim().min(1).max(254);
 const passwordInput = z.string().min(1).max(256);

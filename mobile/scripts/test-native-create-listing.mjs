@@ -52,4 +52,13 @@ test('native publishing uses phone verification, multipart images and server rev
   assert.equal(order.adType, 'order');
   const listings = await api.ownAds('', session.accessToken);
   assert.ok(listings.some((item) => item.id === sale.id) && listings.some((item) => item.id === order.id));
+  const seed = await api.listingEditor(sale.id, session.accessToken);
+  assert.equal(seed.form.category, String(source.categoryId));
+  const update = new FormData();
+  update.append('title', 'تعديل إعلان اختبار ' + name);
+  const edited = await api.updateListing(sale.id, update, session.accessToken);
+  assert.equal(edited.title, 'تعديل إعلان اختبار ' + name);
+  assert.deepEqual(edited.images, sale.images);
+  const removed = await api.removeListingImage(edited.id, edited.images[0], session.accessToken);
+  assert.deepEqual(removed.images, []);
 });
