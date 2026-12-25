@@ -11,7 +11,7 @@ module.exports = (config) => withAndroidManifest(config, async (mod) => {
   await fs.writeFile(path.join(xmlDir, 'local_performance_network.xml'), `<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
   <base-config cleartextTrafficPermitted="false"><trust-anchors /></base-config>
-  <domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain></domain-config>
+  <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config>
 </network-security-config>
 `);
   return mod;

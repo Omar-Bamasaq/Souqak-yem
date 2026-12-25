@@ -10,7 +10,7 @@ module.exports = ({ config }) => {
     plugins: [
       ...config.plugins.filter((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) !== 'expo-dev-client')
         .map((plugin) => plugin === './plugins/with-android-object-path-limit'
-          ? [plugin, { applicationObjectPathMax: 185 }] : plugin),
+          ? [plugin, { applicationObjectPathMax: 245, localPerformance: true }] : plugin),
       './plugins/with-local-performance-network',
     ],
   };
