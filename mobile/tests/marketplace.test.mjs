@@ -21,10 +21,11 @@ test('listing specifications keep false, zero, and populated labels', () => {
 test('listing contacts honor visibility and build only dialable destinations', () => {
   const listing = { _id: '000000000000000000000010', title: 'إعلان',
     contactInfo: { showPhone: false, phone: '+967 777 123 456', showWhatsApp: true, whatsapp: '00967 777123456' } };
-  assert.deepEqual(decodeAdDetail(listing).contact, { phones: [], whatsapp: ['967777123456'], email: '' });
+  assert.deepEqual(decodeAdDetail(listing).contact, { phones: [], whatsapp: ['967777123456'], whatsappOrdering: false, email: '' });
   assert.deepEqual(decodeAdDetail({ ...listing, storeProfileId: {
     phone: '+967 (777) 123-456', whatsapp: [{ value: 'https://untrusted.example' }], email: 'info@example.invalid',
-  } }).contact, { phones: ['+967777123456'], whatsapp: [], email: 'info@example.invalid' });
+    whatsappOrderingEnabled: true,
+  } }).contact, { phones: ['+967777123456'], whatsapp: [], whatsappOrdering: true, email: 'info@example.invalid' });
 });
 import { collapsePages, publicImage, marketMoney } from '../src/features/marketplace/presentation.ts';
 

@@ -5,11 +5,12 @@ import { retryAfterMs } from './retry.ts';
 import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilters } from './search.ts';
 import { attachmentName, decodeConversation, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
+import { decodeExchangeRates } from './exchange-rates.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
-  decodeSimilarAds, decodeStoreCatalog, decodeStoreDetail, decodeVerified,
-  isPublicId, isPublicSlug, type CampaignPosition,
+  decodeSimilarAds, decodeStoreActivities, decodeStoreCatalog, decodeStoreDetail, decodeStoreDirectory, decodeTag, decodeTagAds, decodeVerified,
+  isPublicId, isPublicSlug, isTagKey, type CampaignPosition, type DirectoryType, type DirectoryView,
 } from './marketplace.ts';
 
 type TransportResponse = Pick<Response, 'ok' | 'status' | 'headers' | 'json' | 'arrayBuffer'>;
@@ -126,6 +127,22 @@ export function createApiClient({
       ? read(`/api/ads/${id}`, decodeAdDetail, signal) : Promise.reject(new ApiError('missing')),
     similarAds: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/ads/${id}/similar?limit=8`, decodeSimilarAds, signal) : Promise.reject(new ApiError('missing')),
+    tag: (key: string, signal?: AbortSignal) => isTagKey(key)
+      ? read(`/api/tags/${encodeURIComponent(key)}`, decodeTag, signal) : Promise.reject(new ApiError('missing')),
+    tagAds: (key: string, page: number, signal?: AbortSignal) => isTagKey(key)
+      ? read(`/api/tags/${encodeURIComponent(key)}/ads?page=${page}&limit=20`, decodeTagAds, signal)
+      : Promise.reject(new ApiError('missing')),
+    storeActivities: (type: DirectoryType, signal?: AbortSignal) =>
+      read('/api/stores/activities?' + new URLSearchParams({ type }), decodeStoreActivities, signal),
+    storeDirectory: ({ type, view, page, activity, governorate, city }: {
+      type: DirectoryType; view: DirectoryView; page: number; activity: string; governorate: string; city: string;
+    }, signal?: AbortSignal) => {
+      const params = new URLSearchParams({ storeType: type, view, page: String(page), limit: '12' });
+      if (isPublicSlug(activity)) params.set('activityKey', activity);
+      if (isPublicId(governorate)) params.set('governorateId', governorate);
+      if (isPublicId(city)) params.set('cityId', city);
+      return read('/api/stores/directory?' + params, (data) => decodeStoreDirectory(data, view), signal);
+    },
     trackAdContact: (id: string, type: 'phone' | 'whatsapp', bearer: string, signal?: AbortSignal) =>
       isPublicId(id) ? read(`/api/auth/native/ads/${id}/contact-click`, (value) => {
         if (asRecord(value)?.success !== true) throw new Error('Invalid contact event');
@@ -142,6 +159,7 @@ export function createApiClient({
       ? read(`/api/sellers/${id}?page=${page}&limit=12`, decodeSellerProfile, signal) : Promise.reject(new ApiError('missing')),
     sellerFollowers: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/follows/count/${id}`, decodeFollowerCount, signal) : Promise.reject(new ApiError('missing')),
+    exchangeRates: (signal?: AbortSignal) => read('/api/admin/settings/public', decodeExchangeRates, signal),
     sellerFollow: (id: string, bearer: string, toggle = false, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/sellers/${id}/follow`, (value) => {
         const following = asRecord(value)?.following;

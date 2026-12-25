@@ -20,6 +20,7 @@ import { AdGallery } from './AdGallery';
 import { AdReport } from './AdReport';
 import { ListingSocial } from './ListingSocial';
 import { ListingContacts } from './ListingContacts';
+import { CurrencyCalculator } from './CurrencyCalculator';
 import { FavoriteButton } from './Favorites';
 import { OpenListingConversation } from '../messages/Conversations';
 import { MarketplaceFeed } from './HomeScreen';
@@ -93,6 +94,7 @@ export function CategoriesScreen() {
 }
 
 export function StoresScreen() {
+  const router = useRouter();
   const { colors } = useAppTheme();
   const { online } = useDataState();
   const now = useClock();
@@ -103,7 +105,10 @@ export function StoresScreen() {
     .filter((item) => { if (known.has(item.id)) return false; known.add(item.id); return true; }) : [];
   return <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={[styles.flex, { backgroundColor: colors.background }]}>
     <FlatList data={stores} keyExtractor={(item) => item.id} contentContainerStyle={styles.directory}
-      ListHeaderComponent={<Title label="المتاجر الموثّقة" />}
+      ListHeaderComponent={<View style={styles.catalog}>
+        <Title label="المتاجر الموثّقة" />
+        <AppButton label="دليل المتاجر والأسر المنتجة" tone="secondary" onPress={() => router.push('/market/store-directory')} />
+      </View>}
       renderItem={({ item }) => <StoreCard store={item} verified />}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} colors={[colors.primary]} />}
       onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isError) void query.fetchNextPage(); }}
@@ -167,6 +172,16 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
       </AppText>}
       {data.description ? <AppText>{data.description}</AppText> : null}
       {result.kind === 'ad' && <>
+        {fresh && !result.data.onContact && result.data.price !== null && result.data.currency &&
+          <CurrencyCalculator key={`${value}:${result.data.price}:${result.data.currency}`}
+            price={result.data.price} currency={result.data.currency} />}
+        {result.data.categories.map((category, index, trail) => <AppButton key={category.id} label={category.name}
+          tone="secondary" onPress={() => router.push({
+            pathname: '/market/results',
+            params: { category: trail[0].id, title: category.name, subCategoryId: index > 0 ? category.id : undefined },
+          })} />)}
+        {result.data.tags.map((tag) => <AppButton key={tag} label={'#' + tag} tone="secondary"
+          onPress={() => router.push({ pathname: '/market/tag/[key]', params: { key: tag } })} />)}
         {result.data.adType === 'order' && <AppText color={colors.selected}>طلب شراء</AppText>}
         {fresh && result.data.featured && <AppText color={colors.selected}>إعلان مميز</AppText>}
         {fresh && result.data.sold && <AppText color={colors.warning}>مباع</AppText>}

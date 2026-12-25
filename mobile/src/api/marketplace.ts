@@ -8,6 +8,10 @@ export function isPublicId(value: unknown): value is string {
 export function isPublicSlug(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 160 && /^[\p{L}\p{N}_-]+$/u.test(value);
 }
+export function isTagKey(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 160 && value.trim().length > 0 &&
+    !/[\/\\\x00-\x1f\x7f]/.test(value) && !/^\.{1,2}$/.test(value);
+}
 const str = (value: unknown, max = 256) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const date = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? Date.parse(value) : null;
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
@@ -75,6 +79,8 @@ export function decodeAdDetail(value: unknown) {
   }) : [];
   const store = asRecord(data?.storeProfileId);
   const personal = asRecord(data?.contactInfo);
+  const category = asRecord(data?.categoryId);
+  const parentCategory = asRecord(data?.parentCategory);
   const numbers = (input: unknown, whatsapp: boolean) => {
     const values = Array.isArray(input) ? input : [input];
     return [...new Set(values.flatMap((entry) => {
@@ -88,20 +94,41 @@ export function decodeAdDetail(value: unknown) {
   const phones = numbers(store?.phones, false);
   const email = str(store?.email);
   return { ...ad, specifications, publishedAt: date(data?.publishedAt) ?? date(data?.createdAt),
+    tags: Array.isArray(data?.tagNames) ? [...new Set(data.tagNames.filter(isTagKey))] : [],
+    categories: [parentCategory, category].flatMap((item) => {
+      const name = str(item?.name);
+      return isPublicId(item?._id) && name ? [{ id: item._id, name }] : [];
+    }),
     featured: ad.featured || data?.isFeatured === true, sold: data?.status === 'sold',
     detailSellerVerified: asRecord(data?.userId)?.isVerifiedSeller === true, storeProduct: !!store,
     sellerSince: date(asRecord(data?.userId)?.createdAt), views: number(data?.viewCount),
     negotiable: data?.negotiable === true, contact: store ? {
     phones: phones.length ? phones : numbers(store.phone, false),
     whatsapp: numbers(store.whatsapp, true),
+    whatsappOrdering: store.whatsappOrderingEnabled === true,
     email: /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email) ? email : '',
   } : {
     phones: personal?.showPhone === true ? numbers(personal.phone, false) : [],
     whatsapp: personal?.showWhatsApp === true ? numbers(personal.whatsapp, true) : [],
+    whatsappOrdering: false,
     email: '',
   } };
 }
 export const decodeSimilarAds = (value: unknown) => list(value, decodeAd, 8);
+export function decodeTag(value: unknown) {
+  const tag = asRecord(value);
+  if (!isTagKey(tag?.slug) || !isTagKey(tag.name)) throw new Error('Invalid tag');
+  return { slug: tag.slug, name: tag.name, description: str(tag.description, 1000) };
+}
+export function decodeTagAds(value: unknown) {
+  const data = asRecord(value);
+  const page = number(data?.page);
+  const pages = number(data?.pages);
+  if (page === null || page < 1 || !Number.isInteger(page) || pages === null || !Number.isInteger(pages)) {
+    throw new Error('Invalid tag pagination');
+  }
+  return { page, pages, items: list(data?.items, decodeAd, 20) };
+}
 export function decodeOwnAd(value: unknown) {
   const data = asRecord(value);
   return { ...decodeAd(value), status: str(data?.status, 40), archived: data?.isArchived === true,
@@ -156,6 +183,31 @@ function decodeStore(value: unknown) {
     description: str(data.description, 3000), activity: str(data.businessActivity) };
 }
 export type Store = ReturnType<typeof decodeStore>;
+export type DirectoryType = 'store' | 'family-production';
+export type DirectoryView = 'stores' | 'discounts';
+export function decodeStoreActivities(value: unknown) {
+  if (!Array.isArray(value)) throw new Error('Invalid activities');
+  return value.flatMap((raw) => {
+    const item = asRecord(raw);
+    const id = str(item?.activityKey);
+    const name = str(item?.nameAr);
+    return isPublicSlug(id) && name ? [{ id, name }] : [];
+  });
+}
+
+export function decodeStoreDirectory(value: unknown, view: DirectoryView) {
+  const data = asRecord(value);
+  const pagination = asRecord(data?.pagination);
+  const page = number(pagination?.page);
+  if (!page || !Number.isInteger(page) || typeof pagination?.hasNextPage !== 'boolean') {
+    throw new Error('Invalid store directory pagination');
+  }
+  const items = view === 'discounts'
+    ? list(data?.items, (item) => ({ kind: 'ad' as const, item: decodeAd(item) }), 24)
+    : list(data?.items, (item) => ({ kind: 'store' as const, item: decodeStore(item),
+      location: str(asRecord(item)?.location) }), 24);
+  return { page, hasNextPage: pagination.hasNextPage, items };
+}
 export function decodeVerified(value: unknown) {
   const data = asRecord(value);
   const cursor = data?.nextCursor;

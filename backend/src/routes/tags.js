@@ -3,8 +3,10 @@ import Tag from "../models/Tag.js";
 import Ad from "../models/Ad.js";
 import auth from "../middleware/auth.js";
 import { requireRole } from "../middleware/roles.js";
+import { applyPublicStoreFilter, getPublicStoreProfileIds } from "../utils/storePublicVisibility.js";
 
 const router = Router();
+const findTag = async (key) => (await Tag.findOne({ slug: key })) ?? Tag.findOne({ name: key });
 
 // Get all tags (public)
 router.get("/", async (req, res) => {
@@ -31,7 +33,7 @@ router.get("/", async (req, res) => {
 // Get single tag by slug
 router.get("/:slug", async (req, res) => {
   try {
-    const tag = await Tag.findOne({ slug: req.params.slug });
+    const tag = await findTag(req.params.slug);
     if (!tag) return res.status(404).json({ error: "Tag not found" });
     res.json(tag);
   } catch (err) {
@@ -42,36 +44,28 @@ router.get("/:slug", async (req, res) => {
 // Get ads by tag
 router.get("/:slug/ads", async (req, res) => {
   try {
-    const tag = await Tag.findOne({ slug: req.params.slug });
+    const tag = await findTag(req.params.slug);
     if (!tag) return res.status(404).json({ error: "Tag not found" });
     
     const { page = 1, limit = 20 } = req.query;
-    const skip = (Number(page) - 1) * Number(limit);
-    
-    const ads = await Ad.find({ 
+    const pageNumber = Math.max(1, Number.parseInt(page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
+    const filter = applyPublicStoreFilter({
       tags: tag._id,
       status: "approved",
-      isArchived: false,
-      sold: false
-    })
-      .populate("userId", "name")
-      .populate("governorateId", "name")
-      .populate("cityId", "name")
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(Number(limit));
-    
-    const total = await Ad.countDocuments({
-      tags: tag._id,
-      status: "approved",
-      isArchived: false,
-      sold: false
-    });
+      isVisible: { $ne: false }, isArchived: { $ne: true }, sold: { $ne: true }, isDeleted: { $ne: true },
+      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+    }, await getPublicStoreProfileIds());
+    const [ads, total] = await Promise.all([
+      Ad.find(filter).populate("userId", "name").populate("governorateId", "name").populate("cityId", "name")
+        .sort({ createdAt: -1, _id: -1 }).skip((pageNumber - 1) * pageSize).limit(pageSize).lean(),
+      Ad.countDocuments(filter),
+    ]);
     
     res.json({
       items: ads,
-      page: Number(page),
-      pages: Math.ceil(total / Number(limit)),
+      page: pageNumber,
+      pages: Math.ceil(total / pageSize),
       total
     });
   } catch (err) {

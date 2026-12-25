@@ -962,6 +962,9 @@ router.get("/:id", optionalAuth, async (req, res) => {
         ad.storeProfileId.whatsapp = (ad.storeProfileId.whatsapp || []).slice(0, 1);
       }
       ad.storeProfileId.deliveryEnabled = hasStoreFeature({ status: ad.storeProfileId.status, subscription: storeSubscription }, "delivery");
+      ad.storeProfileId.whatsappOrderingEnabled = hasStoreFeature({
+        status: ad.storeProfileId.status, subscription: storeSubscription
+      }, "whatsappOrdering");
       if (!ad.storeProfileId.deliveryEnabled) ad.isAvailableForDelivery = false;
       const discountsEnabled = hasStoreFeature({ status: ad.storeProfileId.status, subscription: storeSubscription }, "discounts");
       const pricing = getStoreProductPricing(ad);
