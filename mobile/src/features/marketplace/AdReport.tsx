@@ -14,13 +14,19 @@ const categories = [
   { label: 'احتيال', reasons: ['إعلان وهمي', 'سعر مضلل'] },
   { label: 'الصور', reasons: ['جودة رديئة', 'صور غير متعلقة بالسلعة', 'صور مخلة'] },
 ];
+const sellerCategories = [
+  { id: 'treatment', label: 'سوء تعامل', reasons: ['إهانات', 'قلة أدب'] },
+  { id: 'fraud', label: 'احتيال', reasons: ['نصب', 'حساب وهمي'] },
+  { id: 'violations', label: 'مخالفات', reasons: ['مخالفة سياسة المنصة'] },
+  { id: 'behavior', label: 'سلوك غير مرغوب', reasons: ['سبام (إزعاج)', 'تحرش'] },
+];
 
-export function AdReport({ id }: { id: string }) {
+export function AdReport({ id, seller = false }: { id: string; seller?: boolean }) {
   const { state } = useAuth();
-  return <AdReportForm key={state.kind === 'authenticated' ? state.user.id : state.kind} id={id} />;
+  return <AdReportForm key={state.kind === 'authenticated' ? state.user.id : state.kind} id={id} seller={seller} />;
 }
 
-function AdReportForm({ id }: { id: string }) {
+function AdReportForm({ id, seller }: { id: string; seller: boolean }) {
   const router = useRouter();
   const { state, session } = useAuth();
   const { online } = useDataState();
@@ -32,6 +38,8 @@ function AdReportForm({ id }: { id: string }) {
   const [done, setDone] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const sending = useRef(false);
+  const title = seller ? 'الإبلاغ عن البائع' : 'الإبلاغ عن الإعلان';
+  const options = seller ? sellerCategories : categories.map((item) => ({ ...item, id: item.label }));
 
   const submit = async () => {
     if (sending.current || online === false || !category || !reason) return;
@@ -39,7 +47,8 @@ function AdReportForm({ id }: { id: string }) {
     setWaiting(true);
     setMessage('');
     try {
-      await session.mutate((token, signal) => api.reportAd(id, { category, reason, details: details.trim() }, token, signal));
+      const submitReport = seller ? api.reportSeller : api.reportAd;
+      await session.mutate((token, signal) => submitReport(id, { category, reason, details: details.trim() }, token, signal));
       setDone(true);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'تعذّر إرسال البلاغ.');
@@ -50,17 +59,17 @@ function AdReportForm({ id }: { id: string }) {
   };
 
   return <>
-    <AppButton label="الإبلاغ عن الإعلان" icon="flag-outline" tone="secondary" onPress={() => {
+    <AppButton label={title} icon="flag-outline" tone="secondary" onPress={() => {
       if (state.kind !== 'authenticated') { router.push('/account'); return; }
       setOpen(true);
     }} />
-    {open && state.kind === 'authenticated' && <AppModal open title="الإبلاغ عن الإعلان"
+    {open && state.kind === 'authenticated' && <AppModal open title={title}
       onClose={() => { if (!sending.current) setOpen(false); }}>
       {done ? <AppText accessibilityRole="alert">تم إرسال البلاغ.</AppText> : <>
         <AppText variant="label">سبب البلاغ</AppText>
-        {categories.map((item) => <AppButton key={item.label} label={item.label} disabled={waiting}
-          tone={category === item.label ? 'primary' : 'secondary'} onPress={() => { setCategory(item.label); setReason(''); }} />)}
-        {categories.find((item) => item.label === category)?.reasons.map((item) =>
+        {options.map((item) => <AppButton key={item.id} label={item.label} disabled={waiting}
+          tone={category === item.id ? 'primary' : 'secondary'} onPress={() => { setCategory(item.id); setReason(''); }} />)}
+        {options.find((item) => item.id === category)?.reasons.map((item) =>
           <AppButton key={item} label={item} disabled={waiting}
             tone={reason === item ? 'primary' : 'secondary'} onPress={() => setReason(item)} />)}
         {reason && <AppInput label="تفاصيل إضافية" multiline maxLength={1000}

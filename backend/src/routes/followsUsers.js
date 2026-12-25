@@ -76,14 +76,16 @@ router.post("/store/:storeId", auth, async (req, res) => {
   }
 });
 
-router.get("/status/:sellerId", auth, async (req, res) => {
+export async function sellerFollowStatus(req, res) {
   try {
     const exists = await Follow.findOne({ followerId: req.user.id, sellerId: req.params.sellerId }).lean();
     res.json({ following: !!exists });
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.get("/status/:sellerId", auth, sellerFollowStatus);
 
 // List sellers the current user follows
 router.get("/mine", auth, async (req, res) => {
@@ -131,7 +133,7 @@ router.get("/followers/mine", auth, requireRole(["seller", "user"]), async (req,
   }
 });
 
-router.post("/:sellerId", auth, async (req, res) => {
+export async function toggleSellerFollow(req, res) {
   try {
     const seller = await User.findById(req.params.sellerId).select("_id").lean();
     if (!seller) return res.status(404).json({ error: "Seller not found" });
@@ -155,6 +157,8 @@ router.post("/:sellerId", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.post("/:sellerId", auth, toggleSellerFollow);
 
 export default router;

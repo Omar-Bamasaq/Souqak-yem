@@ -179,6 +179,8 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
         </View> : null}
         {result.data.sellerStoreSlug && <AppButton label="زيارة المتجر" tone="secondary" icon="storefront-outline"
           onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: result.data.sellerStoreSlug! } })} />}
+        {!result.data.sellerStoreSlug && result.data.sellerId && <AppButton label="ملف البائع" tone="secondary" icon="person-outline"
+          onPress={() => router.push({ pathname: '/market/seller/[id]', params: { id: result.data.sellerId! } })} />}
         {fresh && <AppButton label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
           const message = data.title + '\nhttps://souqak-yem.com/ad/' + encodeURIComponent(value);
           void Share.share({ title: data.title, message }).catch(() => Alert.alert('تعذرت مشاركة الإعلان'));

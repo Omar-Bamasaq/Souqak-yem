@@ -5,7 +5,7 @@ import { retryAfterMs } from './retry.ts';
 import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilters } from './search.ts';
 import { attachmentName, decodeConversation, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
-import { decodeListingComment, decodeListingComments, decodeSellerReviews } from './listing-social.ts';
+import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
   decodeSimilarAds, decodeStoreCatalog, decodeStoreDetail, decodeVerified,
@@ -134,6 +134,16 @@ export function createApiClient({
       : Promise.reject(new ApiError('missing')),
     sellerReviews: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/reviews/seller/${id}`, decodeSellerReviews, signal) : Promise.reject(new ApiError('missing')),
+    sellerProfile: (id: string, page: number, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/sellers/${id}?page=${page}&limit=12`, decodeSellerProfile, signal) : Promise.reject(new ApiError('missing')),
+    sellerFollowers: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/follows/count/${id}`, decodeFollowerCount, signal) : Promise.reject(new ApiError('missing')),
+    sellerFollow: (id: string, bearer: string, toggle = false, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/sellers/${id}/follow`, (value) => {
+        const following = asRecord(value)?.following;
+        if (typeof following !== 'boolean') throw new Error('Invalid follow state');
+        return following;
+      }, signal, false, { bearer, body: toggle ? {} : undefined }) : Promise.reject(new ApiError('missing')),
     verifiedStores: (cursor?: string, signal?: AbortSignal) =>
       read(`/api/stores/discovery/verified${isPublicId(cursor) ? `?cursor=${cursor}` : ''}`, decodeVerified, signal),
     store: (slug: string, signal?: AbortSignal) => isPublicSlug(slug)
@@ -197,6 +207,10 @@ export function createApiClient({
     reportAd: (id: string, body: { category: string; reason: string; details?: string }, bearer: string, signal?: AbortSignal) =>
       isPublicId(id) ? read(`/api/auth/native/ads/${id}/report`, (value) => {
         if (!isPublicId(asRecord(value)?._id)) throw new Error('Invalid report response');
+      }, signal, false, { bearer, body }) : Promise.reject(new ApiError('missing')),
+    reportSeller: (id: string, body: { category: string; reason: string; details?: string }, bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) ? read(`/api/auth/native/sellers/${id}/report`, (value) => {
+        if (!isPublicId(asRecord(value)?._id)) throw new Error('Invalid seller report');
       }, signal, false, { bearer, body }) : Promise.reject(new ApiError('missing')),
     conversations: (bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/conversations', decodeConversations, signal, false, { bearer }),

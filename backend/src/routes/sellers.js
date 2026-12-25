@@ -37,7 +37,8 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-router.post("/:id/report", auth, rateLimit({ windowMs: 60_000, max: 5 }), async (req, res) => {
+export const sellerReportLimit = rateLimit({ windowMs: 60_000, max: 5 });
+export async function reportSeller(req, res) {
   try {
     const { category, reason, details } = req.body || {};
     if (!category || !String(category).trim()) return res.status(400).json({ error: "Category required" });
@@ -56,6 +57,8 @@ router.post("/:id/report", auth, rateLimit({ windowMs: 60_000, max: 5 }), async 
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.post("/:id/report", auth, sellerReportLimit, reportSeller);
 
 export default router;

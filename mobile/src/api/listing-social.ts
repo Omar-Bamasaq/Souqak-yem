@@ -1,5 +1,22 @@
 import { asRecord } from './contracts.ts';
-import { isPublicId } from './marketplace.ts';
+import { decodeAd, isPublicId } from './marketplace.ts';
+
+export function decodeSellerProfile(value: unknown) {
+  const data = asRecord(value);
+  const seller = asRecord(data?.seller);
+  if (!isPublicId(seller?._id) || typeof seller.name !== 'string' ||
+      !Array.isArray(data?.items) || typeof data.page !== 'number' || typeof data.pages !== 'number') {
+    throw new Error('Invalid seller profile');
+  }
+  return { id: seller._id, name: seller.name, verified: seller.isVerifiedSeller === true,
+    page: data.page, pages: data.pages, items: data.items.map(decodeAd) };
+}
+
+export function decodeFollowerCount(value: unknown) {
+  const count = asRecord(value)?.count;
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) throw new Error('Invalid follower count');
+  return count;
+}
 
 export function decodeListingComment(value: unknown) {
   const item = asRecord(value);
@@ -33,7 +50,8 @@ export function decodeSellerReviews(value: unknown) {
       const item = asRecord(raw);
       if (!isPublicId(item?._id)) return [];
       const buyer = asRecord(item.buyerId)?.name;
-      return [{ id: item._id, buyer: typeof buyer === 'string' ? buyer : '',
+      const adId = asRecord(item.adId)?._id;
+      return [{ id: item._id, buyer: typeof buyer === 'string' ? buyer : '', adId: isPublicId(adId) ? adId : null,
         comment: typeof item.comment === 'string' ? item.comment : '', rating: score(item.rating) }];
     }),
   };

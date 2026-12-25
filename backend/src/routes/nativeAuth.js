@@ -26,6 +26,8 @@ import {
   unmuteConversation, unpinConversation,
 } from "./conversations.js";
 import { blockUser, listBlockedUsers, unblockUser } from "./blocks.js";
+import { sellerFollowStatus, toggleSellerFollow } from "./followsUsers.js";
+import { reportSeller, sellerReportLimit } from "./sellers.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -164,6 +166,13 @@ router.post("/conversations/:id/messages", requireSession, resourceId, conversat
   body(z.strictObject({ text: z.string().trim().max(1600).optional() })), sendConversationMessage);
 router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
 const emptyBody = body(z.strictObject({}));
+const followTarget = (req, res, next) => {
+  req.params.sellerId = req.params.id;
+  next();
+};
+router.get("/sellers/:id/follow", requireSession, resourceId, followTarget, sellerFollowStatus);
+router.post("/sellers/:id/follow", requireSession, resourceId, emptyBody, followTarget, toggleSellerFollow);
+router.post("/sellers/:id/report", requireSession, sellerReportLimit, resourceId, validateAdReport, reportSeller);
 router.get("/conversations/:id", requireSession, resourceId, readConversation);
 for (const [operation, handler] of Object.entries({
   mute: muteConversation, unmute: unmuteConversation, pin: pinConversation, unpin: unpinConversation, hide: hideConversation,

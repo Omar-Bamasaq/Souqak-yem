@@ -13,9 +13,11 @@ test('native listing discussion uses the existing guest and authenticated contra
   const session = await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password });
   const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
   let commentId;
+  const reportDetails = `native-local-test-${new ObjectId()}`;
   t.after(async () => {
     try {
       if (commentId) await mongo.db().collection('adcomments').deleteOne({ _id: new ObjectId(commentId) });
+      await mongo.db().collection('sellerreports').deleteOne({ details: reportDetails });
     } finally {
       await mongo.close();
     }
@@ -24,7 +26,24 @@ test('native listing discussion uses the existing guest and authenticated contra
   assert.ok(fixture);
   const adId = String(fixture._id);
   const sellerId = String(fixture.userId);
+  const profile = await api.sellerProfile(sellerId, 1);
+  assert.equal(profile.id, sellerId);
+  assert.ok(profile.items.some((item) => item.id === adId));
+  const initialFollow = await api.sellerFollow(sellerId, session.accessToken);
+  const initialCount = await api.sellerFollowers(sellerId);
+  try {
+    assert.equal(await api.sellerFollow(sellerId, session.accessToken, true), !initialFollow);
+    assert.equal(await api.sellerFollow(sellerId, session.accessToken), !initialFollow);
+    assert.equal(await api.sellerFollowers(sellerId), initialCount + (initialFollow ? -1 : 1));
+  } finally {
+    if (await api.sellerFollow(sellerId, session.accessToken) !== initialFollow) {
+      await api.sellerFollow(sellerId, session.accessToken, true);
+    }
+  }
   assert.ok(Array.isArray((await api.sellerReviews(sellerId)).items));
+  await api.reportSeller(sellerId, { category: 'fraud', reason: 'حساب وهمي', details: reportDetails }, session.accessToken);
+  const report = await mongo.db().collection('sellerreports').findOne({ details: reportDetails });
+  assert.equal(String(report?.sellerId), sellerId);
   await assert.rejects(api.postListingComment(adId, 'تعليق دون جلسة', 'invalid'), (error) => error.status === 401);
   const comment = await api.postListingComment(adId, 'تعليق من اختبار سوقك المعزول', session.accessToken);
   commentId = comment.id;
