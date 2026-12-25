@@ -5,6 +5,7 @@ import { retryAfterMs } from './retry.ts';
 import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilters } from './search.ts';
 import { attachmentName, decodeConversation, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
+import { decodeListingComment, decodeListingComments, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
   decodeSimilarAds, decodeStoreCatalog, decodeStoreDetail, decodeVerified,
@@ -125,6 +126,14 @@ export function createApiClient({
       ? read(`/api/ads/${id}`, decodeAd, signal) : Promise.reject(new ApiError('missing')),
     similarAds: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/ads/${id}/similar?limit=8`, decodeSimilarAds, signal) : Promise.reject(new ApiError('missing')),
+    listingComments: (id: string, page: number, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/ads/${id}/comments?page=${page}&limit=10`, decodeListingComments, signal)
+      : Promise.reject(new ApiError('missing')),
+    postListingComment: (id: string, text: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/ads/${id}/comments`, decodeListingComment, signal, false, { bearer, body: { text } })
+      : Promise.reject(new ApiError('missing')),
+    sellerReviews: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/reviews/seller/${id}`, decodeSellerReviews, signal) : Promise.reject(new ApiError('missing')),
     verifiedStores: (cursor?: string, signal?: AbortSignal) =>
       read(`/api/stores/discovery/verified${isPublicId(cursor) ? `?cursor=${cursor}` : ''}`, decodeVerified, signal),
     store: (slug: string, signal?: AbortSignal) => isPublicSlug(slug)

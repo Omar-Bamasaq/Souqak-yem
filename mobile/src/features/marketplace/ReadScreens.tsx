@@ -18,6 +18,7 @@ import { radius, size, space } from '../../design/tokens';
 import { AdCard, AuctionCard, MarketImage, StoreCard } from './Cards';
 import { AdGallery } from './AdGallery';
 import { AdReport } from './AdReport';
+import { ListingSocial } from './ListingSocial';
 import { FavoriteButton } from './Favorites';
 import { OpenListingConversation } from '../messages/Conversations';
 import { MarketplaceFeed } from './HomeScreen';
@@ -182,6 +183,7 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
           const message = data.title + '\nhttps://souqak-yem.com/ad/' + encodeURIComponent(value);
           void Share.share({ title: data.title, message }).catch(() => Alert.alert('تعذرت مشاركة الإعلان'));
         }} />}
+        {fresh && <ListingSocial key={value} adId={value} sellerId={result.data.sellerId} sale={result.data.adType === 'sell'} />}
         {fresh && similar.isError && <AppButton label="إعادة تحميل الإعلانات المشابهة" tone="secondary"
           onPress={() => void similar.refetch()} />}
         {fresh && Boolean(similar.data?.length) && <>

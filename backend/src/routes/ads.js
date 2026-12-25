@@ -1399,13 +1399,10 @@ router.post("/welcome-promotion/activate", auth, async (req, res) => {
   }
 });
 
-router.post(
-  "/:id/comments",
-  auth,
-  rateLimit({ windowMs: 60_000, max: 8 }),
-  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
-  validateBody(Joi.object({ text: Joi.string().trim().min(1).max(1000).required() })),
-  async (req, res) => {
+export const adCommentLimit = rateLimit({ windowMs: 60_000, max: 8 });
+export const validateAdComment = validateBody(Joi.object({ text: Joi.string().trim().min(1).max(1000).required() }));
+
+async function postAdComment(req, res, native = false) {
   try {
     const adId = req.params.id;
     const { text } = req.body || {};
@@ -1413,6 +1410,9 @@ router.post(
     // Check if it's a regular ad
     let ad = await Ad.findById(adId).lean();
     if (!ad) return res.status(404).json({ error: "الإعلان غير موجود" });
+    if (native && ad.adType === "order" && String(ad.userId) !== String(req.user.id)) {
+      return res.status(403).json({ error: "التعليق على طلب الشراء من هذا الحساب غير متاح في التطبيق" });
+    }
     let notifyUserId = ad.userId;
 
     const c = await AdComment.create({
@@ -1454,7 +1454,15 @@ router.post(
     console.error("Post comment error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+export const postNativeAdComment = (req, res) => postAdComment(req, res, true);
+
+router.post(
+  "/:id/comments", auth, adCommentLimit,
+  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
+  validateAdComment, (req, res) => postAdComment(req, res)
+);
 
 export const validateAdReport = validateBody(Joi.object({
   category: Joi.string().trim().required(),

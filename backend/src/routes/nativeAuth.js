@@ -16,8 +16,8 @@ import {
 import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "./phoneVerification.js";
 import { favoriteStatus, listFavorites, toggleFavorite } from "./favorites.js";
 import {
-  adCreationPipeline, adEditingPipeline, adReportLimit, closeAd, deleteAd, listOwnAds, readOwnAd,
-  removeAdImage, reportAd, republishAd, validateAdReport,
+  adCommentLimit, adCreationPipeline, adEditingPipeline, adReportLimit, closeAd, deleteAd, listOwnAds,
+  postNativeAdComment, readOwnAd, removeAdImage, reportAd, republishAd, validateAdComment, validateAdReport,
 } from "./ads.js";
 import {
   conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
@@ -154,6 +154,7 @@ const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const resourceId = (req, res, next) => objectId.safeParse(req.params.id).success
   ? next() : fail(res, 400, "INVALID_INPUT");
 router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, validateAdReport, reportAd);
+router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, validateAdComment, postNativeAdComment);
 router.get("/conversations", requireSession, listConversations);
 router.post("/conversations/open", requireSession, body(z.strictObject({ adId: objectId })), openAdConversation);
 router.get("/conversations/:id/messages", requireSession, resourceId, listConversationMessages);
