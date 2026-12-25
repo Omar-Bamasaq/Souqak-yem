@@ -140,6 +140,21 @@ export function createApiClient({
       read('/api/auth/native/refresh', decodeTokens, signal, false, { body: { refreshToken } }),
     nativeMe: (bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/me', decodeUser, signal, false, { bearer }),
+    favorites: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/favorites', (value) => {
+        if (!Array.isArray(value)) throw new Error('Expected favorites');
+        return value.map(decodeAd);
+      }, signal, false, { bearer }),
+    favorite: (id: string, bearer: string, signal?: AbortSignal, toggle = false) => isPublicId(id)
+      ? read(`/api/auth/native/favorites/${id}`, (value) => {
+        const { favorited } = asRecord(value) ?? {};
+        if (typeof favorited !== 'boolean') throw new Error('Invalid favorite state');
+        return favorited;
+      }, signal, false, { bearer, body: toggle ? {} : undefined }) : Promise.reject(new ApiError('missing')),
+    reportAd: (id: string, body: { category: string; reason: string; details?: string }, bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) ? read(`/api/auth/native/ads/${id}/report`, (value) => {
+        if (!isPublicId(asRecord(value)?._id)) throw new Error('Invalid report response');
+      }, signal, false, { bearer, body }) : Promise.reject(new ApiError('missing')),
     nativeLogout: (refreshToken: string) =>
       read('/api/auth/native/logout', (value) => {
         if (value !== undefined) throw new Error('Expected no content');

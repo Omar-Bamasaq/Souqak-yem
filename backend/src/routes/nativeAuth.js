@@ -13,6 +13,8 @@ import {
   requestEmailRecovery, requestPersonalRecovery, updateAccountProfile,
 } from "./auth.js";
 import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "./phoneVerification.js";
+import { favoriteStatus, listFavorites, toggleFavorite } from "./favorites.js";
+import { adReportLimit, reportAd, validateAdReport } from "./ads.js";
 
 const router = Router();
 const context = { appType: "native", storeProfileId: null };
@@ -122,6 +124,13 @@ const requireSession = safe(async (req, res, next) => {
 });
 
 router.get("/me", requireSession, (req, res) => res.json({ user: profile(req.account) }));
+const favoriteAdId = (req, res, next) => /^[a-f\d]{24}$/i.test(req.params.adId)
+  ? next() : fail(res, 400, "INVALID_INPUT");
+router.get("/favorites", requireSession, listFavorites);
+router.get("/favorites/:adId", requireSession, favoriteAdId, favoriteStatus);
+router.post("/favorites/:adId", requireSession, favoriteAdId, body(z.strictObject({})), toggleFavorite);
+router.post("/ads/:id/report", requireSession, adReportLimit, (req, res, next) =>
+  /^[a-f\d]{24}$/i.test(req.params.id) ? next() : fail(res, 400, "INVALID_INPUT"), validateAdReport, reportAd);
 
 const text = z.string().trim().min(1).max(254);
 const passwordInput = z.string().min(1).max(256);

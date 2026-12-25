@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/errors';
@@ -23,6 +24,7 @@ const messages: Record<string, string> = {
 };
 
 export function AccountScreen() {
+  const router = useRouter();
   const { state, session } = useAuth();
   const { colors } = useAppTheme();
   const [mode, setMode] = useState<Login['mode']>('identifier');
@@ -95,6 +97,7 @@ export function AccountScreen() {
         <AppText color={colors.muted}>{state.user.phoneVerifiedAt ? 'رقم الهاتف موثّق' : 'رقم الهاتف غير موثّق'}</AppText>
       </AppCard>
       <AppButton label="تعديل البيانات الشخصية" onPress={() => open('profile')} tone="secondary" />
+      <AppButton label="المفضلة" onPress={() => router.push('/market/favorites')} tone="secondary" icon="heart-outline" />
       <AppButton label="توثيق رقم الهاتف" onPress={() => open('phone')} tone="secondary" />
       <AppButton label="تغيير كلمة المرور" onPress={() => open('change-password')} tone="secondary" />
       <AccountPolicies />

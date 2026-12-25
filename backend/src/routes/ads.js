@@ -1450,17 +1450,14 @@ router.post(
   }
 });
 
-router.post(
-  "/:id/report",
-  auth,
-  rateLimit({ windowMs: 60_000, max: 5 }),
-  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
-  validateBody(Joi.object({
-    category: Joi.string().trim().required(),
-    reason: Joi.string().trim().min(3).max(300).required(),
-    details: Joi.string().trim().max(1000).allow("").optional()
-  })),
-  async (req, res) => {
+export const validateAdReport = validateBody(Joi.object({
+  category: Joi.string().trim().required(),
+  reason: Joi.string().trim().min(3).max(300).required(),
+  details: Joi.string().trim().max(1000).allow("").optional()
+}));
+export const adReportLimit = rateLimit({ windowMs: 60_000, max: 5 });
+
+export async function reportAd(req, res) {
   try {
     const { category, reason, details } = req.body || {};
     const ad = await Ad.findById(req.params.id).lean();
@@ -1486,7 +1483,16 @@ router.post(
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.post(
+  "/:id/report",
+  auth,
+  adReportLimit,
+  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
+  validateAdReport,
+  reportAd
+);
 
 router.post(
   "/:id/view",

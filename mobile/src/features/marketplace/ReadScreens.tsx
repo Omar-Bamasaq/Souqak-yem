@@ -17,6 +17,8 @@ import { useAppTheme } from '../../design/theme';
 import { radius, size, space } from '../../design/tokens';
 import { AdCard, AuctionCard, MarketImage, StoreCard } from './Cards';
 import { AdGallery } from './AdGallery';
+import { AdReport } from './AdReport';
+import { FavoriteButton } from './Favorites';
 import { MarketplaceFeed } from './HomeScreen';
 import { auctionTime, marketMoney } from './presentation';
 import { freshness, useClock, useMarketplaceSections, useVerifiedDirectory } from './queries';
@@ -170,6 +172,8 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
         </AppText>}
         {data.description ? <AppText>{data.description}</AppText> : null}
         {result.kind === 'ad' && <>
+          {fresh && <FavoriteButton key={value} adId={value} />}
+          {fresh && <AdReport key={value + '-report'} id={value} />}
           {result.data.sellerName ? <View style={styles.category}>
             <View style={styles.sellerPhoto}><MarketImage image={result.data.sellerImage} /></View>
             <View style={styles.flex}>

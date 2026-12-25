@@ -9,7 +9,7 @@ import { findOrCreateAdConversation } from "../services/adConversation.js";
 
 const router = Router();
 
-router.get("/", auth, async (req, res) => {
+export async function listFavorites(req, res) {
   try {
     const favs = await Favorite.find({ userId: req.user.id }).sort({ createdAt: -1 }).lean();
     
@@ -33,7 +33,9 @@ router.get("/", auth, async (req, res) => {
     console.error("Get favorites error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.get("/", auth, listFavorites);
 
 router.get("/count", auth, async (req, res) => {
   try {
@@ -54,7 +56,7 @@ router.get("/count", auth, async (req, res) => {
   }
 });
 
-router.get("/status/:adId", auth, async (req, res) => {
+export async function favoriteStatus(req, res) {
   try {
     const exists = await Favorite.findOne({ userId: req.user.id, adId: req.params.adId }).lean();
     res.json({ favorited: !!exists });
@@ -62,9 +64,11 @@ router.get("/status/:adId", auth, async (req, res) => {
     console.error("Get favorite status error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.post("/:adId", auth, async (req, res) => {
+router.get("/status/:adId", auth, favoriteStatus);
+
+export async function toggleFavorite(req, res) {
   try {
     const adId = req.params.adId;
     
@@ -143,6 +147,8 @@ router.post("/:adId", auth, async (req, res) => {
     console.error("Toggle favorite error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.post("/:adId", auth, toggleFavorite);
 
 export default router;
