@@ -6,7 +6,8 @@ import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilte
 import { decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import {
-  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd, decodeSimilarAds, decodeStoreDetail, decodeVerified,
+  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
+  decodeSimilarAds, decodeStoreCatalog, decodeStoreDetail, decodeVerified,
   isPublicId, isPublicSlug, type CampaignPosition,
 } from './marketplace.ts';
 
@@ -112,6 +113,16 @@ export function createApiClient({
     store: (slug: string, signal?: AbortSignal) => isPublicSlug(slug)
       ? read(`/api/stores/${encodeURIComponent(slug)}?limit=20`, decodeStoreDetail, signal)
       : Promise.reject(new ApiError('missing')),
+    storeCatalog: (slug: string, { page, category, query, discounts }: {
+      page: number; category?: string; query?: string; discounts?: boolean;
+    }, signal?: AbortSignal) => {
+      if (!isPublicSlug(slug)) return Promise.reject(new ApiError('missing'));
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (isPublicId(category)) params.set('categoryId', category);
+      if (query?.trim()) params.set('q', query.trim().slice(0, 100));
+      if (discounts) params.set('view', 'discounts');
+      return read(`/api/stores/${encodeURIComponent(slug)}/catalog?${params}`, decodeStoreCatalog, signal);
+    },
     auctions: (signal?: AbortSignal) =>
       read('/api/auctions?status=live&sort=endingSoon&page=1&pageSize=50', decodeAuctions, signal),
     auction: (id: string, signal?: AbortSignal) => isPublicId(id)

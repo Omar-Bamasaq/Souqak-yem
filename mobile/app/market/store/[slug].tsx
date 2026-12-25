@@ -1,2 +1,1 @@
-﻿import { DetailScreen } from '../../../src/features/marketplace/ReadScreens';
-export default function Details() { return <DetailScreen kind="store" />; }
+﻿export { StorefrontScreen as default } from '../../../src/features/marketplace/Storefront';

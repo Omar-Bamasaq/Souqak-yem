@@ -124,10 +124,9 @@ export function AuctionsScreen() {
   </AppScreen>;
 }
 
-export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
+export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string; slug?: string }>();
-  const key = kind === 'store' ? params.slug : params.id;
+  const { id: key } = useLocalSearchParams<{ id?: string }>();
   const value = typeof key === 'string' ? key : '';
   const { online } = useDataState();
   const focused = useScreenFocused();
@@ -137,7 +136,6 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
     queryKey: [...readKey, kind, value], enabled: focused && online !== false, staleTime: 30_000,
     queryFn: async ({ signal }) => {
       if (kind === 'ad') return { kind, data: await api.ad(value, signal) } as const;
-      if (kind === 'store') return { kind, data: await api.store(value, signal) } as const;
       return { kind, data: await api.auction(value, signal) } as const;
     },
   });
@@ -151,62 +149,48 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
   let body: ReactNode = <Fail retry={() => void query.refetch()} />;
   if (query.isPending && online !== false) body = <LoadingState />;
   else if (result && !adExpired) {
-    if (result.kind === 'store') {
-      title = result.data.store.name;
-      body = <>
-        <View style={styles.detailPhoto}><MarketImage image={result.data.store.image} full /></View>
-        {result.data.store.activity ? <AppText color={colors.muted}>{result.data.store.activity}</AppText> : null}
-        {result.data.store.description ? <AppText>{result.data.store.description}</AppText> : null}
-        <AppText variant="subtitle">إعلانات المتجر</AppText>
-        <View style={styles.catalog}>{result.data.items.slice(0, 10)
-          .filter((item) => !item.expiresAt || item.expiresAt > now)
-          .map((ad) => <View key={ad.id} style={styles.catalogItem}><AdCard ad={ad} fresh={fresh} /></View>)}</View>
-        {!result.data.items.length && <AppText color={colors.muted}>لا توجد إعلانات متاحة.</AppText>}
-      </>;
-    } else {
-      const data = result.data;
-      title = data.title;
-      const money = result.kind === 'ad'
-        ? result.data.onContact ? 'السعر عند التواصل' : marketMoney(result.data.price, result.data.currency)
-        : marketMoney(result.data.amount, result.data.currency);
-      body = <>
-        {result.kind === 'ad' ? <AdGallery key={value} images={data.images} title={data.title} />
-          : <View style={styles.detailPhoto}><MarketImage image={data.images[0]} full /></View>}
-        {fresh && money ? <AppText variant="subtitle" color={colors.selected}>{money}</AppText> : null}
-        {data.location ? <AppText color={colors.muted}>{data.location}</AppText> : null}
-        {result.kind === 'auction' && fresh && <AppText color={colors.warning}>
-          {result.data.endAt <= now ? 'انتهى المزاد' : result.data.status === 'live'
-            ? `ينتهي خلال ${auctionTime(result.data.endAt, now)}` : 'موعد المزاد لم يبدأ بعد'}
-        </AppText>}
-        {data.description ? <AppText>{data.description}</AppText> : null}
-        {result.kind === 'ad' && <>
-          {fresh && <FavoriteButton key={value} adId={value} />}
-          {fresh && <AdReport key={value + '-report'} id={value} />}
-          {fresh && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
-            adId={value} sellerId={result.data.sellerId} sellerName={result.data.sellerName} />}
-          {result.data.sellerName ? <View style={styles.category}>
-            <View style={styles.sellerPhoto}><MarketImage image={result.data.sellerImage} /></View>
-            <View style={styles.flex}>
-              <AppText variant="label">{result.data.sellerName}</AppText>
-              {result.data.sellerStore ? <AppText variant="caption" color={colors.muted}>{result.data.sellerStore}</AppText> : null}
-            </View>
-          </View> : null}
-          {result.data.sellerStoreSlug && <AppButton label="زيارة المتجر" tone="secondary" icon="storefront-outline"
-            onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: result.data.sellerStoreSlug! } })} />}
-          {fresh && <AppButton label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
-            const message = data.title + '\nhttps://souqak-yem.com/ad/' + encodeURIComponent(value);
-            void Share.share({ title: data.title, message }).catch(() => Alert.alert('تعذرت مشاركة الإعلان'));
-          }} />}
-          {fresh && similar.isError && <AppButton label="إعادة تحميل الإعلانات المشابهة" tone="secondary"
-            onPress={() => void similar.refetch()} />}
-          {fresh && Boolean(similar.data?.length) && <>
-            <AppText variant="subtitle">إعلانات مشابهة</AppText>
-            <View style={styles.catalog}>{similar.data?.filter((ad) => ad.expiresAt === null || ad.expiresAt > now)
-              .map((ad) => <View key={ad.id} style={styles.catalogItem}><AdCard ad={ad} fresh={now - similar.dataUpdatedAt <= freshness} /></View>)}</View>
-          </>}
+    const data = result.data;
+    title = data.title;
+    const money = result.kind === 'ad'
+      ? result.data.onContact ? 'السعر عند التواصل' : marketMoney(result.data.price, result.data.currency)
+      : marketMoney(result.data.amount, result.data.currency);
+    body = <>
+      {result.kind === 'ad' ? <AdGallery key={value} images={data.images} title={data.title} />
+        : <View style={styles.detailPhoto}><MarketImage image={data.images[0]} full /></View>}
+      {fresh && money ? <AppText variant="subtitle" color={colors.selected}>{money}</AppText> : null}
+      {data.location ? <AppText color={colors.muted}>{data.location}</AppText> : null}
+      {result.kind === 'auction' && fresh && <AppText color={colors.warning}>
+        {result.data.endAt <= now ? 'انتهى المزاد' : result.data.status === 'live'
+          ? `ينتهي خلال ${auctionTime(result.data.endAt, now)}` : 'موعد المزاد لم يبدأ بعد'}
+      </AppText>}
+      {data.description ? <AppText>{data.description}</AppText> : null}
+      {result.kind === 'ad' && <>
+        {fresh && <FavoriteButton key={value} adId={value} />}
+        {fresh && <AdReport key={value + '-report'} id={value} />}
+        {fresh && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
+          adId={value} sellerId={result.data.sellerId} sellerName={result.data.sellerName} />}
+        {result.data.sellerName ? <View style={styles.category}>
+          <View style={styles.sellerPhoto}><MarketImage image={result.data.sellerImage} /></View>
+          <View style={styles.flex}>
+            <AppText variant="label">{result.data.sellerName}</AppText>
+            {result.data.sellerStore ? <AppText variant="caption" color={colors.muted}>{result.data.sellerStore}</AppText> : null}
+          </View>
+        </View> : null}
+        {result.data.sellerStoreSlug && <AppButton label="زيارة المتجر" tone="secondary" icon="storefront-outline"
+          onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: result.data.sellerStoreSlug! } })} />}
+        {fresh && <AppButton label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
+          const message = data.title + '\nhttps://souqak-yem.com/ad/' + encodeURIComponent(value);
+          void Share.share({ title: data.title, message }).catch(() => Alert.alert('تعذرت مشاركة الإعلان'));
+        }} />}
+        {fresh && similar.isError && <AppButton label="إعادة تحميل الإعلانات المشابهة" tone="secondary"
+          onPress={() => void similar.refetch()} />}
+        {fresh && Boolean(similar.data?.length) && <>
+          <AppText variant="subtitle">إعلانات مشابهة</AppText>
+          <View style={styles.catalog}>{similar.data?.filter((ad) => ad.expiresAt === null || ad.expiresAt > now)
+            .map((ad) => <View key={ad.id} style={styles.catalogItem}><AdCard ad={ad} fresh={now - similar.dataUpdatedAt <= freshness} /></View>)}</View>
         </>}
-      </>;
-    }
+      </>}
+    </>;
   }
   return <AppScreen standalone>
     <Title label={title} />

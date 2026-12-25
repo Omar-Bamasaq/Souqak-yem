@@ -116,7 +116,28 @@ export function decodeVerified(value: unknown) {
 }
 export function decodeStoreDetail(value: unknown) {
   const data = asRecord(value);
-  return { store: decodeStore(data?.store), items: list(data?.products ?? data?.ads ?? [], decodeAd, 100) };
+  const raw = asRecord(data?.store);
+  const categories = Array.isArray(raw?.selectedCategories) ? raw.selectedCategories.flatMap((entry) => {
+    const option = asRecord(entry);
+    const name = str(option?.name);
+    return isPublicId(option?._id) && name ? [{ id: option._id, name }] : [];
+  }) : [];
+  const contact = asRecord(raw?.contact);
+  const phone = typeof contact?.phone === 'string' ? contact.phone.replace(/[\s()-]/g, '') : '';
+  return { store: decodeStore(raw), ...decodeStoreCatalog(data), categories,
+    cover: str(raw?.cover, 600), location: str(raw?.location),
+    family: raw?.storeType === 'family-production', discounts: raw?.discountsEnabled === true,
+    phone: /^\+?\d{6,17}$/.test(phone) ? phone : null };
+}
+
+export function decodeStoreCatalog(value: unknown) {
+  const data = asRecord(value);
+  const page = number(data?.page);
+  const pages = number(data?.pages);
+  if (!page || !Number.isSafeInteger(page) || pages === null || !Number.isSafeInteger(pages)) {
+    throw new Error('Invalid store catalog pagination');
+  }
+  return { page, pages, total: number(data?.total) ?? 0, items: list(data?.products ?? data?.ads ?? [], decodeAd, 24) };
 }
 
 function decodeAuction(value: unknown) {
