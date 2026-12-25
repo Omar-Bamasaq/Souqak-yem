@@ -13,10 +13,12 @@ test('native listing discussion uses the existing guest and authenticated contra
   const session = await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password });
   const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
   let commentId;
+  let contactFixtureId;
   const reportDetails = `native-local-test-${new ObjectId()}`;
   t.after(async () => {
     try {
       if (commentId) await mongo.db().collection('adcomments').deleteOne({ _id: new ObjectId(commentId) });
+      if (contactFixtureId) await mongo.db().collection('ads').deleteOne({ _id: contactFixtureId });
       await mongo.db().collection('sellerreports').deleteOne({ details: reportDetails });
     } finally {
       await mongo.close();
@@ -50,4 +52,17 @@ test('native listing discussion uses the existing guest and authenticated contra
   const page = await api.listingComments(adId, 1);
   assert.equal(page.page, 1);
   assert.ok(page.items.some((item) => item.id === comment.id && item.text === comment.text));
+  const { _id, nat005Fixture, ...listing } = fixture;
+  contactFixtureId = new ObjectId();
+  const ads = mongo.db().collection('ads');
+  await ads.insertOne({ ...listing, _id: contactFixtureId, adType: 'sell', storeProfileId: null, isWelcomePromoted: false,
+    phoneClicks: 0, whatsappClicks: 0, contactInfo: { showPhone: true, phone: '+967777123456', showWhatsApp: false } });
+  const contactId = String(contactFixtureId);
+  assert.deepEqual((await api.ad(contactId)).contact.phones, ['+967777123456']);
+  await assert.rejects(api.trackAdContact(contactId, 'phone', 'invalid'), (error) => error.status === 401);
+  await assert.rejects(api.trackAdContact(contactId, 'whatsapp', session.accessToken), (error) => error.status === 404);
+  await api.trackAdContact(contactId, 'phone', session.accessToken);
+  assert.equal((await ads.findOne({ _id: contactFixtureId })).phoneClicks, 1);
+  await ads.updateOne({ _id: contactFixtureId }, { $set: { isArchived: true } });
+  await assert.rejects(api.trackAdContact(contactId, 'phone', session.accessToken), (error) => error.status === 404);
 });

@@ -1555,16 +1555,33 @@ router.post(
   }
 );
 
-router.post(
-  "/:id/click",
-  optionalAuth,
-  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
-  validateBody(Joi.object({ type: Joi.string().valid("whatsapp", "phone").required() })),
-  async (req, res) => {
+async function trackAdContact(req, res, native = false) {
     try {
       const { type } = req.body;
       const ad = await Ad.findById(req.params.id);
       if (!ad) return res.status(404).json({ error: "Not found" });
+      if (native) {
+        const unavailable = () => res.status(404).json({ error: "Not found" });
+        if (!isPublicAdVisible(ad) || ad.adType === "order" || String(ad.userId) === String(req.user.id)) {
+          return unavailable();
+        }
+        if (ad.storeProfileId) {
+          const [store, subscription] = await Promise.all([
+            StoreProfile.findById(ad.storeProfileId).select("status phone phones whatsapp").lean(),
+            StoreSubscription.findOne({ storeId: ad.storeProfileId }).sort({ createdAt: -1, _id: -1 })
+              .populate("planId", "type features").lean(),
+          ]);
+          if (!store || !isPublicStoreEligible(store, subscription)) return unavailable();
+          const methods = type === "phone" ? store.phones : store.whatsapp;
+          const allowed = hasStoreFeature({ status: store.status, subscription }, "multipleContacts")
+            ? methods : methods?.slice(0, 1);
+          if (!allowed?.some((entry) => entry?.value) && !(type === "phone" && store.phone)) return unavailable();
+        } else {
+          const contact = ad.contactInfo;
+          const enabled = type === "phone" ? contact?.showPhone && contact?.phone : contact?.showWhatsApp && contact?.whatsapp;
+          if (!enabled) return unavailable();
+        }
+      }
 
       if (type === "whatsapp") {
         ad.whatsappClicks = (ad.whatsappClicks || 0) + 1;
@@ -1583,7 +1600,16 @@ router.post(
     } catch (err) {
       res.status(500).json({ error: "Server error" });
     }
-  }
+}
+
+export const trackNativeAdContact = (req, res) => trackAdContact(req, res, true);
+
+router.post(
+  "/:id/click",
+  optionalAuth,
+  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
+  validateBody(Joi.object({ type: Joi.string().valid("whatsapp", "phone").required() })),
+  (req, res) => trackAdContact(req, res)
 );
 
 const storeVisibleAdFilter = (storeId) => ({

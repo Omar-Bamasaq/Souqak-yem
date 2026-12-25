@@ -56,7 +56,8 @@ export function decodeAd(value: unknown) {
 export type Ad = ReturnType<typeof decodeAd>;
 export function decodeAdDetail(value: unknown) {
   const ad = decodeAd(value);
-  const attributes = asRecord(value)?.attributes;
+  const data = asRecord(value);
+  const attributes = data?.attributes;
   const specifications = Array.isArray(attributes) ? attributes.flatMap((raw) => {
     const item = asRecord(raw);
     const attribute = asRecord(item?.attributeId);
@@ -72,7 +73,33 @@ export function decodeAdDetail(value: unknown) {
     }).join('، ');
     return label && display ? [{ label, value: display }] : [];
   }) : [];
-  return { ...ad, specifications };
+  const store = asRecord(data?.storeProfileId);
+  const personal = asRecord(data?.contactInfo);
+  const numbers = (input: unknown, whatsapp: boolean) => {
+    const values = Array.isArray(input) ? input : [input];
+    return [...new Set(values.flatMap((entry) => {
+      const raw = str(asRecord(entry)?.value ?? entry, 64);
+      if (!raw || !/^\+?[0-9 ()-]+$/.test(raw)) return [];
+      const digits = raw.replace(/\D/g, '');
+      const normalized = whatsapp ? digits.replace(/^00/, '') : (raw.startsWith('+') ? '+' : '') + digits;
+      return /^\+?\d{7,15}$/.test(normalized) ? [normalized] : [];
+    }))];
+  };
+  const phones = numbers(store?.phones, false);
+  const email = str(store?.email);
+  return { ...ad, specifications, publishedAt: date(data?.publishedAt) ?? date(data?.createdAt),
+    featured: ad.featured || data?.isFeatured === true, sold: data?.status === 'sold',
+    detailSellerVerified: asRecord(data?.userId)?.isVerifiedSeller === true, storeProduct: !!store,
+    sellerSince: date(asRecord(data?.userId)?.createdAt), views: number(data?.viewCount),
+    negotiable: data?.negotiable === true, contact: store ? {
+    phones: phones.length ? phones : numbers(store.phone, false),
+    whatsapp: numbers(store.whatsapp, true),
+    email: /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email) ? email : '',
+  } : {
+    phones: personal?.showPhone === true ? numbers(personal.phone, false) : [],
+    whatsapp: personal?.showWhatsApp === true ? numbers(personal.whatsapp, true) : [],
+    email: '',
+  } };
 }
 export const decodeSimilarAds = (value: unknown) => list(value, decodeAd, 8);
 export function decodeOwnAd(value: unknown) {

@@ -17,7 +17,7 @@ import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "
 import { favoriteStatus, listFavorites, toggleFavorite } from "./favorites.js";
 import {
   adCommentLimit, adCreationPipeline, adEditingPipeline, adReportLimit, closeAd, deleteAd, listOwnAds,
-  postNativeAdComment, readOwnAd, removeAdImage, reportAd, republishAd, validateAdComment, validateAdReport,
+  postNativeAdComment, readOwnAd, removeAdImage, reportAd, republishAd, trackNativeAdContact, validateAdComment, validateAdReport,
 } from "./ads.js";
 import {
   conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
@@ -157,6 +157,8 @@ const resourceId = (req, res, next) => objectId.safeParse(req.params.id).success
   ? next() : fail(res, 400, "INVALID_INPUT");
 router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, validateAdReport, reportAd);
 router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, validateAdComment, postNativeAdComment);
+router.post("/ads/:id/contact-click", requireSession, resourceId,
+  body(z.strictObject({ type: z.enum(["phone", "whatsapp"]) })), trackNativeAdContact);
 router.get("/conversations", requireSession, listConversations);
 router.post("/conversations/open", requireSession, body(z.strictObject({ adId: objectId })), openAdConversation);
 router.get("/conversations/:id/messages", requireSession, resourceId, listConversationMessages);

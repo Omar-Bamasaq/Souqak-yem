@@ -126,6 +126,10 @@ export function createApiClient({
       ? read(`/api/ads/${id}`, decodeAdDetail, signal) : Promise.reject(new ApiError('missing')),
     similarAds: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/ads/${id}/similar?limit=8`, decodeSimilarAds, signal) : Promise.reject(new ApiError('missing')),
+    trackAdContact: (id: string, type: 'phone' | 'whatsapp', bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) ? read(`/api/auth/native/ads/${id}/contact-click`, (value) => {
+        if (asRecord(value)?.success !== true) throw new Error('Invalid contact event');
+      }, signal, false, { bearer, body: { type } }) : Promise.reject(new ApiError('missing')),
     listingComments: (id: string, page: number, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/ads/${id}/comments?page=${page}&limit=10`, decodeListingComments, signal)
       : Promise.reject(new ApiError('missing')),

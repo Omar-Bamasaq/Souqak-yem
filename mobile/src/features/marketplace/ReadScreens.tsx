@@ -19,6 +19,7 @@ import { AdCard, AuctionCard, MarketImage, StoreCard } from './Cards';
 import { AdGallery } from './AdGallery';
 import { AdReport } from './AdReport';
 import { ListingSocial } from './ListingSocial';
+import { ListingContacts } from './ListingContacts';
 import { FavoriteButton } from './Favorites';
 import { OpenListingConversation } from '../messages/Conversations';
 import { MarketplaceFeed } from './HomeScreen';
@@ -166,6 +167,24 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
       </AppText>}
       {data.description ? <AppText>{data.description}</AppText> : null}
       {result.kind === 'ad' && <>
+        {result.data.adType === 'order' && <AppText color={colors.selected}>طلب شراء</AppText>}
+        {fresh && result.data.featured && <AppText color={colors.selected}>إعلان مميز</AppText>}
+        {fresh && result.data.sold && <AppText color={colors.warning}>مباع</AppText>}
+        {fresh && result.data.storeProduct && <AppText color={colors.muted}>
+          {result.data.stock === 0 ? 'نفد المخزون' : result.data.available === false ? 'غير متوفر'
+            : result.data.stock === null ? 'متوفر' : `متوفر · المتبقي ${result.data.stock.toLocaleString('ar')}`}
+        </AppText>}
+        {result.data.publishedAt !== null && <AppText color={colors.muted}>
+          نُشر في {new Date(result.data.publishedAt).toLocaleDateString('ar')}
+        </AppText>}
+        {fresh && result.data.views !== null && <AppText color={colors.muted}>
+          {result.data.views.toLocaleString('ar')} مشاهدة
+        </AppText>}
+        {fresh && result.data.contacts !== null && <AppText color={colors.muted}>
+          {result.data.contacts > 20 ? 'أكثر من ٢٠ تواصل' : `${result.data.contacts.toLocaleString('ar')} تواصل`}
+        </AppText>}
+        {fresh && result.data.negotiable && <AppText color={colors.selected}>السعر قابل للتفاوض</AppText>}
+        {fresh && <ListingContacts ad={result.data} />}
         {result.data.specifications.length > 0 && <>
           <AppText variant="subtitle">المواصفات</AppText>
           {result.data.specifications.map((item, index) => <View key={item.label + index}
@@ -183,7 +202,11 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
           <View style={styles.sellerPhoto}><MarketImage image={result.data.sellerImage} /></View>
           <View style={styles.flex}>
             <AppText variant="label">{result.data.sellerName}</AppText>
+            {result.data.detailSellerVerified && <AppText variant="caption" color={colors.selected}>بائع موثّق</AppText>}
             {result.data.sellerStore ? <AppText variant="caption" color={colors.muted}>{result.data.sellerStore}</AppText> : null}
+            {result.data.sellerSince !== null && <AppText variant="caption" color={colors.muted}>
+              عضو منذ {new Date(result.data.sellerSince).toLocaleDateString('ar', { month: 'long', year: 'numeric' })}
+            </AppText>}
           </View>
         </View> : null}
         {result.data.sellerStoreSlug && <AppButton label="زيارة المتجر" tone="secondary" icon="storefront-outline"
