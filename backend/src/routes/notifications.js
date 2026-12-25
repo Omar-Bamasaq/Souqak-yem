@@ -5,7 +5,7 @@ import User from "../models/User.js";
 
 const router = Router();
 
-router.get("/", auth, async (req, res) => {
+export async function listNotifications(req, res) {
   try {
     const { page = 1, limit = 20 } = req.query;
     const p = Math.max(1, parseInt(page));
@@ -30,18 +30,22 @@ router.get("/", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.delete("/", auth, async (req, res) => {
+router.get("/", auth, listNotifications);
+
+export async function clearNotifications(req, res) {
   try {
     await Notification.deleteMany({ userId: req.user.id });
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.delete("/:id", auth, async (req, res) => {
+router.delete("/", auth, clearNotifications);
+
+export async function deleteNotification(req, res) {
   try {
     const n = await Notification.findOneAndDelete({ _id: req.params.id, userId: req.user.id }).lean();
     if (!n) return res.status(404).json({ error: "Not found" });
@@ -49,18 +53,22 @@ router.delete("/:id", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.get("/unread-count", auth, async (req, res) => {
+router.delete("/:id", auth, deleteNotification);
+
+export async function notificationUnreadCount(req, res) {
   try {
     const count = await Notification.countDocuments({ userId: req.user.id, isRead: false });
     res.json({ count });
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.patch("/:id/read", auth, async (req, res) => {
+router.get("/unread-count", auth, notificationUnreadCount);
+
+export async function markNotificationRead(req, res) {
   try {
     const n = await Notification.findOneAndUpdate({ _id: req.params.id, userId: req.user.id }, { isRead: true }, { new: true }).lean();
     if (!n) return res.status(404).json({ error: "Not found" });
@@ -68,16 +76,20 @@ router.patch("/:id/read", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.patch("/read-all", auth, async (req, res) => {
+router.patch("/:id/read", auth, markNotificationRead);
+
+export async function markAllNotificationsRead(req, res) {
   try {
     await Notification.updateMany({ userId: req.user.id, isRead: false }, { $set: { isRead: true } });
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.patch("/read-all", auth, markAllNotificationsRead);
 
 router.get("/prefs", auth, async (req, res) => {
   try {

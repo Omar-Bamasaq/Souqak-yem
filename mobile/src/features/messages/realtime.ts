@@ -55,6 +55,7 @@ export function useConversationSocket(userId: string | null, session: ReturnType
     socket.on('conversation:new_message', refresh);
     socket.on('conversation:read', refresh);
     socket.on('conversation:favorite_notice', refresh);
+    socket.on('notification:new', () => void client.invalidateQueries({ queryKey: ['private', 'native', userId, 'notifications'] }));
     const subscription = AppState.addEventListener('change', (status) => {
       active = status === 'active';
       if (active) void connect();

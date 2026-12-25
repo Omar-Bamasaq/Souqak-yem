@@ -19,6 +19,10 @@ import {
   conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
   openAdConversation, requireConversationParticipant, sendConversationMessage,
 } from "./conversations.js";
+import {
+  clearNotifications, deleteNotification, listNotifications, markAllNotificationsRead,
+  markNotificationRead, notificationUnreadCount,
+} from "./notifications.js";
 
 const router = Router();
 const context = { appType: "native", storeProfileId: null };
@@ -143,6 +147,13 @@ router.get("/conversations/:id/messages", requireSession, resourceId, listConver
 router.post("/conversations/:id/messages", requireSession, resourceId, conversationSendLimit,
   body(z.strictObject({ text: z.string().trim().min(1).max(1600) })), requireConversationParticipant, sendConversationMessage);
 router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
+const emptyBody = body(z.strictObject({}));
+router.get("/notifications", requireSession, listNotifications);
+router.get("/notifications/unread-count", requireSession, notificationUnreadCount);
+router.post("/notifications/read-all", requireSession, emptyBody, markAllNotificationsRead);
+router.post("/notifications/clear", requireSession, emptyBody, clearNotifications);
+router.post("/notifications/:id/read", requireSession, resourceId, emptyBody, markNotificationRead);
+router.post("/notifications/:id/delete", requireSession, resourceId, emptyBody, deleteNotification);
 
 const text = z.string().trim().min(1).max(254);
 const passwordInput = z.string().min(1).max(256);

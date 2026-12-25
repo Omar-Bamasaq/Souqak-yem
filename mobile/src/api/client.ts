@@ -4,6 +4,7 @@ import { ApiError, kindForStatus } from './errors.ts';
 import { retryAfterMs } from './retry.ts';
 import { decodeLocations, decodeSearchAttributes, searchFilters } from './search.ts';
 import { decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
+import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import {
   decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeSimilarAds, decodeStoreDetail, decodeVerified,
   isPublicId, isPublicSlug, type CampaignPosition,
@@ -171,6 +172,18 @@ export function createApiClient({
       ? read(`/api/auth/native/conversations/${id}/read`, (value) => {
         if (asRecord(value)?.ok !== true) throw new Error('Invalid acknowledgement');
       }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
+    notifications: (page: number, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/notifications?page=${page}`, decodeNotificationPage, signal, false, { bearer }),
+    notificationUnreadCount: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/notifications/unread-count', decodeUnreadCount, signal, false, { bearer }),
+    notificationAction: (operation: 'read' | 'delete' | 'clear' | 'read-all', id: string | null, bearer: string, signal?: AbortSignal) => {
+      const individual = operation === 'read' || operation === 'delete';
+      if (individual && !isPublicId(id)) return Promise.reject(new ApiError('missing'));
+      return read(`/api/auth/native/notifications/${individual ? id + '/' : ''}${operation}`, (value) => {
+        if (operation === 'read') { decodeNotification(value); return; }
+        if (asRecord(value)?.ok !== true) throw new Error('Invalid acknowledgement');
+      }, signal, false, { bearer, body: {} });
+    },
     nativeLogout: (refreshToken: string) =>
       read('/api/auth/native/logout', (value) => {
         if (value !== undefined) throw new Error('Expected no content');

@@ -13,6 +13,7 @@ import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useAppTheme } from '../../design/theme';
 import { space } from '../../design/tokens';
 import { AccountLifecycle, AccountPolicies } from './AccountLifecycle';
+import { NotificationEntry } from '../notifications/NotificationsScreen';
 
 const messages: Record<string, string> = {
   INVALID_CREDENTIALS: 'بيانات الدخول غير صحيحة.',
@@ -98,6 +99,7 @@ export function AccountScreen() {
       </AppCard>
       <AppButton label="تعديل البيانات الشخصية" onPress={() => open('profile')} tone="secondary" />
       <AppButton label="المفضلة" onPress={() => router.push('/market/favorites')} tone="secondary" icon="heart-outline" />
+      <NotificationEntry />
       <AppButton label="توثيق رقم الهاتف" onPress={() => open('phone')} tone="secondary" />
       <AppButton label="تغيير كلمة المرور" onPress={() => open('change-password')} tone="secondary" />
       <AccountPolicies />
