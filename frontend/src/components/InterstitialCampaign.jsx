@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import { useAuth } from "../store/AuthContext.jsx";
 import { uploadsUrl } from "../lib/uploads.js";
+import { acquirePromotionOverlay, releasePromotionOverlay } from "../lib/promotionOverlay.js";
 
 function getStorage(key) {
   try {
@@ -30,11 +31,30 @@ export default function InterstitialCampaign() {
   const allowedRoute = location.pathname === "/"
     || location.pathname === "/search"
     || location.pathname.startsWith("/category/");
+  const paidOwnerId = "paid-interstitial";
+
+  useEffect(() => {
+    if (!campaign) {
+      releasePromotionOverlay(paidOwnerId);
+      return undefined;
+    }
+    if (!acquirePromotionOverlay(paidOwnerId, "paid")) {
+      setCampaign(null);
+      return undefined;
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      releasePromotionOverlay(paidOwnerId);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [campaign]);
 
   useEffect(() => {
     if (loading) return undefined;
     if (!allowedRoute) {
       setCampaign(null);
+      window.dispatchEvent(new CustomEvent("souqak-paid-interstitial-state", { detail: { active: false } }));
       return undefined;
     }
     let cancelled = false;
@@ -77,6 +97,7 @@ export default function InterstitialCampaign() {
               console.warn("Interstitial session preference could not be saved:", error);
             }
             setCampaign(candidate);
+            window.dispatchEvent(new CustomEvent("souqak-paid-interstitial-state", { detail: { active: true } }));
           } catch (error) {
             if (error.response?.status !== 404 && error.response?.status !== 429) {
               console.error("Failed to confirm interstitial campaign eligibility:", error);
@@ -91,11 +112,15 @@ export default function InterstitialCampaign() {
     return () => {
       cancelled = true;
       if (timeoutId) window.clearTimeout(timeoutId);
+      window.dispatchEvent(new CustomEvent("souqak-paid-interstitial-state", { detail: { active: false } }));
     };
   }, [allowedRoute, api, loading, user, userId]);
 
   if (!campaign || !allowedRoute) return null;
-  const close = () => setCampaign(null);
+  const close = () => {
+    setCampaign(null);
+    window.dispatchEvent(new CustomEvent("souqak-paid-interstitial-state", { detail: { active: false } }));
+  };
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="إعلان ممول">

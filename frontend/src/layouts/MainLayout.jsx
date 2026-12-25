@@ -14,9 +14,13 @@ import InterstitialCampaign from "../components/InterstitialCampaign.jsx";
 import { useAuth } from "../store/AuthContext.jsx";
 import { getWalletServicesBackTarget } from "../lib/walletServicesNavigation.js";
 import { AD_COMMISSION_ENABLED } from "../config/commission.js";
-import ServiceFeatureCarousel from "../components/ServiceFeatureCarousel.jsx";
-import { getServicePageBanner } from "../lib/serviceFeatureBanners.js";
+import PaidPromotionBanner from "../components/PaidPromotionBanner.jsx";
+import { getServiceCampaignPlacement, isPaidPromotionPath } from "../lib/serviceCampaignRoutes.js";
 import { CHROME_NOTICE_DISMISSED_KEY, shouldShowChromeBrowserNotice } from "../utils/chromeBrowserNotice.js";
+import { ensureCsrfToken } from "../api/csrf.js";
+import AdministrativeCampaignPopup from "../components/AdministrativeCampaignPopup.jsx";
+import CampaignDeliveryCard from "../components/CampaignDeliveryCard.jsx";
+import { useCampaignPlacement } from "../hooks/useCampaignPlacement.js";
 
 const getOrCreateVisitorId = () => {
   const key = "souqak_visitor_id";
@@ -56,7 +60,9 @@ export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isMessagesRoute = location.pathname.startsWith("/messages");
-  const serviceBanner = getServicePageBanner(location.pathname);
+  const isAdminRoute = location.pathname.startsWith("/admin");
+  const servicePlacementKey = getServiceCampaignPlacement(location.pathname);
+  const showPaidPromotion = isPaidPromotionPath(location.pathname);
   const hasDedicatedBackLink = location.pathname.startsWith("/wallet-services/order/")
     || location.pathname === "/wallet-services/custom-order";
   const backTarget = getWalletServicesBackTarget(location.pathname, location.search);
@@ -66,6 +72,11 @@ export default function MainLayout() {
   });
   const showBack = location.pathname !== "/" && !location.pathname.startsWith("/admin") && !hasDedicatedBackLink;
   const trackedVisitorRef = useRef(false);
+  const globalNotice = useCampaignPlacement(isAdminRoute ? null : "global.notice");
+  const serviceCampaign = useCampaignPlacement(servicePlacementKey);
+  const legacyServiceCampaign = useCampaignPlacement(servicePlacementKey ? "service.detail" : null);
+  const activeServiceCampaign = serviceCampaign.campaigns.length ? serviceCampaign : legacyServiceCampaign;
+  const activeServicePlacement = serviceCampaign.campaigns.length ? servicePlacementKey : "service.detail";
 
   const [toast, setToast] = useState({ open: false, message: "", type: "info" });
   const [showChromeBrowserNotice, setShowChromeBrowserNotice] = useState(() => shouldShowChromeBrowserNotice());
@@ -134,19 +145,54 @@ export default function MainLayout() {
     if (!user || user.role !== "admin") return;
     trackedVisitorRef.current = true;
 
-    const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
-    fetch(`${apiBase}/admin/analytics/visitors/track`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        userAgent: navigator.userAgent
-      })
-    }).catch(() => {});
+    const trackVisitor = async () => {
+      try {
+        const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+        const csrfToken = await ensureCsrfToken();
+        await fetch(`${apiBase}/admin/analytics/visitors/track`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrfToken
+          },
+          body: JSON.stringify({
+            userAgent: navigator.userAgent
+          })
+        });
+      } catch (error) {
+        console.warn("Visitor tracking request failed:", error.message);
+      }
+    };
+    void trackVisitor();
   }, [user]);
   
+  const toastContent = toast.open && (
+        <div className="fixed bottom-24 md:bottom-10 right-4 left-4 md:right-10 md:left-auto z-[9999] animate-in fade-in slide-in-from-bottom duration-300 pointer-events-none">
+          <div
+            className={
+              "mx-auto md:mx-0 max-w-xs rounded-2xl px-6 py-4 text-sm font-black shadow-2xl backdrop-blur-md border flex items-center gap-3 " +
+              (toast.type === "success"
+                ? "bg-green-50/90 text-green-700 border-green-200"
+                : toast.type === "error"
+                ? "bg-red-50/90 text-red-700 border-red-200"
+                : "bg-blue-50/90 text-blue-700 border-blue-200")
+            }
+          >
+            {toast.type === "success" && (
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+            {toast.message}
+          </div>
+        </div>
+  );
+
+  if (isAdminRoute) {
+    return <main className="w-full max-w-none px-0 py-0"><Outlet />{toastContent}</main>;
+  }
+
   return (
     <div className={`app-shell ${isChatRoom ? "app-shell--chat" : ""} relative min-h-screen bg-gradient-to-b from-slate-50 via-blue-50/40 to-slate-50 ${isChatRoom ? "overflow-hidden pt-[60px] md:pt-[70px]" : "pb-20 pt-[60px] md:pb-0 md:pt-[70px]"} dark:from-slate-950 dark:via-slate-900 dark:to-slate-950`}>
       <div className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-gradient-to-b from-blue-600/10 to-transparent" />
@@ -175,14 +221,25 @@ export default function MainLayout() {
           </div>
         </div>
       )}
-      <CookieConsent />
+      {globalNotice.campaigns.map((campaign) => (
+        <div key={`global-${campaign.id}`} className="mx-auto max-w-6xl px-3 pt-3 sm:px-4">
+          <CampaignDeliveryCard
+            campaign={campaign}
+            placement="global.notice"
+            recordEvent={globalNotice.recordEvent}
+          />
+        </div>
+      ))}
       <InterstitialCampaign />
+      {location.pathname === "/" && <AdministrativeCampaignPopup placementKey="popup.home" />}
       {user && (
         <>
           <PendingReviewModal />
           <SmartFollowUpModal />
         </>
       )}
+
+      {!isChatRoom && <CookieConsent />}
 
       <main className={`app-main relative mx-auto ${isChatRoom ? "flex h-[calc(100dvh-60px-env(safe-area-inset-top,0px))] min-h-0 w-full max-w-none flex-col px-0 py-0 md:h-[calc(100dvh-70px)]" : "max-w-6xl px-3 py-4 sm:px-4 sm:py-6 min-h-[calc(100vh-160px)]"}`}>
         {showBack && !isChatRoom && (
@@ -198,8 +255,17 @@ export default function MainLayout() {
             </button>
           </div>
         )}
-        {!isChatRoom && serviceBanner && location.pathname !== "/seller/subscriptions" && (
-          <ServiceFeatureCarousel variant="service" className="mb-4 sm:mb-6" />
+        {servicePlacementKey && activeServiceCampaign.campaigns.map((campaign) => (
+          <div key={`service-${campaign.id}`} className="mb-4 sm:mb-6">
+            <CampaignDeliveryCard
+              campaign={campaign}
+              placement={activeServicePlacement}
+              recordEvent={activeServiceCampaign.recordEvent}
+            />
+          </div>
+        ))}
+        {!isChatRoom && showPaidPromotion && (
+          <PaidPromotionBanner variant="service" className="mb-4 sm:mb-6" />
         )}
         <div id="service-page-content" className={isChatRoom ? "min-h-0 flex-1 overflow-hidden" : ""}><Outlet /></div>
       </main>
@@ -211,27 +277,7 @@ export default function MainLayout() {
       )}
       {!isChatRoom && <BottomNavBar />}
 
-      {toast.open && (
-        <div className="fixed bottom-24 md:bottom-10 right-4 left-4 md:right-10 md:left-auto z-[9999] animate-in fade-in slide-in-from-bottom duration-300 pointer-events-none">
-          <div
-            className={
-              "mx-auto md:mx-0 max-w-xs rounded-2xl px-6 py-4 text-sm font-black shadow-2xl backdrop-blur-md border flex items-center gap-3 " +
-              (toast.type === "success"
-                ? "bg-green-50/90 text-green-700 border-green-200"
-                : toast.type === "error"
-                ? "bg-red-50/90 text-red-700 border-red-200"
-                : "bg-blue-50/90 text-blue-700 border-blue-200")
-            }
-          >
-            {toast.type === "success" && (
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-              </svg>
-            )}
-            {toast.message}
-          </div>
-        </div>
-      )}
+      {toastContent}
     </div>
   );
 }

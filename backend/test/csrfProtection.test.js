@@ -24,8 +24,8 @@ function createResponse() {
   };
 }
 
-test("CSRF middleware issues a cookie and request token for safe methods", () => {
-  const req = { method: "GET", cookies: {}, headers: {} };
+test("CSRF bootstrap issues a cookie and request token", () => {
+  const req = { method: "GET", path: "/csrf-token", cookies: {}, headers: {} };
   const res = createResponse();
   let continued = false;
 
@@ -75,4 +75,14 @@ test("CSRF middleware rejects a missing or mismatched token", () => {
 
   assert.equal(res.statusCode, 403);
   assert.equal(res.body.code, "CSRF_TOKEN_INVALID");
+});
+
+test("ordinary reads cannot overwrite the CSRF bootstrap cookie", () => {
+  const req = { method: "GET", path: "/campaigns/config", cookies: {}, headers: {} };
+  const res = createResponse();
+  let continued = false;
+  csrfProtection(req, res, () => { continued = true; });
+  assert.equal(continued, true);
+  assert.equal(res.cookieValue, null);
+  assert.equal(req.csrfToken, undefined);
 });

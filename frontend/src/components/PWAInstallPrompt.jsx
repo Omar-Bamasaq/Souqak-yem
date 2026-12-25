@@ -13,6 +13,7 @@ import {
   shouldRequestStorePwaInstallGuide,
   shouldShowStorePwaInstallGuide
 } from "../utils/storePwaInstallGuide.js";
+import { acquirePromotionOverlay, releasePromotionOverlay } from "../lib/promotionOverlay.js";
 
 const GLOBAL_INSTALL_TARGET = "souqak";
 
@@ -140,6 +141,20 @@ export default function PWAInstallPrompt({ store, apiBase }) {
       hash: location.hash
     }, { replace: true });
   }, [installTarget, isAndroidStorePwaGuide, location.hash, location.pathname, location.search, navigate]);
+
+  useEffect(() => {
+    if (!showPrompt && !showInstallGuide) {
+      releasePromotionOverlay(`pwa:${installTarget || "souqak"}`);
+      return undefined;
+    }
+    const ownerId = `pwa:${installTarget || "souqak"}`;
+    if (!acquirePromotionOverlay(ownerId, "pwa")) {
+      setShowPrompt(false);
+      setShowInstallGuide(false);
+      return undefined;
+    }
+    return () => releasePromotionOverlay(ownerId);
+  }, [installTarget, showInstallGuide, showPrompt]);
 
   const handleInstallClick = async () => {
     window.dispatchEvent(new CustomEvent("pwa:store-install-started", {

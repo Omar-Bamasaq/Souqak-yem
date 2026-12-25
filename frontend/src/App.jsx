@@ -113,6 +113,20 @@ const AdminRecycleBin = lazy(() => import("./pages/AdminRecycleBin.jsx"));
 const AdminActivityLogs = lazy(() => import("./pages/AdminActivityLogs.jsx"));
 const AdminSystemHealth = lazy(() => import("./pages/AdminSystemHealth.jsx"));
 const AdminWelcomePromotion = lazy(() => import("./pages/AdminWelcomePromotion.jsx"));
+const AdminCampaigns = lazy(() => import("./pages/AdminCampaigns.jsx"));
+const AdminCampaignEditor = lazy(() => import("./pages/AdminCampaignEditor.jsx"));
+const AdminCampaignDetails = lazy(() => import("./pages/AdminCampaignDetails.jsx"));
+const AdminCampaignPlacements = lazy(() => import("./pages/AdminCampaignPlacements.jsx"));
+const AdminCampaignMedia = lazy(() => import("./pages/AdminCampaignMedia.jsx"));
+const AdminCampaignTemplates = lazy(() => import("./pages/AdminCampaignTemplates.jsx"));
+const AdminCampaignPlacementMap = lazy(() => import("./pages/AdminCampaignPlacementMap.jsx"));
+const AdminCampaignCalendar = lazy(() => import("./pages/AdminCampaignCalendar.jsx"));
+const AdminCampaignAudiences = lazy(() => import("./pages/AdminCampaignAudiences.jsx"));
+const AdminCampaignAttentionSettings = lazy(() => import("./pages/AdminCampaignAttentionSettings.jsx"));
+const AdminCampaignAnalytics = lazy(() => import("./pages/AdminCampaignAnalytics.jsx"));
+const AdminCampaignExperiments = lazy(() => import("./pages/AdminCampaignExperiments.jsx"));
+const AdminCampaignSequences = lazy(() => import("./pages/AdminCampaignSequences.jsx"));
+const AdminCampaignPush = lazy(() => import("./pages/AdminCampaignPush.jsx"));
 const AdminDeletedAds = lazy(() => import("./pages/AdminDeletedAds.jsx"));
 const AdminArchivedAds = lazy(() => import("./pages/AdminArchivedAds.jsx"));
 const AdminPlatformReviews = lazy(() => import("./pages/AdminPlatformReviews.jsx"));
@@ -180,6 +194,14 @@ function RequireMainAdmin({ children }) {
   return children;
 }
 
+function RequireCampaignPermission({ permission, children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingSpinner fullPage />;
+  const required = Array.isArray(permission) ? permission : [permission];
+  const allowed = user?.role === "admin" || required.some((key) => user?.permissions?.includes(key));
+  return allowed ? children : <Navigate to="/admin" replace />;
+}
+
 function RequireBrokerageEnabled({ children }) {
   const { enabled, loading } = useBrokerageStatus();
   const location = useLocation();
@@ -243,6 +265,7 @@ export default function App() {
   const initialPathname = React.useRef(location.pathname);
   const standaloneStore = /^\/(?:store\/[^/]+|cart)\/?$/.test(location.pathname) || (Boolean(storePwaAppContext) && location.pathname === "/");
   const isOwnerDashboard = /^\/my-(?:store|family-production)(?:\/|$)/.test(location.pathname);
+  const isAdminRoute = /^\/admin(?:-login\/?$|\/|$)/.test(location.pathname);
   const isStudio = /^\/my-(?:store|family-production)\/studio\/?$/.test(location.pathname);
 
   if (IS_MAINTENANCE) {
@@ -271,14 +294,14 @@ export default function App() {
 
   return (
     <>
-      {!isOwnerDashboard && !standaloneStore && <AppOpeningIntro />}
+      {!isAdminRoute && !isOwnerDashboard && !standaloneStore && <AppOpeningIntro />}
       {!isStudio && <PushSubscriptionManager />}
       {!isStudio && <FormErrorNavigation />}
-      {!isOwnerDashboard && !standaloneStore && <FirstVisitSessionIntro />}
+      {!isAdminRoute && !isOwnerDashboard && !standaloneStore && <FirstVisitSessionIntro />}
       <ScrollToTop />
       {!standaloneStore && location.pathname === "/" && <SupportChatFAB />}
       {!isOwnerDashboard && !standaloneStore && <WelcomePromotionSummary />}
-      {!isOwnerDashboard && !standaloneStore && <OnboardingTour />}
+      {!isAdminRoute && !isOwnerDashboard && !standaloneStore && <OnboardingTour />}
       <RouteErrorBoundary>
         <Suspense fallback={<LoadingSpinner fullPage />}>
           <Routes>
@@ -386,6 +409,21 @@ export default function App() {
           <Route path="recycle-bin" element={<AdminRecycleBin />} />
           <Route path="system-health" element={<AdminSystemHealth />} />
           <Route path="welcome-promotion" element={<AdminWelcomePromotion />} />
+          <Route path="campaigns" element={<RequireCampaignPermission permission={["campaigns_read", "campaigns_write", "campaigns_publish", "campaigns_placements"]}><AdminCampaigns /></RequireCampaignPermission>} />
+          <Route path="campaigns/calendar" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignCalendar /></RequireCampaignPermission>} />
+          <Route path="campaigns/audiences" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignAudiences /></RequireCampaignPermission>} />
+          <Route path="campaigns/attention-settings" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignAttentionSettings /></RequireCampaignPermission>} />
+          <Route path="campaigns/analytics" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignAnalytics /></RequireCampaignPermission>} />
+          <Route path="campaigns/experiments" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignExperiments /></RequireCampaignPermission>} />
+          <Route path="campaigns/sequences" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignSequences /></RequireCampaignPermission>} />
+          <Route path="campaigns/push" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignPush /></RequireCampaignPermission>} />
+          <Route path="campaigns/new" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
+          <Route path="campaigns/:id/edit" element={<RequireCampaignPermission permission="campaigns_write"><AdminCampaignEditor /></RequireCampaignPermission>} />
+          <Route path="campaigns/:id" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignDetails /></RequireCampaignPermission>} />
+          <Route path="campaigns/placements" element={<RequireCampaignPermission permission="campaigns_placements"><AdminCampaignPlacements /></RequireCampaignPermission>} />
+          <Route path="campaigns/placements/map" element={<RequireCampaignPermission permission="campaigns_placements"><AdminCampaignPlacementMap /></RequireCampaignPermission>} />
+          <Route path="campaign-media" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignMedia /></RequireCampaignPermission>} />
+          <Route path="campaign-templates" element={<RequireCampaignPermission permission="campaigns_read"><AdminCampaignTemplates /></RequireCampaignPermission>} />
           <Route path="deleted-ads" element={<AdminDeletedAds />} />
           <Route path="archived-ads" element={<AdminArchivedAds />} />
           <Route path="brokerage" element={<AdminBrokerage />} />

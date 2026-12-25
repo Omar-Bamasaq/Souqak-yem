@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useApi } from "../api/axios.js";
 import { useAuth } from "../store/AuthContext.jsx";
 import { useTheme } from "../store/ThemeContext.jsx";
@@ -74,6 +74,21 @@ export default function AccountSettings() {
     }
   }));
   const [notifLoading, setNotifLoading] = useState(false);
+  const [campaignPushConsent, setCampaignPushConsent] = useState(false);
+  const [campaignPushConsentLoading, setCampaignPushConsentLoading] = useState(false);
+  const [campaignPushConsentError, setCampaignPushConsentError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api.get("/auth/campaign-push-consent")
+      .then(({ data }) => {
+        if (active) setCampaignPushConsent(data.enabled === true);
+      })
+      .catch(() => {
+        if (active) setCampaignPushConsentError("تعذر تحميل حالة موافقتك التسويقية.");
+      });
+    return () => { active = false; };
+  }, [api]);
 
   const NotificationToggle = ({ label, checked, onChange, loading }) => (
      <div 
@@ -128,7 +143,7 @@ export default function AccountSettings() {
         [type]: !currentPrefs[type]
       }
     };
-    
+
     setNotifPrefs(newPrefs);
     handleUpdateNotifications(newPrefs);
 
@@ -138,6 +153,28 @@ export default function AccountSettings() {
       } catch (err) {
         console.error("Push subscription error:", err);
       }
+    }
+  };
+
+  const toggleCampaignPushConsent = async () => {
+    const enabled = !campaignPushConsent;
+    setCampaignPushConsentLoading(true);
+    setCampaignPushConsentError("");
+    try {
+      if (enabled) {
+        const subscription = await subscribeToPush(api);
+        if (!subscription) {
+          throw new Error(typeof Notification !== "undefined" && Notification.permission === "denied"
+            ? "إذن إشعارات المتصفح مرفوض. غيّر الإذن من إعدادات المتصفح أولًا."
+            : "لم يتم تفعيل إشعارات المتصفح.");
+        }
+      }
+      const { data } = await api.put("/auth/campaign-push-consent", { enabled });
+      setCampaignPushConsent(data.enabled === true);
+    } catch (requestError) {
+      setCampaignPushConsentError(requestError.response?.data?.error || requestError.message || "تعذر تحديث الموافقة.");
+    } finally {
+      setCampaignPushConsentLoading(false);
     }
   };
 
@@ -842,6 +879,29 @@ export default function AccountSettings() {
                   />
                 </div>
               </div>
+
+              <section className="space-y-3 border-t border-gray-100 pt-5 dark:border-slate-800">
+                <div>
+                  <h4 className="text-sm font-black text-slate-900 dark:text-white">العروض والتحديثات التسويقية</h4>
+                  <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
+                    موافقة مستقلة اختيارية لاستقبال إشعارات الحملات. يمكنك إيقافها في أي وقت، ولا تغيّر تنبيهات الطلبات والرسائل.
+                  </p>
+                </div>
+                {campaignPushConsentError && (
+                  <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 dark:bg-red-950/30 dark:text-red-300">
+                    {campaignPushConsentError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={campaignPushConsentLoading}
+                  onClick={toggleCampaignPushConsent}
+                  aria-pressed={campaignPushConsent}
+                  className={`min-h-11 w-full rounded-xl px-4 py-3 text-sm font-black text-white disabled:opacity-60 ${campaignPushConsent ? "bg-slate-600 hover:bg-slate-700" : "bg-blue-600 hover:bg-blue-700"}`}
+                >
+                  {campaignPushConsentLoading ? "جارٍ الحفظ..." : campaignPushConsent ? "إيقاف موافقة الحملات" : "الموافقة على إشعارات الحملات"}
+                </button>
+              </section>
 
               {/* Category: Comments */}
               <div className="space-y-3 sm:space-y-4 pt-6 border-t border-gray-50 dark:border-slate-800/50">

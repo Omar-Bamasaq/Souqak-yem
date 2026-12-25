@@ -16,7 +16,7 @@ test("prelaunch index plan covers all application models without incompatible de
 
   assert.equal(summary.models, models.length);
   assert.equal(summary.collections, new Set(models.map(model => model.collection.name)).size);
-  for (const modelName of ["StoreDesign", "StoreDesignRelease", "StoreDesignMedia"]) {
+  for (const modelName of ["StoreDesign", "StoreDesignRelease", "StoreDesignMedia", "SearchHistory"]) {
     assert.ok(plan.some(item => item.modelName === modelName), `${modelName} must be in the release index plan`);
   }
   const mediaPlan = plan.find(item => item.modelName === "StoreDesignMedia");
@@ -182,5 +182,35 @@ test("index plan incorporates schema-level collation and rejects unsupported Mon
       createIndexes() {}
     }]),
     /writeConcern.*not supported/
+  );
+});
+
+test("index plan preserves distinct compound indexes with the same fields in a different order", () => {
+  const indexes = [
+    { campaignId: 1, eventType: 1, occurredAt: -1 },
+    { occurredAt: -1, eventType: 1, campaignId: 1 }
+  ];
+  const [plan] = buildIndexPlan([{
+    modelName: "CampaignEvent",
+    collection: { name: "campaign_events" },
+    schema: {
+      options: { writeConcern: undefined },
+      indexes: () => indexes.map((keys, index) => [keys, { name: `campaign_event_${index}` }])
+    },
+    createIndexes() {}
+  }]);
+
+  assert.deepEqual(plan.indexes.map(({ keys }) => keys), indexes);
+  assert.throws(
+    () => buildIndexPlan([{
+      modelName: "CampaignEvent",
+      collection: { name: "campaign_events" },
+      schema: {
+        options: { writeConcern: undefined },
+        indexes: () => indexes.map((keys) => [keys, { name: "same_name" }])
+      },
+      createIndexes() {}
+    }]),
+    /conflicting definitions for index same_name/
   );
 });

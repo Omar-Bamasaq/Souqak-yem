@@ -9,6 +9,7 @@ import PurchaseRequest from "../models/PurchaseRequest.js";
 import Plan from "../models/Plan.js";
 import User from "../models/User.js";
 import { createNotification } from "../services/notificationService.js";
+import { recordAdministrativeCampaignConversionSafely } from "../services/adminCampaignConversions.js";
 
 const router = Router();
 router.use(auth, requireRole(["admin"]), adminAudit());
@@ -282,6 +283,11 @@ router.post("/requests/:id/approve", async (req, res) => {
         approvedAt: existingRequestSubscription.approvedAt || new Date(),
         approvedBy: existingRequestSubscription.approvedBy || req.user.id
       });
+      await recordAdministrativeCampaignConversionSafely({
+        userId: request.user,
+        source: "store_activation",
+        sourceId: request.storeProfile?._id || request._id
+      });
       await PurchaseRequest.findByIdAndUpdate(request._id, { status: "Approved" });
       return res.status(200).json({ ok: true, subscription: existingRequestSubscription, renewal: isRenewal, recovered: true });
     }
@@ -323,6 +329,11 @@ router.post("/requests/:id/approve", async (req, res) => {
       status: "active",
       approvedAt: new Date(),
       approvedBy: req.user.id
+    });
+    await recordAdministrativeCampaignConversionSafely({
+      userId: request.user,
+      source: "store_activation",
+      sourceId: request.storeProfile?._id || request._id
     });
 
     await PurchaseRequest.findByIdAndUpdate(request._id, {

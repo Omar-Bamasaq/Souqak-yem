@@ -63,6 +63,12 @@ import BrokerageCampaign from "./models/BrokerageCampaign.js";
 import { connectDB as connectLocal } from "./lib/mongodb.js";
 import adminAdsRoutes from "./routes/adminAds.js";
 import adminSettingsRoutes from "./routes/adminSettings.js";
+import adminCampaignRoutes from "./routes/adminCampaigns.js";
+import campaignRoutes from "./routes/campaigns.js";
+import adminCampaignMediaRoutes from "./routes/adminCampaignMedia.js";
+import adminCampaignTemplateRoutes from "./routes/adminCampaignTemplates.js";
+import adminCampaignPushRoutes from "./routes/adminCampaignPush.js";
+import { startAdministrativeCampaignPushWorker } from "./services/adminCampaignPush.js";
 import conversationsRoutes from "./routes/conversations.js";
 import notificationsRoutes from "./routes/notifications.js";
 import blocksRoutes from "./routes/blocks.js";
@@ -96,6 +102,14 @@ import adminAuctionRoutes from "./routes/adminAuctions.js";
 import Auction from "./models/Auction.js";
 import { startAuctionLifecycle } from "./services/auctionLifecycle.js";
 import { isPublicationEligible } from "./services/auctionPublicationEligibility.js";
+import {
+  activateScheduledAdministrativeCampaigns,
+  expireAdministrativeCampaigns
+} from "./services/adminCampaignLifecycle.js";
+import {
+  expireAdministrativeCampaignSequenceEnrollments,
+  processPendingAdministrativeCampaignSequenceTriggers
+} from "./services/adminCampaignSequences.js";
 import brokerageRoutes from "./routes/brokerage.js";
 import referralRoutes from "./routes/referrals.js";
 import adminReferralRoutes from "./routes/adminReferrals.js";
@@ -399,6 +413,11 @@ app.use((req, res, next) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/message-attachments", privateMessageAttachmentsRouter);
 app.use("/api/admin/settings", adminSettingsRoutes);
+app.use("/api/admin/campaigns", adminCampaignRoutes);
+app.use("/api/admin/campaign-push", adminCampaignPushRoutes);
+app.use("/api/admin/campaign-media", adminCampaignMediaRoutes);
+app.use("/api/admin/campaign-templates", adminCampaignTemplateRoutes);
+app.use("/api/campaigns", campaignRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/admin/stores", adminStoresRoutes);
 app.use("/api/auctions", auctionRoutes);
@@ -515,6 +534,7 @@ setInterval(async () => {
 }, 60 * 60 * 1000);
 
 const port = process.env.PORT || 5000;
+const host = process.env.HOST;
 const server = http.createServer(app);
 
 if (process.env.NODE_ENV === "production") {
@@ -699,8 +719,9 @@ io.on("connection", (socket) => {
 });
 app.set("io", io);
 startAuctionLifecycle(app);
-server.listen(port, () => { console.log("Server listening on port", port); });
+server.listen({ port, ...(host ? { host } : {}) }, () => { console.log("Server listening on port", port); });
 server.on("listening", () => logger.info({ event: "server_listening", port }));
+server.on("listening", startAdministrativeCampaignPushWorker);
 
 setInterval(async () => {
   try {
@@ -983,6 +1004,11 @@ setInterval(async () => {
       { state: "ACTIVE", expiresAt: { $lte: now } },
       { $set: { state: "EXPIRED" } }
     );
+
+    await expireAdministrativeCampaigns({ now });
+    await activateScheduledAdministrativeCampaigns({ now });
+    await processPendingAdministrativeCampaignSequenceTriggers({ limit: 100 });
+    await expireAdministrativeCampaignSequenceEnrollments({ now, limit: 1_000 });
   } catch (e) { logger.error({ event: "cron_error", message: e.message }); if (process.env.SENTRY_DSN) Sentry.captureException(e); }
 }, 60 * 1000);
 
