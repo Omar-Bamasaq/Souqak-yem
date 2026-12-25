@@ -13,7 +13,7 @@ const publicKey = ['public', api.origin, 'marketplace'] as const;
 const snapshotTtl = 6 * 60 * 60_000;
 export const freshness = 90_000;
 const first = { page: 1, revision: undefined as string | undefined };
-type Criteria = { search?: string; category?: string; featured?: boolean };
+type Criteria = { search?: string; category?: string; featured?: boolean; filters?: Record<string, string>; smart?: boolean };
 
 export function useClock(interval = 10_000, enabled = true) {
   const focused = useScreenFocused();
@@ -38,7 +38,8 @@ export function useAdsFeed(criteria: Criteria = {}, home = false) {
   const client = useQueryClient();
   const focused = useScreenFocused();
   const { online } = useDataState();
-  const key = [...publicKey, 'ads', criteria.search ?? '', criteria.category ?? '', Boolean(criteria.featured)] as const;
+  const key = [...publicKey, 'ads', criteria.search ?? '', criteria.category ?? '', Boolean(criteria.featured),
+    Boolean(criteria.smart), criteria.filters ?? {}] as const;
   const headKey = [...key, 'refresh'] as const;
   const [snapshot, setSnapshot] = useState<AdsPage>();
   const [active, setActive] = useState(AppState.currentState === 'active');

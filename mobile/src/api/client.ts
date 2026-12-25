@@ -2,8 +2,9 @@ import { resolveApiOrigin } from './config.ts';
 import { asRecord, decodeCategories, decodeLiveness, decodeReadiness } from './contracts.ts';
 import { ApiError, kindForStatus } from './errors.ts';
 import { retryAfterMs } from './retry.ts';
+import { decodeLocations, decodeSearchAttributes, searchFilters } from './search.ts';
 import {
-  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeStoreDetail, decodeVerified,
+  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeSimilarAds, decodeStoreDetail, decodeVerified,
   isPublicId, isPublicSlug, type CampaignPosition,
 } from './marketplace.ts';
 
@@ -88,18 +89,22 @@ export function createApiClient({
 
   return {
     origin,
-    ads: ({ page = 1, revision, category, search, featured }: {
+    ads: ({ page = 1, revision, category, search, featured, filters, smart }: {
       page?: number; revision?: string; category?: string; search?: string; featured?: boolean;
+      filters?: Record<string, string>; smart?: boolean;
     } = {}, signal?: AbortSignal) => {
-      const params = new URLSearchParams({ page: String(page), limit: '20', placementPriority: 'true' });
+      const params = new URLSearchParams({ ...searchFilters(filters ?? {}), page: String(page), limit: '20', placementPriority: 'true' });
       if (revision) params.set('placementRevision', revision);
       if (isPublicId(category)) params.set('categoryId', category);
       if (featured) params.set('featuredOnly', 'true');
-      if (search) params.set('q', search.slice(0, 50).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-      return read(`/api/ads?${params}`, decodeAds, signal).then((page) => ({ ...page, receivedAt: Date.now() }));
+      if (search) params.set('q', smart ? search.slice(0, 50) : search.slice(0, 50).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      return read(`/api/ads${smart ? '/smart-search' : ''}?${params}`, decodeAds, signal)
+        .then((page) => ({ ...page, receivedAt: Date.now() }));
     },
     ad: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/ads/${id}`, decodeAd, signal) : Promise.reject(new ApiError('missing')),
+    similarAds: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/ads/${id}/similar?limit=8`, decodeSimilarAds, signal) : Promise.reject(new ApiError('missing')),
     verifiedStores: (cursor?: string, signal?: AbortSignal) =>
       read(`/api/stores/discovery/verified${isPublicId(cursor) ? `?cursor=${cursor}` : ''}`, decodeVerified, signal),
     store: (slug: string, signal?: AbortSignal) => isPublicSlug(slug)
@@ -112,6 +117,13 @@ export function createApiClient({
     campaigns: (position: CampaignPosition, signal?: AbortSignal) =>
       read(`/api/purchase-requests/campaigns?position=${position}`, decodeCampaigns, signal),
     categories: (signal?: AbortSignal) => read('/api/categories/main', decodeCategories, signal),
+    categoryChildren: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/categories/${id}/children`, decodeCategories, signal) : Promise.reject(new ApiError('missing')),
+    categoryAttributes: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/category-attributes/category/${id}`, decodeSearchAttributes, signal) : Promise.reject(new ApiError('missing')),
+    governorates: (signal?: AbortSignal) => read('/api/governorates?active=true', decodeLocations, signal),
+    cities: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/cities?governorateId=${id}&active=true`, decodeLocations, signal) : Promise.reject(new ApiError('missing')),
     platformRating: (signal?: AbortSignal) => read('/api/platform-reviews/stats', (value) => {
       const { avgRating, totalCount } = asRecord(value) ?? {};
       if (typeof avgRating !== 'number' || !(avgRating >= 0 && avgRating <= 5) ||

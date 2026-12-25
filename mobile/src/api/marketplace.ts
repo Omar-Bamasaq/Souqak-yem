@@ -42,6 +42,7 @@ export function decodeAd(value: unknown) {
     sellerName: storeName || str(data.sellerName) || str(user?.name),
     sellerImage: str(storeName ? store?.logo : user?.avatar, 600),
     sellerStore: storeName ? (store?.storeType === 'family-production' ? 'أسرة منتجة' : 'متجر') : '',
+    sellerStoreSlug: isPublicSlug(store?.slug) ? store.slug : null,
     contacts: number(data.contactsCount),
     available: typeof data.isAvailable === 'boolean' ? data.isAvailable : null,
     delivery: data.isAvailableForDelivery === true,
@@ -51,6 +52,7 @@ export function decodeAd(value: unknown) {
   };
 }
 export type Ad = ReturnType<typeof decodeAd>;
+export const decodeSimilarAds = (value: unknown) => list(value, decodeAd, 8);
 export function decodeAds(value: unknown) {
   const data = asRecord(value);
   const page = number(data?.page);

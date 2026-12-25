@@ -254,8 +254,9 @@ function EndingAuctions({ query, online, visible }: {
 type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition } | { key: string; promo: 'referral' | 'secure' };
 const rowKey = (item: Row) => item.key;
 
-export function MarketplaceFeed({ home = false, category, search, featured, heading }: {
+export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading }: {
   home?: boolean; category?: string; search?: string; featured?: boolean; heading?: ReactNode;
+  filters?: Record<string, string>; smart?: boolean;
 }) {
   countRender('feed');
   const { colors, scheme } = useAppTheme();
@@ -277,7 +278,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, head
     promotionBottom.current = height;
     updateVisibility();
   }, [updateVisibility]);
-  const feed = useAdsFeed({ category, search, featured }, home);
+  const feed = useAdsFeed({ category, search, featured, filters, smart }, home);
   const pages = feed.data?.pages;
   const hasAds = Boolean(pages?.[0]?.items.length);
   useEffect(() => {

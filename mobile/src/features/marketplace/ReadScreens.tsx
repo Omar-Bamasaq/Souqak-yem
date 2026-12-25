@@ -2,11 +2,13 @@ import { useScreenFocused } from '../../navigation/focus';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
 import { isPublicId } from '../../api/marketplace';
+import { searchFilters } from '../../api/search';
 import { AppIcon } from '../../components/AppIcon';
+import { AppButton } from '../../components/AppButton';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -39,26 +41,38 @@ function Fail({ retry }: { retry: () => void }) {
 }
 
 export function ResultsScreen() {
-  const params = useLocalSearchParams<{ category?: string; title?: string; search?: string; featured?: string }>();
+  const params = useLocalSearchParams<Record<string, string | string[] | undefined>>();
   const category = isPublicId(params.category) ? params.category : undefined;
   const search = typeof params.search === 'string' ? params.search.trim().slice(0, 50) : undefined;
   const featured = params.featured === '1';
+  const smart = params.mode === 'search';
+  const filters = searchFilters(params);
   const label = featured ? 'الإعلانات المميزة' : search ? `نتائج «${search}»`
     : typeof params.title === 'string' && category ? params.title.slice(0, 80) : 'إعلانات السوق';
-  return <MarketplaceFeed category={category} search={search} featured={featured} heading={<Title label={label} />} />;
+  return <MarketplaceFeed category={category} search={search} featured={featured} filters={filters} smart={smart}
+    heading={<Title label={label} />} />;
 }
 
 export function CategoriesScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ parent?: string; title?: string }>();
+  const parent = isPublicId(params.parent) ? params.parent : undefined;
   const { colors } = useAppTheme();
   const focused = useScreenFocused();
-  const query = useQuery({ queryKey: [...readKey, 'categories'], enabled: focused,
-    queryFn: ({ signal }) => api.categories(signal) });
+  const query = useQuery({ queryKey: [...readKey, 'categories', parent], enabled: focused,
+    queryFn: ({ signal }) => parent ? api.categoryChildren(parent, signal) : api.categories(signal) });
+  const openResults = (category: string, title?: string, subCategoryId?: string) =>
+    router.push({ pathname: '/market/results', params: { category, title, subCategoryId } });
   return <AppScreen standalone>
-    <Title label="أقسام السوق" />
+    <Title label={parent && params.title ? params.title : 'أقسام السوق'} />
+    {parent && <Pressable accessibilityRole="link" onPress={() => openResults(parent, params.title)}
+      style={[styles.category, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+      <AppText variant="label">عرض جميع إعلانات القسم</AppText>
+    </Pressable>}
     {query.isPending ? <LoadingState /> : query.isError && !query.data ? <Fail retry={() => void query.refetch()} /> :
       query.data?.map((item) => <Pressable key={item.id} accessibilityRole="link"
-        onPress={() => router.push({ pathname: '/market/results', params: { category: item.id, title: item.name } })}
+        onPress={() => parent ? openResults(parent, item.name, item.id)
+          : router.push({ pathname: '/market/categories', params: { parent: item.id, title: item.name } })}
         style={({ pressed }) => [styles.category, { borderColor: colors.border, backgroundColor: pressed ? colors.pressed : colors.surface }]}>
         <AppText variant="label" style={styles.flex}>{item.name}</AppText>
         <AppIcon name="chevron-back" color={colors.selected} />
@@ -101,6 +115,7 @@ export function AuctionsScreen() {
 }
 
 export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
+  const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; slug?: string }>();
   const key = kind === 'store' ? params.slug : params.id;
   const value = typeof key === 'string' ? key : '';
@@ -119,6 +134,9 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
   const result = query.data;
   const fresh = !query.isError && online !== false && now - query.dataUpdatedAt <= freshness;
   const adExpired = result?.kind === 'ad' && result.data.expiresAt !== null && result.data.expiresAt <= now;
+  const similar = useQuery({ queryKey: [...readKey, 'similar', value],
+    enabled: result?.kind === 'ad' && focused && fresh && !adExpired, staleTime: 30_000,
+    queryFn: ({ signal }) => api.similarAds(value, signal) });
   let title = 'التفاصيل';
   let body: ReactNode = <Fail retry={() => void query.refetch()} />;
   if (query.isPending && online !== false) body = <LoadingState />;
@@ -151,6 +169,28 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
             ? `ينتهي خلال ${auctionTime(result.data.endAt, now)}` : 'موعد المزاد لم يبدأ بعد'}
         </AppText>}
         {data.description ? <AppText>{data.description}</AppText> : null}
+        {result.kind === 'ad' && <>
+          {result.data.sellerName ? <View style={styles.category}>
+            <View style={styles.sellerPhoto}><MarketImage image={result.data.sellerImage} /></View>
+            <View style={styles.flex}>
+              <AppText variant="label">{result.data.sellerName}</AppText>
+              {result.data.sellerStore ? <AppText variant="caption" color={colors.muted}>{result.data.sellerStore}</AppText> : null}
+            </View>
+          </View> : null}
+          {result.data.sellerStoreSlug && <AppButton label="زيارة المتجر" tone="secondary" icon="storefront-outline"
+            onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: result.data.sellerStoreSlug! } })} />}
+          {fresh && <AppButton label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
+            const message = data.title + '\nhttps://souqak-yem.com/ad/' + encodeURIComponent(value);
+            void Share.share({ title: data.title, message }).catch(() => Alert.alert('تعذرت مشاركة الإعلان'));
+          }} />}
+          {fresh && similar.isError && <AppButton label="إعادة تحميل الإعلانات المشابهة" tone="secondary"
+            onPress={() => void similar.refetch()} />}
+          {fresh && Boolean(similar.data?.length) && <>
+            <AppText variant="subtitle">إعلانات مشابهة</AppText>
+            <View style={styles.catalog}>{similar.data?.filter((ad) => ad.expiresAt === null || ad.expiresAt > now)
+              .map((ad) => <View key={ad.id} style={styles.catalogItem}><AdCard ad={ad} fresh={now - similar.dataUpdatedAt <= freshness} /></View>)}</View>
+          </>}
+        </>}
       </>;
     }
   }
@@ -166,6 +206,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   back: { width: size.touch, height: size.touch, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center' },
   detailPhoto: { width: '100%', aspectRatio: 1.45, borderRadius: radius.card, overflow: 'hidden' },
+  sellerPhoto: { width: size.touch, height: size.touch, borderRadius: radius.round, overflow: 'hidden' },
   catalog: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   catalogItem: { flexBasis: '47%', flexGrow: 1 },
   directory: { padding: space.lg, gap: space.md },
