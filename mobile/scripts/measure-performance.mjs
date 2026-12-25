@@ -68,11 +68,14 @@ try {
     const pid = shell(`pidof ${app}`).trim();
     assert.match(pid, /^\d+$/);
     shell(`dumpsys gfxinfo ${app} reset`);
-    if (trace) shell('atrace --async_start -b 16384 gfx view sched freq am');
+    if (trace) shell('atrace --async_start -b 4096 gfx view sched freq am');
     try {
       shell(Array.from({ length: 10 }, () => 'input swipe 540 1750 540 560 450; sleep 0.25').join('; '));
     } finally {
-      if (trace) await writeFile(path.join(output, `trace-${i}.txt`), adb('exec-out', 'atrace', '--async_stop'));
+      if (trace) {
+        const raw = adb('exec-out', 'atrace', '-z', '--async_stop');
+        await writeFile(path.join(output, `trace-${i}.atrace`), raw);
+      }
     }
     const frameStats = shell(`dumpsys gfxinfo ${app} framestats`);
     const memory = shell(`dumpsys meminfo ${app}`);
@@ -103,13 +106,21 @@ try {
       rssKiB: value(memory, /TOTAL RSS:\s+(\d+)/),
     };
     assert.ok(report.frames > 0 && report.homeMs > 0 && report.adsReadyMs > 0);
-    reports.push({ ...report, renders: renders ? JSON.parse(renders) : {} });
+    const diagnostics = Object.fromEntries([
+      'Slow UI thread', 'Slow issue draw commands', 'Slow bitmap uploads', 'Frame deadline missed',
+    ].flatMap((name) => {
+      const counter = frameStats.match(new RegExp(`Number ${name}:\\s+(\\d+)`));
+      return counter ? [[name, Number(counter[1])]] : [];
+    }));
+    const thermal = shell('dumpsys thermalservice').match(/^\s*Thermal Status:\s*(\d+)/m);
+    reports.push({ ...report, diagnostics, thermalStatus: thermal ? Number(thermal[1]) : null,
+      renders: renders ? JSON.parse(renders) : {} });
     console.log(label, i, JSON.stringify(reports.at(-1)));
   }
 } finally {
   if (['yes', 'no', 'auto', 'custom'].includes(oldMode)) shell('cmd uimode night ' + oldMode);
 }
-const fields = Object.keys(reports[0]).filter((key) => key !== 'renders');
+const fields = Object.keys(reports[0]).filter((key) => typeof reports[0][key] === 'number' && key !== 'thermalStatus');
 const medians = Object.fromEntries(fields.map((key) => [key, median(reports.map((run) => run[key]))]));
 const summary = { device: title, apkBytes: size, runs: reports, medians };
 await writeFile(path.join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
