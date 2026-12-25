@@ -7,7 +7,7 @@ import { attachmentName, decodeConversation, decodeConversationId, decodeConvers
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
-  decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
+  decodeAd, decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
   decodeSimilarAds, decodeStoreCatalog, decodeStoreDetail, decodeVerified,
   isPublicId, isPublicSlug, type CampaignPosition,
 } from './marketplace.ts';
