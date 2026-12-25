@@ -100,6 +100,7 @@ export function AccountScreen() {
       <AppButton label="تعديل البيانات الشخصية" onPress={() => open('profile')} tone="secondary" />
       <AppButton label="المفضلة" onPress={() => router.push('/market/favorites')} tone="secondary" icon="heart-outline" />
       <AppButton label="إعلاناتي" onPress={() => router.push('/market/my-listings')} tone="secondary" icon="pricetags-outline" />
+      <AppButton label="إدارة النشاط" onPress={() => router.push('/market/my-store')} tone="secondary" icon="storefront-outline" />
       <NotificationEntry />
       <AppButton label="توثيق رقم الهاتف" onPress={() => open('phone')} tone="secondary" />
       <AppButton label="تغيير كلمة المرور" onPress={() => open('change-password')} tone="secondary" />

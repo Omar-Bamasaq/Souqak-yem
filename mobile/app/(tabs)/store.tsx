@@ -1,1 +1,1 @@
-export { StoreScreen as default } from '../../src/features/foundation/PreviewScreens';
+export { StoreOwnerScreen as default } from '../../src/features/marketplace/StoreOwner';

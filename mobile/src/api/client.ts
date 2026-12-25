@@ -6,6 +6,7 @@ import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilte
 import { attachmentName, decodeConversation, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import { decodeExchangeRates } from './exchange-rates.ts';
+import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, type OwnerQuickEdit } from './store-owner.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
@@ -323,6 +324,21 @@ export function createApiClient({
       }, undefined, false, { body: { refreshToken } }),
     nativeStore: (type: 'store' | 'family-production', bearer: string, signal?: AbortSignal) =>
       read(`/api/stores/me?storeType=${type}&view=summary`, decodeStore, signal, false, { bearer }),
+    ownerStoreProfile: (type: DirectoryType, bearer: string, signal?: AbortSignal) =>
+      read(`/api/stores/me?storeType=${type}&view=summary`, decodeOwnerStore, signal, false, { bearer }),
+    ownerStoreOverview: (type: DirectoryType, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/store-owner/overview?storeType=${type}`, decodeOwnerOverview, signal, false, { bearer }),
+    ownerStoreProducts: (type: DirectoryType, page: number, status: string, search: string, bearer: string, signal?: AbortSignal) => {
+      const params = new URLSearchParams({ storeType: type, page: String(page), status, q: search });
+      return read('/api/auth/native/store-owner/products?' + params, decodeOwnerProducts, signal, false, { bearer });
+    },
+    updateOwnerProduct: (id: string, body: OwnerQuickEdit, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-owner/products/${id}/quick-edit`, decodeOwnAd, signal, false, { bearer, body })
+      : Promise.reject(new ApiError('missing')),
+    archiveOwnerProduct: (id: string, ownerStoreType: DirectoryType, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-owner/products/${id}/archive`, (value) => {
+        if (!asRecord(value)) throw new Error('Invalid archive acknowledgement');
+      }, signal, false, { bearer, body: { ownerStoreType } }) : Promise.reject(new ApiError('missing')),
     nativeAccountAction: (action: 'register' | 'personal-recovery' | 'email-recovery' | 'email-recovery/reset' |
       'required-password' | 'profile' | 'change-password' | 'delete-account' |
       'phone-verification/request' | 'phone-verification/verify', body: object, bearer?: string, signal?: AbortSignal) =>

@@ -28,6 +28,7 @@ import {
 import { blockUser, listBlockedUsers, unblockUser } from "./blocks.js";
 import { sellerFollowStatus, toggleSellerFollow } from "./followsUsers.js";
 import { reportSeller, sellerReportLimit } from "./sellers.js";
+import { readStoreOwnerOverview, readStoreOwnerProducts } from "./stores.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -147,6 +148,10 @@ const requireSession = safe(async (req, res, next) => {
 });
 
 router.get("/me", requireSession, (req, res) => res.json({ user: profile(req.account) }));
+const requireStoreOwnerRole = (req, res, next) => ["user", "seller", "buyer", "admin"].includes(req.account.role)
+  ? next() : fail(res, 403, "FORBIDDEN");
+router.get("/store-owner/overview", requireSession, requireStoreOwnerRole, readStoreOwnerOverview);
+router.get("/store-owner/products", requireSession, requireStoreOwnerRole, readStoreOwnerProducts);
 const favoriteAdId = (req, res, next) => /^[a-f\d]{24}$/i.test(req.params.adId)
   ? next() : fail(res, 400, "INVALID_INPUT");
 router.get("/favorites", requireSession, listFavorites);
@@ -213,12 +218,28 @@ const requireOwnListing = safe(async (req, res, next) => {
 });
 const requirePublicationRole = (req, res, next) => ["seller", "admin"].includes(req.account.role)
   ? next() : fail(res, 403, "LISTING_ROLE_REQUIRED");
+router.post("/store-owner/products/:id/archive", requireSession, resourceId, requirePublicationRole,
+  body(z.strictObject({ ownerStoreType: z.enum(["store", "family-production"]) })),
+  (req, res) => { req.body.reason = "archive"; return closeAd(req, res); });
 router.post("/listings/:id/archive", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing,
   (req, res) => { req.body.reason = "archive"; return closeAd(req, res); });
 router.post("/listings/:id/republish", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing, republishAd);
 router.post("/listings/:id/delete", requireSession, resourceId, emptyBody, requireOwnListing, deleteAd);
 const requireListingEditor = (req, res, next) => ["user", "seller", "admin"].includes(req.account.role)
   ? next() : fail(res, 403, "LISTING_ROLE_REQUIRED");
+const quickProductEdit = body(z.strictObject({
+  ownerStoreType: z.enum(["store", "family-production"]),
+  expectedProductUpdate: z.iso.datetime(),
+  price: z.number().nonnegative().optional(),
+  isAvailable: z.boolean().optional(),
+  inventoryEnabled: z.literal(true).optional(),
+  stockQuantity: z.number().int().nonnegative().optional(),
+  discountEnabled: z.boolean().optional(),
+  discountType: z.enum(["percentage", "fixed"]).optional(),
+  discountValue: z.number().positive().optional(),
+}));
+router.post("/store-owner/products/:id/quick-edit", requireSession, resourceId, requireListingEditor,
+  quickProductEdit, ...adEditingPipeline);
 router.get("/listings/:id", requireSession, resourceId, requireListingEditor, requireOwnListing, readOwnAd);
 router.post("/listings/:id/edit", requireSession, resourceId, requireListingEditor, requireOwnListing, ...adEditingPipeline);
 router.post("/listings/:id/images/remove", requireSession, resourceId, requireListingEditor, requireOwnListing,

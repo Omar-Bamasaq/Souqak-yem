@@ -671,7 +671,7 @@ router.get("/me", auth, async (req, res) => {
   }
 });
 
-router.get("/owner/overview", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
+export async function readStoreOwnerOverview(req, res) {
   try {
     const type = getStoreTypeFromRequest(req);
     if (!type) return res.status(400).json({ error: "نوع النشاط غير صالح." });
@@ -701,9 +701,11 @@ router.get("/owner/overview", auth, requireRole(["user", "seller", "buyer"]), as
     console.error("Owner store overview error:", error);
     res.status(500).json({ error: "تعذر تحميل ملخص النشاط." });
   }
-});
+}
 
-router.get("/owner/products", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
+router.get("/owner/overview", auth, requireRole(["user", "seller", "buyer"]), readStoreOwnerOverview);
+
+export async function readStoreOwnerProducts(req, res) {
   try {
     const type = getStoreTypeFromRequest(req);
     if (!type) return res.status(400).json({ error: "نوع النشاط غير صالح." });
@@ -731,7 +733,9 @@ router.get("/owner/products", auth, requireRole(["user", "seller", "buyer"]), as
     console.error("Owner store products error:", error);
     res.status(500).json({ error: "تعذر تحميل منتجات النشاط." });
   }
-});
+}
+
+router.get("/owner/products", auth, requireRole(["user", "seller", "buyer"]), readStoreOwnerProducts);
 
 router.get("/owner/analytics", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
   try {
