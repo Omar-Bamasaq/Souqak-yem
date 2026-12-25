@@ -54,6 +54,12 @@ export function decodeAd(value: unknown) {
 }
 export type Ad = ReturnType<typeof decodeAd>;
 export const decodeSimilarAds = (value: unknown) => list(value, decodeAd, 8);
+export function decodeOwnAd(value: unknown) {
+  const data = asRecord(value);
+  return { ...decodeAd(value), status: str(data?.status, 40), archived: data?.isArchived === true,
+    sold: data?.sold === true || data?.status === 'sold', publishedAt: date(data?.publishedAt),
+    views: number(data?.views) ?? number(data?.viewCount) };
+}
 export function decodeAds(value: unknown) {
   const data = asRecord(value);
   const page = number(data?.page);
@@ -61,7 +67,8 @@ export function decodeAds(value: unknown) {
   const revision = data?.placementRevision;
   if (!page || !Number.isInteger(page) || pages === null || !Number.isInteger(pages) ||
       typeof revision !== 'string' || !/^[a-f\d]{64}$/i.test(revision)) throw new Error('Invalid ads pagination');
-  return { page, pages, revision, receivedAt: 0, refreshInMs: number(data?.placementRefreshInMs), items: list(data?.items, decodeAd, 100) };
+  return { page, pages, revision, receivedAt: 0, refreshInMs: number(data?.placementRefreshInMs),
+    spellingSuggestion: str(data?.spellingSuggestion, 50), items: list(data?.items, decodeAd, 100) };
 }
 export type AdsPage = ReturnType<typeof decodeAds>;
 

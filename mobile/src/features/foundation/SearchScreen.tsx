@@ -1,14 +1,17 @@
 ﻿import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { api } from '../../api/api';
+import { isPublicId } from '../../api/marketplace';
 import { searchFilters } from '../../api/search';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { AppModal } from '../../components/AppModal';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
+import { useDataState } from '../../data/DataProvider';
+import { useScreenFocused } from '../../navigation/focus';
 
 type Option = { id: string; name: string };
 const choices = (items: [string, string][]): Option[] => items.map(([id, name]) => ({ id, name }));
@@ -34,11 +37,27 @@ function Picker({ label, options, value, change, disabled }: {
 
 export function SearchScreen() {
   const router = useRouter();
-  const [query, setQuery] = useState('');
-  const [form, setForm] = useState<Record<string, string>>({});
-  const [attributeValues, setAttributeValues] = useState<Record<string, string>>({});
+  const params = useLocalSearchParams<Record<string, string | string[] | undefined>>();
+  const [query, setQuery] = useState(typeof params.search === 'string' ? params.search.slice(0, 50) : '');
+  const [form, setForm] = useState<Record<string, string>>(() => ({
+    ...Object.fromEntries(Object.entries(searchFilters(params)).filter(([name]) => !name.startsWith('attr_'))),
+    category: isPublicId(params.category) ? params.category : '',
+    featured: params.featured === '1' ? '1' : '',
+  }));
+  const [attributeValues, setAttributeValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(searchFilters(params)).filter(([name]) => name.startsWith('attr_'))));
+  const [suggestionTerm, setSuggestionTerm] = useState('');
+  const focused = useScreenFocused();
+  const { online } = useDataState();
+  useEffect(() => {
+    const timer = setTimeout(() => setSuggestionTerm(query.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [query]);
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const key = ['public', api.origin, 'search-options'];
+  const suggestions = useQuery({ queryKey: [...key, 'suggestions', suggestionTerm], staleTime: 60_000, retry: false,
+    enabled: focused && online !== false && suggestionTerm.length >= 2 && query.trim() === suggestionTerm,
+    queryFn: ({ signal }) => api.searchSuggestions(suggestionTerm, signal) });
   const categories = useQuery({ queryKey: [...key, 'categories'], queryFn: ({ signal }) => api.categories(signal) });
   const children = useQuery({ queryKey: [...key, 'children', form.category], enabled: Boolean(form.category),
     queryFn: ({ signal }) => api.categoryChildren(form.category, signal) });
@@ -52,18 +71,23 @@ export function SearchScreen() {
   const selectedConditions = form.conditions?.split(',').filter(Boolean) ?? [];
   const invalidRange = Boolean(form.minPrice && form.maxPrice && Number(form.minPrice) > Number(form.maxPrice));
 
-  function submit() {
+  function submit(term = query) {
     if (invalidRange) return;
     Keyboard.dismiss();
-    router.push({ pathname: '/market/results', params: { mode: 'search', search: query.trim(),
-      category: form.category ?? '', featured: form.featured ?? '', ...searchFilters({ ...form, ...attributeValues }) } });
+    const route = { pathname: '/market/results' as const, params: { mode: 'search', search: term.trim().slice(0, 50),
+      category: form.category ?? '', featured: form.featured ?? '', ...searchFilters({ ...form, ...attributeValues }) } };
+    if (params.edit === '1') router.dismissTo(route);
+    else router.push(route);
   }
 
-  return <AppScreen>
+  return <AppScreen standalone={params.edit === '1'}>
     <AppText variant="title" accessibilityRole="header">البحث في السوق</AppText>
     <AppInput label="عبارة البحث" placeholder="ابحث عن إعلان" icon="search-outline"
       value={query} onChangeText={setQuery} returnKeyType="search" maxLength={50}
-      onSubmitEditing={submit} autoCapitalize="none" />
+      onSubmitEditing={() => submit()} autoCapitalize="none" />
+    {query.trim() === suggestionTerm && suggestions.data?.filter((value) => value !== suggestionTerm)
+      .map((value) => <AppButton key={value} label={value} tone="secondary" icon="search-outline"
+        disabled={invalidRange} onPress={() => { setQuery(value.slice(0, 50)); submit(value); }} />)}
     {[categories, children, governorates, cities, attributes].some((entry) => entry.isError) &&
       <AppButton label="إعادة تحميل خيارات البحث" tone="secondary" onPress={() => {
         for (const entry of [categories, children, governorates, cities, attributes]) if (entry.isError) void entry.refetch();
@@ -108,7 +132,7 @@ export function SearchScreen() {
       onPress={() => set('verifiedOnly', form.verifiedOnly ? '' : 'true')} />
     <AppButton label="المميزة فقط" tone={form.featured ? 'primary' : 'secondary'}
       onPress={() => set('featured', form.featured ? '' : '1')} />
-    <AppButton label="بحث" onPress={submit} disabled={invalidRange} />
+    <AppButton label="بحث" onPress={() => submit()} disabled={invalidRange} />
     <AppButton label="مسح الفلاتر" tone="secondary" onPress={() => { setForm({}); setAttributeValues({}); }} />
   </AppScreen>;
 }

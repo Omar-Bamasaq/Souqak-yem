@@ -1,0 +1,120 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Alert, FlatList, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { api } from '../../api/api';
+import type { decodeOwnAd } from '../../api/marketplace';
+import { useAuth } from '../../auth/AuthProvider';
+import { AppButton } from '../../components/AppButton';
+import { AppScreen } from '../../components/AppScreen';
+import { AppText } from '../../components/AppText';
+import { ErrorState, LoadingState } from '../../components/ScreenStates';
+import { useDataState } from '../../data/DataProvider';
+import { useAppTheme } from '../../design/theme';
+import { radius, space } from '../../design/tokens';
+import { AdCard } from './Cards';
+
+type Listing = ReturnType<typeof decodeOwnAd>;
+type Status = Parameters<typeof api.ownAds>[0];
+type Operation = Parameters<typeof api.ownAdAction>[1];
+const labels = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض', sold: 'مباع', expired: 'منتهي' };
+const filters: Status[] = ['', 'pending', 'approved', 'rejected', 'sold'];
+const actions = { archive: 'أرشفة', republish: 'إعادة النشر', delete: 'حذف' };
+const statusText = (value: string) => labels[value as keyof typeof labels] ?? value;
+
+export function MyListingsScreen() {
+  const { state } = useAuth();
+  const router = useRouter();
+  if (state.kind === 'checking') return <AppScreen standalone><LoadingState /></AppScreen>;
+  if (state.kind !== 'authenticated') return <AppScreen standalone>
+    <AppText>سجّل الدخول لإدارة إعلاناتك.</AppText>
+    <AppButton label="الحساب" onPress={() => router.replace('/account')} />
+  </AppScreen>;
+  return <MyListings key={state.user.id} userId={state.user.id} publication={state.user.canManageListingPublication === true} />;
+}
+
+function MyListings({ userId, publication }: { userId: string; publication: boolean }) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const { session } = useAuth();
+  const { colors } = useAppTheme();
+  const { online } = useDataState();
+  const [status, selectStatus] = useState<Status>('');
+  const [pending, setPending] = useState<string>();
+  const submitting = useRef(false);
+  const [error, setError] = useState('');
+  const queryKey = ['private', 'native', userId, 'own-listings'];
+  const query = useQuery({
+    queryKey: [...queryKey, status], enabled: online !== false,
+    queryFn: ({ signal }) => session.read((token) => api.ownAds(status, token, signal)),
+  });
+
+  async function change(item: Listing, operation: Operation) {
+    if (submitting.current || online === false) return;
+    submitting.current = true;
+    setPending(item.id);
+    setError('');
+    try {
+      await session.mutate((token, signal) => api.ownAdAction(item.id, operation, token, signal));
+      await client.invalidateQueries({ queryKey });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'تعذّر تحديث الإعلان.');
+    } finally {
+      submitting.current = false;
+      setPending(undefined);
+    }
+  }
+  function confirm(item: Listing, operation: Operation) {
+    if (operation === 'archive' && !item.sold) { void change(item, operation); return; }
+    Alert.alert(actions[operation] + ' الإعلان؟', item.title, [
+      { text: 'إلغاء', style: 'cancel' },
+      { text: actions[operation], style: operation === 'delete' ? 'destructive' : 'default',
+        onPress: () => void change(item, operation) },
+    ]);
+  }
+
+  return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+    <FlatList data={query.data ?? []} keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
+      refreshing={query.isRefetching} onRefresh={() => { if (online !== false) void query.refetch(); }}
+      ListHeaderComponent={<>
+        <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
+        <AppText variant="title" accessibilityRole="header">إعلاناتي</AppText>
+        <View style={styles.actions}>
+          {filters.map((filter) => <AppButton key={filter} label={filter ? statusText(filter) : 'الكل'}
+            tone={status === filter ? 'primary' : 'secondary'} onPress={() => selectStatus(filter)} />)}
+        </View>
+        {error && <AppText accessibilityRole="alert" color={colors.danger}>{error}</AppText>}
+      </>}
+      ListEmptyComponent={query.isError || online === false
+        ? <ErrorState title="تعذّر تحميل إعلاناتك" description="تحقق من الاتصال ثم أعد المحاولة."
+          onRetry={online === false ? undefined : () => void query.refetch()} />
+        : query.isPending ? <LoadingState /> : <AppText>لا توجد إعلانات في هذه القائمة.</AppText>}
+      renderItem={({ item }) => {
+        const disabled = online === false || !!pending || query.isError;
+        return <View style={[styles.listing, { backgroundColor: colors.surface }]}>
+          {item.status === 'approved' && !item.archived && !item.sold && (item.expiresAt === null || item.expiresAt > Date.now())
+            ? <AdCard ad={item} fresh={online !== false && !query.isError} />
+            : <AppText variant="subtitle">{item.title}</AppText>}
+          <AppText variant="label">{item.archived ? 'مؤرشف' : statusText(item.status)}</AppText>
+          {item.publishedAt && <AppText variant="caption">النشر · {new Date(item.publishedAt).toLocaleDateString('ar')}</AppText>}
+          {item.expiresAt && <AppText variant="caption">الانتهاء · {new Date(item.expiresAt).toLocaleDateString('ar')}</AppText>}
+          {item.views !== null && <AppText variant="caption">المشاهدات · {item.views}</AppText>}
+          <View style={styles.actions}>
+            {publication && !item.archived && (item.status === 'approved' || item.sold) &&
+              <AppButton label={actions.archive} tone="secondary" disabled={disabled} onPress={() => confirm(item, 'archive')} />}
+            {publication && ['rejected', 'expired'].includes(item.status) &&
+              <AppButton label={actions.republish} tone="secondary" disabled={disabled} onPress={() => confirm(item, 'republish')} />}
+            <AppButton label={actions.delete} tone="secondary" disabled={disabled} onPress={() => confirm(item, 'delete')} />
+          </View>
+        </View>;
+      }} />
+  </SafeAreaView>;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { padding: space.lg, gap: space.md },
+  listing: { padding: space.md, gap: space.sm, borderRadius: radius.card },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+});

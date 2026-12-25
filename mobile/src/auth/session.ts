@@ -1,7 +1,8 @@
 import { ApiError } from '../api/errors.ts';
 
 export type Login = { mode: 'email' | 'identifier'; identifier: string; password: string };
-export type User = { id: string; name: string; email: string | null; phone: string | null; phoneVerifiedAt?: string | null };
+export type User = { id: string; name: string; email: string | null; phone: string | null; phoneVerifiedAt?: string | null;
+  canManageListingPublication?: boolean };
 type Tokens = { accessToken: string; refreshToken: string };
 export type State =
   | { kind: 'checking' | 'guest' | 'unavailable' | 'expired' }

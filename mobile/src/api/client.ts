@@ -2,11 +2,11 @@ import { resolveApiOrigin } from './config.ts';
 import { asRecord, decodeCategories, decodeLiveness, decodeReadiness } from './contracts.ts';
 import { ApiError, kindForStatus } from './errors.ts';
 import { retryAfterMs } from './retry.ts';
-import { decodeLocations, decodeSearchAttributes, searchFilters } from './search.ts';
+import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilters } from './search.ts';
 import { decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import {
-  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeSimilarAds, decodeStoreDetail, decodeVerified,
+  decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeOwnAd, decodeSimilarAds, decodeStoreDetail, decodeVerified,
   isPublicId, isPublicSlug, type CampaignPosition,
 } from './marketplace.ts';
 
@@ -123,6 +123,10 @@ export function createApiClient({
       ? read(`/api/categories/${id}/children`, decodeCategories, signal) : Promise.reject(new ApiError('missing')),
     categoryAttributes: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/category-attributes/category/${id}`, decodeSearchAttributes, signal) : Promise.reject(new ApiError('missing')),
+    searchSuggestions: (search: string, signal?: AbortSignal) => {
+      const literal = search.trim().slice(0, 50).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return read(`/api/ads/search-suggestions?${new URLSearchParams({ q: literal, limit: '5' })}`, decodeSuggestions, signal);
+    },
     governorates: (signal?: AbortSignal) => read('/api/governorates?active=true', decodeLocations, signal),
     cities: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/cities?governorateId=${id}&active=true`, decodeLocations, signal) : Promise.reject(new ApiError('missing')),
@@ -184,6 +188,16 @@ export function createApiClient({
         if (asRecord(value)?.ok !== true) throw new Error('Invalid acknowledgement');
       }, signal, false, { bearer, body: {} });
     },
+    ownAds: (status: '' | 'pending' | 'approved' | 'rejected' | 'sold', bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/listings' + (status ? '?status=' + status : ''), (value) => {
+        if (!Array.isArray(value)) throw new Error('Expected own listings');
+        return value.map(decodeOwnAd);
+      }, signal, false, { bearer }),
+    ownAdAction: (id: string, action: 'archive' | 'republish' | 'delete', bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/listings/${id}/${action}`, (value) => {
+        if (action !== 'delete') { decodeOwnAd(value); return; }
+        if (asRecord(value)?.ok !== true) throw new Error('Invalid deletion response');
+      }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
     nativeLogout: (refreshToken: string) =>
       read('/api/auth/native/logout', (value) => {
         if (value !== undefined) throw new Error('Expected no content');
@@ -223,6 +237,7 @@ function decodeUser(value: unknown) {
       (user.email !== null && typeof user.email !== 'string') ||
       (user.phone !== null && typeof user.phone !== 'string')) throw new Error('Invalid profile');
   return { id: user.id, name: user.name, email: user.email, phone: user.phone,
+    canManageListingPublication: user.canManageListingPublication === true,
     phoneVerifiedAt: typeof user.phoneVerifiedAt === 'string' ? user.phoneVerifiedAt : null };
 }
 

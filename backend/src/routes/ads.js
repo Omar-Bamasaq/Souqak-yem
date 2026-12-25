@@ -337,7 +337,7 @@ router.get("/",
   }
 });
 
-router.get("/my", auth, async (req, res) => {
+export async function listOwnAds(req, res) {
   try {
     const { status, storeProducts } = req.query || {};
     const filter = { userId: req.user.id, isDeleted: { $ne: true } };
@@ -369,7 +369,9 @@ router.get("/my", auth, async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.get("/my", auth, listOwnAds);
 
 // Smart Search API Endpoint
 router.get("/smart-search",
@@ -1034,18 +1036,7 @@ router.get("/:id/seller-view", auth, requireRole(["seller"]), async (req, res) =
 });
 
 
-router.patch(
-  "/:id/close",
-  auth,
-  requireRole(["seller"]),
-  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
-  validateBody(Joi.object({
-    ownerStoreType: Joi.string().valid("store", "family-production").optional(),
-    reason: Joi.string().valid("sold", "archive", "sold_out", "archived").required(),
-    price: Joi.number().min(0).optional(),
-    currency: Joi.string().valid("YER", "YER_ADEN", "YER_SANAA", "SAR", "USD").optional()
-  })),
-  async (req, res) => {
+export async function closeAd(req, res) {
   try {
     const { reason } = req.body || {};
     const ad = await Ad.findById(req.params.id);
@@ -1133,7 +1124,21 @@ router.patch(
       console.error("Close ad error:", error);
       res.status(500).json({ error: "Server error" });
     }
-  });
+}
+
+router.patch(
+  "/:id/close",
+  auth,
+  requireRole(["seller"]),
+  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
+  validateBody(Joi.object({
+    ownerStoreType: Joi.string().valid("store", "family-production").optional(),
+    reason: Joi.string().valid("sold", "archive", "sold_out", "archived").required(),
+    price: Joi.number().min(0).optional(),
+    currency: Joi.string().valid("YER", "YER_ADEN", "YER_SANAA", "SAR", "USD").optional()
+  })),
+  closeAd
+);
 
 router.patch("/:id/keep-active", auth, requireRole(["seller"]), async (req, res) => {
    try {
@@ -1916,12 +1921,7 @@ router.post(
   }
 });
 
-router.patch(
-  "/:id/republish",
-  auth,
-  requireRole(["seller"]),
-  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
-  async (req, res) => {
+export async function republishAd(req, res) {
   try {
     const ad = await Ad.findById(req.params.id);
     if (!ad) return res.status(404).json({ error: "Not found" });
@@ -1983,7 +1983,16 @@ router.patch(
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.patch(
+  "/:id/republish",
+  auth,
+  requireRole(["seller"]),
+  validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
+  republishAd
+);
+
 router.delete(
   "/:id/images/:filename",
   auth,
@@ -2018,7 +2027,7 @@ router.delete(
   });
 
 // Delete ad -> Soft delete instead of hard delete
-router.delete("/:id", auth, async (req, res) => {
+export async function deleteAd(req, res) {
   try {
     const ad = await Ad.findById(req.params.id);
     if (!ad) return res.status(404).json({ error: "Not found" });
@@ -2066,7 +2075,9 @@ router.delete("/:id", auth, async (req, res) => {
     console.error("Delete ad error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.delete("/:id", auth, deleteAd);
 // Get similar ads based on category, location, price and keywords
 router.get("/:id/similar", async (req, res) => {
   try {

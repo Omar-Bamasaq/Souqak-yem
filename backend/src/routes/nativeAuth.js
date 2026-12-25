@@ -4,6 +4,7 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
+import Ad from "../models/Ad.js";
 import { securityHeaders, botDetection } from "../middleware/security.js";
 import { createAuthSession, isAuthSessionActive, revokeNativeRefreshSession, rotateRefreshSession } from "../services/authSessions.js";
 import { canUseEmailAccountRecovery, findLoginAccount, recordFailedLogin, verifyLoginPassword } from "../services/loginCredentials.js";
@@ -14,7 +15,7 @@ import {
 } from "./auth.js";
 import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "./phoneVerification.js";
 import { favoriteStatus, listFavorites, toggleFavorite } from "./favorites.js";
-import { adReportLimit, reportAd, validateAdReport } from "./ads.js";
+import { adReportLimit, closeAd, deleteAd, listOwnAds, reportAd, republishAd, validateAdReport } from "./ads.js";
 import {
   conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
   openAdConversation, requireConversationParticipant, sendConversationMessage,
@@ -36,6 +37,7 @@ const fail = (res, status, code) => res.status(status).json({ code });
 const profile = (user) => ({
   id: String(user._id), name: user.name, email: user.email.endsWith("@phone.local") ? null : user.email,
   phone: user.phone ?? null, phoneVerifiedAt: user.phoneVerifiedAt ?? null,
+  canManageListingPublication: ["seller", "admin"].includes(user.role),
 });
 const tokens = (session) => ({ accessToken: session.accessToken, refreshToken: session.refreshToken });
 const limit = (max, windowMs) => rateLimit({
@@ -122,7 +124,7 @@ const requireSession = safe(async (req, res, next) => {
     return fail(res, 401, "SESSION_REVOKED");
   }
   const user = await User.findById(claims.id)
-    .select("name email phone phoneVerifiedAt isDisabled isDeleted mustResetPassword temporaryPassword").lean();
+    .select("name email phone phoneVerifiedAt role isDisabled isDeleted mustResetPassword temporaryPassword").lean();
   if (!user || user.isDisabled || user.isDeleted) return fail(res, 403, "ACCOUNT_UNAVAILABLE");
   if (user.mustResetPassword || user.temporaryPassword) return fail(res, 403, "PASSWORD_RESET_REQUIRED");
   req.user = { id: claims.id };
@@ -154,6 +156,23 @@ router.post("/notifications/read-all", requireSession, emptyBody, markAllNotific
 router.post("/notifications/clear", requireSession, emptyBody, clearNotifications);
 router.post("/notifications/:id/read", requireSession, resourceId, emptyBody, markNotificationRead);
 router.post("/notifications/:id/delete", requireSession, resourceId, emptyBody, deleteNotification);
+router.get("/listings", requireSession, (req, res, next) => {
+  const query = z.strictObject({ status: z.enum(["pending", "approved", "rejected", "sold"]).optional() });
+  if (!query.safeParse(req.query).success) return fail(res, 400, "INVALID_INPUT");
+  return listOwnAds(req, res, next);
+});
+const requireOwnListing = safe(async (req, res, next) => {
+  if (!await Ad.exists({ _id: req.params.id, userId: req.user.id, storeProfileId: null, isDeleted: { $ne: true } })) {
+    return fail(res, 404, "LISTING_UNAVAILABLE");
+  }
+  return next();
+});
+const requirePublicationRole = (req, res, next) => ["seller", "admin"].includes(req.account.role)
+  ? next() : fail(res, 403, "LISTING_ROLE_REQUIRED");
+router.post("/listings/:id/archive", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing,
+  (req, res) => { req.body.reason = "archive"; return closeAd(req, res); });
+router.post("/listings/:id/republish", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing, republishAd);
+router.post("/listings/:id/delete", requireSession, resourceId, emptyBody, requireOwnListing, deleteAd);
 
 const text = z.string().trim().min(1).max(254);
 const passwordInput = z.string().min(1).max(256);

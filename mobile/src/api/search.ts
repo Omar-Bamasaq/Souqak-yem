@@ -62,3 +62,11 @@ export function decodeLocations(input: unknown) {
     return { id: _id, name };
   });
 }
+
+export function decodeSuggestions(input: unknown) {
+  const response = asRecord(input);
+  if (!response) throw new Error('Invalid suggestions');
+  const values = [response.corrections, response.titles, response.synonyms].flatMap((value) =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0) : []);
+  return [...new Set(values)].slice(0, 5);
+}

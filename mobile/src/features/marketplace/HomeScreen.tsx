@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { AppIcon } from '../../components/AppIcon';
 import { AppModal } from '../../components/AppModal';
 import { AppText } from '../../components/AppText';
+import { AppButton } from '../../components/AppButton';
 import { usePublicCategories } from '../../data/public-queries';
 import { useAppTheme } from '../../design/theme';
 import { useScreenFocused } from '../../navigation/focus';
@@ -254,9 +255,9 @@ function EndingAuctions({ query, online, visible }: {
 type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition } | { key: string; promo: 'referral' | 'secure' };
 const rowKey = (item: Row) => item.key;
 
-export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading }: {
+export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading, onCorrection }: {
   home?: boolean; category?: string; search?: string; featured?: boolean; heading?: ReactNode;
-  filters?: Record<string, string>; smart?: boolean;
+  filters?: Record<string, string>; smart?: boolean; onCorrection?: (value: string) => void;
 }) {
   countRender('feed');
   const { colors, scheme } = useAppTheme();
@@ -280,6 +281,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   }, [updateVisibility]);
   const feed = useAdsFeed({ category, search, featured, filters, smart }, home);
   const pages = feed.data?.pages;
+  const correction = smart && pages?.[0]?.spellingSuggestion;
   const hasAds = Boolean(pages?.[0]?.items.length);
   useEffect(() => {
     if (!localPerformance || !home) return;
@@ -349,6 +351,8 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
       ListHeaderComponent={home ? <HomeHeader notice={notice} promotionsVisible={promotionsVisible}
         onPromotionsLayout={onPromotionsLayout} /> : <View style={styles.header}>
         {heading}{notice && <AppText accessibilityRole="alert" color={colors.warning}>{notice}</AppText>}
+        {correction && correction !== search && onCorrection &&
+          <AppButton label={`هل تقصد «${correction}»؟`} tone="secondary" onPress={() => onCorrection(correction)} />}
       </View>}
       ListFooterComponent={<View style={styles.footer}>
         {feed.isFetchingNextPage ? <ActivityIndicator accessibilityLabel="تحميل مزيد من الإعلانات" color={colors.primary} /> : null}

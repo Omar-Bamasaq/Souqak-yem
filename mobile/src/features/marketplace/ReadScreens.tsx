@@ -44,6 +44,7 @@ function Fail({ retry }: { retry: () => void }) {
 }
 
 export function ResultsScreen() {
+  const router = useRouter();
   const params = useLocalSearchParams<Record<string, string | string[] | undefined>>();
   const category = isPublicId(params.category) ? params.category : undefined;
   const search = typeof params.search === 'string' ? params.search.trim().slice(0, 50) : undefined;
@@ -53,7 +54,13 @@ export function ResultsScreen() {
   const label = featured ? 'الإعلانات المميزة' : search ? `نتائج «${search}»`
     : typeof params.title === 'string' && category ? params.title.slice(0, 80) : 'إعلانات السوق';
   return <MarketplaceFeed category={category} search={search} featured={featured} filters={filters} smart={smart}
-    heading={<Title label={label} />} />;
+    onCorrection={(suggestion) => router.setParams({ search: suggestion })}
+    heading={<>
+      <Title label={label} />
+      {(smart || category) && <AppButton label="تعديل البحث والفلاتر" tone="secondary" icon="options-outline"
+        onPress={() => router.push({ pathname: '/market/search-filters',
+          params: { edit: '1', search, category, featured: featured ? '1' : '', ...filters } })} />}
+    </>} />;
 }
 
 export function CategoriesScreen() {
