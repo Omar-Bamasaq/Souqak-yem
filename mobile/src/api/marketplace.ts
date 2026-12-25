@@ -154,11 +154,15 @@ export function decodeListingEditor(value: unknown) {
       }
     }
   }
-  return { ...ad, form: {
+  return { ...ad, updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : '', form: {
     ...attributes, title: ad.title, description: ad.description, adType: ad.adType,
     price: typeof data.price === 'number' ? String(data.price) : '', currency: ad.currency ?? 'YER_ADEN',
     category: reference(data.categoryId), governorate: reference(data.governorateId), city: reference(data.cityId),
     condition: ad.condition, onContact: ad.onContact ? '1' : '', negotiable: data.negotiable === true ? '1' : '',
+    available: data.isAvailable === false ? '' : '1', delivery: data.isAvailableForDelivery === true ? '1' : '',
+    inventory: data.inventoryEnabled === true ? '1' : '',
+    stock: number(data.stockQuantity)?.toString() ?? '', discount: data.discountEnabled === true ? '1' : '',
+    discountType: data.discountType === 'fixed' ? 'fixed' : 'percentage', discountValue: number(data.discountValue)?.toString() ?? '',
     phone: contacts?.showPhone === true ? str(contacts.phone) : '',
     whatsapp: contacts?.showWhatsApp === true ? str(contacts.whatsapp) : '',
   } };

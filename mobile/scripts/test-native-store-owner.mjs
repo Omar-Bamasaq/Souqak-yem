@@ -8,6 +8,7 @@ const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', develop
 const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
+const sharp = require('sharp');
 
 test('store owner reads are scoped to the authenticated owner and selected activity type', async () => {
   const owner = await api.nativeLogin({ mode: 'email', identifier: 'nat004a-owner@example.invalid', password });
@@ -37,14 +38,18 @@ test('native product quick edit preserves ownership and checks the prior server 
   let originalStore;
   let originalSubscription;
   let originalUser;
+  let createdProduct;
   t.after(async () => {
     try {
       await ads.deleteOne({ _id: id });
+      if (createdProduct) await ads.deleteOne({ _id: new ObjectId(createdProduct) });
       if (originalStore) await stores.updateOne({ _id: originalStore._id }, originalStore.selectedCategories === undefined
         ? { $unset: { selectedCategories: '' } } : { $set: { selectedCategories: originalStore.selectedCategories } });
       if (originalSubscription) await subscriptions.updateOne({ _id: originalSubscription._id },
         { $set: { planId: originalSubscription.planId } });
-      if (originalUser) await users.updateOne({ _id: originalUser._id }, { $set: { role: originalUser.role } });
+      if (originalUser) await users.updateOne({ _id: originalUser._id }, originalUser.phoneVerifiedAt === undefined
+        ? { $set: { role: originalUser.role }, $unset: { phoneVerifiedAt: '' } }
+        : { $set: { role: originalUser.role, phoneVerifiedAt: originalUser.phoneVerifiedAt } });
     } finally { await mongo.close(); }
   });
   const store = await stores.findOne({ slug: 'nat004a-owner-store' });
@@ -75,10 +80,35 @@ test('native product quick edit preserves ownership and checks the prior server 
   const after = await ads.findOne({ _id: id });
   assert.equal(after.stockQuantity, 0);
   assert.equal(after.discountValue, 10);
+  const editable = await api.storeProductEditor('store', String(id), owner.accessToken);
+  assert.equal(editable.form.stock, '0');
+  assert.equal(editable.form.discountValue, '10');
+  await assert.rejects(api.storeProductEditor('store', String(id), member.accessToken), (error) => error.status === 404);
+  const payload = new FormData();
+  payload.set('title', 'منتج اختبار بعد التحرير الكامل');
+  payload.set('description', 'وصف مختبر من مسار Native');
+  payload.set('categoryId', String(fixture.categoryId));
+  payload.set('ownerStoreType', 'store');
+  payload.set('expectedProductUpdate', editable.updatedAt);
+  const changed = await api.updateStoreProduct('store', String(id), payload, owner.accessToken);
+  assert.equal(changed.form.title, 'منتج اختبار بعد التحرير الكامل');
+  await assert.rejects(api.updateStoreProduct('store', String(id), payload, owner.accessToken), (error) => error.status === 409);
   await assert.rejects(api.archiveOwnerProduct(String(id), 'store', owner.accessToken), (error) => error.status === 403);
   originalUser = await users.findOne({ _id: store.userId });
   assert.ok(originalUser);
-  await users.updateOne({ _id: store.userId }, { $set: { role: 'seller' } });
+  await users.updateOne({ _id: store.userId }, { $set: { role: 'seller', phoneVerifiedAt: new Date() } });
+  const creation = new FormData();
+  for (const [key, value] of Object.entries({ title: 'منتج متجر من نموذج Native', storeProduct: 'true', adType: 'sell',
+    storeType: 'store', currency: 'YER_ADEN', categoryId: String(fixture.categoryId), price: '2000', isAvailable: 'true' })) {
+    creation.set(key, value);
+  }
+  const pixels = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#573fa1' } }).jpeg().toBuffer();
+  creation.set('images', new Blob([pixels], { type: 'image/jpeg' }), 'test-product.jpg');
+  const added = await api.createListing(creation, owner.accessToken);
+  createdProduct = added.id;
+  const created = await ads.findOne({ _id: new ObjectId(added.id) });
+  assert.equal(String(created.storeProfileId), String(store._id));
+  assert.equal(added.images.length, 1);
   await assert.rejects(api.archiveOwnerProduct(String(id), 'family-production', owner.accessToken), (error) => error.status === 404);
   await api.archiveOwnerProduct(String(id), 'store', owner.accessToken);
   assert.equal((await ads.findOne({ _id: id })).isArchived, true);

@@ -6,7 +6,8 @@ import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilte
 import { attachmentName, decodeConversation, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import { decodeExchangeRates } from './exchange-rates.ts';
-import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, type OwnerQuickEdit } from './store-owner.ts';
+import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, decodeRenewalPlans, type OwnerQuickEdit } from './store-owner.ts';
+import { decodeStoreOrder, decodeStoreOrders, type OrderTransition } from './store-orders.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
@@ -250,12 +251,13 @@ export function createApiClient({
         ? read(`/api/auth/native/conversations/${id}/messages/${messageId}/hide`, (value) => {
           if (asRecord(value)?.ok !== true) throw new Error('Invalid message action');
         }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
-    blockedUsers: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/blocks', (value) => {
+    blockedProfiles: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/blocks', (value) => {
       if (!Array.isArray(value)) throw new Error('Expected blocked users');
       return value.flatMap((item) => {
         const blocked = asRecord(item)?.blockedId;
         const id = asRecord(blocked)?._id ?? blocked;
-        return isPublicId(id) ? [id] : [];
+        const name = asRecord(blocked)?.name;
+        return isPublicId(id) ? [{ id, name: typeof name === 'string' ? name : '' }] : [];
       });
     }, signal, false, { bearer }),
     setBlocked: (id: string, blocked: boolean, bearer: string, signal?: AbortSignal) => isPublicId(id)
@@ -313,6 +315,15 @@ export function createApiClient({
     removeListingImage: (id: string, filename: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/listings/${id}/images/remove`, decodeOwnAd, signal, false, { bearer, body: { filename } })
       : Promise.reject(new ApiError('missing')),
+    storeProductEditor: (type: DirectoryType, id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-owner/products/${id}?storeType=${type}`, decodeListingEditor, signal, false, { bearer })
+      : Promise.reject(new ApiError('missing')),
+    updateStoreProduct: (type: DirectoryType, id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-owner/products/${id}/edit?storeType=${type}`, decodeListingEditor, signal, false, { bearer, formData })
+      : Promise.reject(new ApiError('missing')),
+    removeStoreProductImage: (type: DirectoryType, id: string, filename: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-owner/products/${id}/images/remove?storeType=${type}`, decodeListingEditor, signal, false, { bearer, body: { filename } })
+      : Promise.reject(new ApiError('missing')),
     ownAdAction: (id: string, action: 'archive' | 'republish' | 'delete', bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/listings/${id}/${action}`, (value) => {
         if (action !== 'delete') { decodeOwnAd(value); return; }
@@ -326,8 +337,33 @@ export function createApiClient({
       read(`/api/stores/me?storeType=${type}&view=summary`, decodeStore, signal, false, { bearer }),
     ownerStoreProfile: (type: DirectoryType, bearer: string, signal?: AbortSignal) =>
       read(`/api/stores/me?storeType=${type}&view=summary`, decodeOwnerStore, signal, false, { bearer }),
+    storeRenewalPlans: (type: DirectoryType, signal?: AbortSignal) =>
+      read(`/api/plans?type=${type}`, decodeRenewalPlans, signal),
+    requestStoreRenewal: (type: DirectoryType, formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/store-owner/renew?storeType=${type}`, (value) => {
+        if (!isPublicId(asRecord(asRecord(value)?.request)?._id)) throw new Error('Invalid renewal acknowledgement');
+      }, signal, false, { bearer, formData }),
     ownerStoreOverview: (type: DirectoryType, bearer: string, signal?: AbortSignal) =>
       read(`/api/auth/native/store-owner/overview?storeType=${type}`, decodeOwnerOverview, signal, false, { bearer }),
+    ownerOrders: (type: DirectoryType, page: number, status: string, search: string, bearer: string, signal?: AbortSignal) => {
+      const params = new URLSearchParams({ storeType: type, page: String(page), status, q: search });
+      return read('/api/auth/native/store-owner/orders?' + params, decodeStoreOrders, signal, false, { bearer });
+    },
+    ownerOrder: (type: DirectoryType, id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-owner/orders/${id}?storeType=${type}`, decodeStoreOrder, signal, false, { bearer })
+      : Promise.reject(new ApiError('missing')),
+    ownerOrderReceipt: (type: DirectoryType, id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-owner/orders/${id}/receipt?storeType=${type}`, (data) => {
+        if (typeof data !== 'string') throw new Error('Invalid receipt');
+        return data;
+      }, signal, false, { bearer, readBody: readAttachmentImage }) : Promise.reject(new ApiError('missing')),
+    changeOwnerOrderStatus: (type: DirectoryType, id: string, status: OrderTransition, bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) ? read(`/api/auth/native/store-owner/orders/${id}/status?storeType=${type}`, decodeStoreOrder,
+        signal, false, { bearer, body: { status } }) : Promise.reject(new ApiError('missing')),
+    readOwnerOrderNotifications: (type: DirectoryType, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/store-owner/order-notifications/read?storeType=${type}`, (data) => {
+        if (asRecord(data)?.ok !== true) throw new Error('Invalid notification acknowledgement');
+      }, signal, false, { bearer, body: {} }),
     ownerStoreProducts: (type: DirectoryType, page: number, status: string, search: string, bearer: string, signal?: AbortSignal) => {
       const params = new URLSearchParams({ storeType: type, page: String(page), status, q: search });
       return read('/api/auth/native/store-owner/products?' + params, decodeOwnerProducts, signal, false, { bearer });

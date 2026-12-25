@@ -139,10 +139,10 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
   });
   const blocks = useQuery({
     queryKey: blocksKey, enabled: focused && online !== false,
-    queryFn: ({ signal }) => session.read((token) => api.blockedUsers(token, signal)),
+    queryFn: ({ signal }) => session.read((token) => api.blockedProfiles(token, signal)),
   });
   const counterpart = details.data?.counterpart;
-  const blocked = counterpart ? blocks.data?.includes(counterpart) === true : false;
+  const blocked = counterpart ? blocks.data?.some(({ id }) => id === counterpart) === true : false;
   const query = useQuery({
     queryKey: messagesKey, enabled: focused && online !== false, refetchInterval: focused && !liveMessages ? 10_000 : false,
     queryFn: ({ signal }) => session.read((token) => api.messages(id, token, signal)),

@@ -618,7 +618,8 @@ router.get("/me", auth, async (req, res) => {
     if (!storeType) return res.status(400).json({ error: "Invalid store type" });
     const summaryOnly = req.query?.view === "summary";
     const storeQuery = StoreProfile.findOne(ownerStoreFilter(req.user.id, storeType));
-    if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason");
+    if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason selectedCategories")
+      .populate("selectedCategories", "name slug");
     else storeQuery.select("+notificationEmail +bankAccounts").populate("selectedCategories", "name slug");
     const store = await storeQuery.lean();
 
@@ -651,7 +652,7 @@ router.get("/me", auth, async (req, res) => {
     res.json({
       ...ownerStore,
       ...(!summaryOnly && mayReadBankAccounts ? { bankAccounts: bankAccounts || [] } : {}),
-      capabilities: Object.fromEntries(["orders", "notifications", "inventory", "discounts", "analytics", "pwa", "customization", "delivery", "multipleContacts"]
+      capabilities: Object.fromEntries(["orders", "notifications", "inventory", "discounts", "analytics", "pwa", "customization", "delivery", "multipleContacts", "dynamicAttributes"]
         .map(feature => [feature, hasStoreFeature({ status: store.status, subscription }, feature)])),
       advancedCustomizationEnabled: mayReadAdvancedCustomization,
       ...(!summaryOnly && mayReadAdvancedCustomization ? { advancedCustomization: getSafeAdvancedCustomization(storedAdvancedCustomization) } : {}),
@@ -1106,7 +1107,8 @@ router.post(
   }
 });
 
-router.post("/renew", auth, uploadReceipt, async (req, res) => {
+export const storeRenewalUpload = uploadReceipt;
+export async function requestStoreRenewal(req, res) {
   try {
     const storeType = getStoreTypeFromRequest(req);
     if (!storeType) return res.status(400).json({ error: "Invalid store type" });
@@ -1187,7 +1189,9 @@ router.post("/renew", auth, uploadReceipt, async (req, res) => {
     console.error("Store renewal create error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.post("/renew", auth, storeRenewalUpload, requestStoreRenewal);
 
 router.get("/slug-availability/:slug", auth, async (req, res) => {
   try {

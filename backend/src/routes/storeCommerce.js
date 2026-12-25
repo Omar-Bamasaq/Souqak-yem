@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import mongoose from "mongoose";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import auth from "../middleware/auth.js";
 import { requireRole } from "../middleware/roles.js";
@@ -583,7 +584,7 @@ router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderRecei
   }
 });
 
-router.get("/owner/orders", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
+export async function listOwnerStoreOrders(req, res) {
   try {
     const result = await getOwnerStoreWithOrdersFeature(req);
     if (result.error) return res.status(result.error.status).json({ error: result.error.message });
@@ -622,9 +623,11 @@ router.get("/owner/orders", auth, requireRole(["user", "seller", "buyer"]), asyn
     console.error("Store owner order list error:", error);
     return res.status(500).json({ error: "تعذر تحميل طلبات المتجر." });
   }
-});
+}
 
-router.patch("/owner/notifications/read", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
+router.get("/owner/orders", auth, requireRole(["user", "seller", "buyer"]), listOwnerStoreOrders);
+
+export async function markOwnerStoreOrderNotificationsRead(req, res) {
   try {
     const result = await getOwnerStoreWithOrdersFeature(req);
     if (result.error) return res.status(result.error.status).json({ error: result.error.message });
@@ -645,9 +648,11 @@ router.patch("/owner/notifications/read", auth, requireRole(["user", "seller", "
     console.error("Store order notifications read error:", error);
     return res.status(500).json({ error: "تعذر تحديث إشعارات طلبات المتجر." });
   }
-});
+}
 
-router.get("/owner/orders/:orderId", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
+router.patch("/owner/notifications/read", auth, requireRole(["user", "seller", "buyer"]), markOwnerStoreOrderNotificationsRead);
+
+export async function readOwnerStoreOrder(req, res) {
   try {
     if (!isValidId(req.params.orderId)) return res.status(400).json({ error: "معرّف الطلب غير صالح." });
     const result = await getOwnerStoreWithOrdersFeature(req);
@@ -664,9 +669,28 @@ router.get("/owner/orders/:orderId", auth, requireRole(["user", "seller", "buyer
     console.error("Store owner order detail error:", error);
     return res.status(500).json({ error: "تعذر تحميل تفاصيل الطلب." });
   }
-});
+}
 
-router.patch("/owner/orders/:orderId/status", auth, requireRole(["user", "seller", "buyer"]), async (req, res) => {
+router.get("/owner/orders/:orderId", auth, requireRole(["user", "seller", "buyer"]), readOwnerStoreOrder);
+
+export async function readOwnerStoreOrderReceipt(req, res) {
+  const notFound = () => res.status(404).json({ error: "سند الطلب غير متاح." });
+  if (!isValidId(req.params.orderId)) return notFound();
+  const result = await getOwnerStoreWithOrdersFeature(req);
+  if (result.error) return res.status(result.error.status).json({ error: result.error.message });
+  const order = await Order.findOne({ _id: req.params.orderId, orderType: "store", storeProfileId: result.store._id,
+    seller: req.user.id, isDeleted: { $ne: true } }).select("storePaymentDetails.receiptImage").lean();
+  const filename = /^receipts\/([a-z\d_-][a-z\d._-]{0,190}\.(?:jpe?g|png|webp))$/i.exec(
+    order?.storePaymentDetails?.receiptImage ?? "")?.[1];
+  if (!filename || filename.includes("..")) return notFound();
+  const uploads = req.app.get("uploadsDirectory") || fileURLToPath(new URL("../../uploads/", import.meta.url));
+  res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+  return res.sendFile(filename, { root: path.join(uploads, "receipts"), acceptRanges: false }, (error) => {
+    if (error && !res.headersSent) notFound();
+  });
+}
+
+export async function updateOwnerStoreOrderStatus(req, res) {
   let session;
   try {
     if (!isValidId(req.params.orderId)) return res.status(400).json({ error: "معرّف الطلب غير صالح." });
@@ -736,6 +760,8 @@ router.patch("/owner/orders/:orderId/status", auth, requireRole(["user", "seller
   } finally {
     if (session) await session.endSession();
   }
-});
+}
+
+router.patch("/owner/orders/:orderId/status", auth, requireRole(["user", "seller", "buyer"]), updateOwnerStoreOrderStatus);
 
 export default router;

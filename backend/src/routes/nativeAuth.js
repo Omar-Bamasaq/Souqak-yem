@@ -5,6 +5,9 @@ import bcrypt from "bcryptjs";
 import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import Ad from "../models/Ad.js";
+import StoreProfile from "../models/StoreProfile.js";
+import { listOwnerStoreOrders, markOwnerStoreOrderNotificationsRead, readOwnerStoreOrder, readOwnerStoreOrderReceipt,
+  updateOwnerStoreOrderStatus } from "./storeCommerce.js";
 import { securityHeaders, botDetection } from "../middleware/security.js";
 import { createAuthSession, isAuthSessionActive, revokeNativeRefreshSession, rotateRefreshSession } from "../services/authSessions.js";
 import { canUseEmailAccountRecovery, findLoginAccount, recordFailedLogin, verifyLoginPassword } from "../services/loginCredentials.js";
@@ -28,7 +31,7 @@ import {
 import { blockUser, listBlockedUsers, unblockUser } from "./blocks.js";
 import { sellerFollowStatus, toggleSellerFollow } from "./followsUsers.js";
 import { reportSeller, sellerReportLimit } from "./sellers.js";
-import { readStoreOwnerOverview, readStoreOwnerProducts } from "./stores.js";
+import { readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRenewalUpload } from "./stores.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -67,7 +70,7 @@ router.use((req, res, next) => {
       req.headers["sec-fetch-site"] !== undefined || req.headers["x-souqak-store-pwa-id"] !== undefined) {
     return fail(res, 403, "NATIVE_REQUEST_REQUIRED");
   }
-  const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$/i.test(req.path);
+  const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$/i.test(req.path);
   if (req.method === "POST" && !req.is("application/json") && !(multipartPath && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -152,6 +155,7 @@ const requireStoreOwnerRole = (req, res, next) => ["user", "seller", "buyer", "a
   ? next() : fail(res, 403, "FORBIDDEN");
 router.get("/store-owner/overview", requireSession, requireStoreOwnerRole, readStoreOwnerOverview);
 router.get("/store-owner/products", requireSession, requireStoreOwnerRole, readStoreOwnerProducts);
+router.post("/store-owner/renew", requireSession, storeRenewalUpload, requestStoreRenewal);
 const favoriteAdId = (req, res, next) => /^[a-f\d]{24}$/i.test(req.params.adId)
   ? next() : fail(res, 400, "INVALID_INPUT");
 router.get("/favorites", requireSession, listFavorites);
@@ -173,6 +177,12 @@ router.post("/conversations/:id/messages", requireSession, resourceId, conversat
   body(z.strictObject({ text: z.string().trim().max(1600).optional() })), sendConversationMessage);
 router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
 const emptyBody = body(z.strictObject({}));
+router.get("/store-owner/orders", requireSession, requireStoreOwnerRole, listOwnerStoreOrders);
+router.get("/store-owner/orders/:orderId", requireSession, requireStoreOwnerRole, readOwnerStoreOrder);
+router.get("/store-owner/orders/:orderId/receipt", requireSession, requireStoreOwnerRole, safe(readOwnerStoreOrderReceipt));
+router.post("/store-owner/orders/:orderId/status", requireSession, requireStoreOwnerRole,
+  body(z.strictObject({ status: z.enum(["processing", "completed", "cancelled"]) })), updateOwnerStoreOrderStatus);
+router.post("/store-owner/order-notifications/read", requireSession, requireStoreOwnerRole, emptyBody, markOwnerStoreOrderNotificationsRead);
 const followTarget = (req, res, next) => {
   req.params.sellerId = req.params.id;
   next();
@@ -240,6 +250,26 @@ const quickProductEdit = body(z.strictObject({
 }));
 router.post("/store-owner/products/:id/quick-edit", requireSession, resourceId, requireListingEditor,
   quickProductEdit, ...adEditingPipeline);
+const requireOwnedStoreProduct = safe(async (req, res, next) => {
+  const type = z.enum(["store", "family-production"]).safeParse(req.query.storeType);
+  if (!type.success) return fail(res, 400, "INVALID_INPUT");
+  const product = await Ad.findOne({ _id: req.params.id, userId: req.user.id, storeProfileId: { $ne: null },
+    isDeleted: { $ne: true } }).select("storeProfileId").lean();
+  if (!product?.storeProfileId) return fail(res, 404, "LISTING_UNAVAILABLE");
+  const store = await StoreProfile.findOne({ _id: product.storeProfileId, userId: req.user.id,
+    ...(type.data === "store" ? { $or: [{ storeType: "store" }, { storeType: { $exists: false } }] }
+      : { storeType: type.data }) }).select("_id").lean();
+  return store ? next() : fail(res, 404, "LISTING_UNAVAILABLE");
+});
+router.get("/store-owner/products/:id", requireSession, resourceId, requireListingEditor, requireOwnedStoreProduct, readOwnAd);
+router.post("/store-owner/products/:id/edit", requireSession, resourceId, requireListingEditor, requireOwnedStoreProduct,
+  ...adEditingPipeline.slice(0, -1),
+  (req, res, next) => req.body.ownerStoreType === req.query.storeType && req.body.expectedProductUpdate
+    ? next() : fail(res, 400, "INVALID_INPUT"),
+  adEditingPipeline.at(-1));
+router.post("/store-owner/products/:id/images/remove", requireSession, resourceId, requireListingEditor, requireOwnedStoreProduct,
+  body(z.strictObject({ filename: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]+$/).max(255) })),
+  (req, res) => { req.params.filename = req.body.filename; return removeAdImage(req, res); });
 router.get("/listings/:id", requireSession, resourceId, requireListingEditor, requireOwnListing, readOwnAd);
 router.post("/listings/:id/edit", requireSession, resourceId, requireListingEditor, requireOwnListing, ...adEditingPipeline);
 router.post("/listings/:id/images/remove", requireSession, resourceId, requireListingEditor, requireOwnListing,

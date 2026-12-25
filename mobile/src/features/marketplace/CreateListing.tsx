@@ -5,7 +5,8 @@ import { useRef, useState } from 'react';
 import { Alert, Image, StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
 import { ApiError } from '../../api/errors';
-import { isPublicId, type decodeListingEditor } from '../../api/marketplace';
+import { isPublicId, type decodeListingEditor, type DirectoryType } from '../../api/marketplace';
+import type { decodeOwnerStore } from '../../api/store-owner';
 import { appendImages, type SelectedImage } from '../../storage/upload-images';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
@@ -17,10 +18,11 @@ import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
-import { readListingDraft, saveListingDraft, type ListingForm } from './listing-draft';
+import { clearListingDraft, readListingDraft, saveListingDraft, type ListingForm } from './listing-draft';
 import { MarketImage } from './Cards';
 
 type ExistingListing = ReturnType<typeof decodeListingEditor>;
+type ProductStore = NonNullable<ReturnType<typeof decodeOwnerStore>> & { type: DirectoryType };
 const currencies = [
   { id: 'YER_ADEN', name: 'ريال يمني (عدن)' }, { id: 'YER_SANAA', name: 'ريال يمني (صنعاء)' },
   { id: 'SAR', name: 'ريال سعودي' }, { id: 'USD', name: 'دولار' },
@@ -56,13 +58,37 @@ export function EditListingScreen() {
   return <Composer key={userId + ':' + id} userId={userId} existing={query.data} />;
 }
 
-function Composer({ userId, existing }: { userId: string; existing?: ExistingListing }) {
+export function StoreProductEditorScreen() {
+  const { id, type } = useLocalSearchParams<{ id?: string; type?: string }>();
+  const { state, session } = useAuth();
+  const { online } = useDataState();
+  const userId = state.kind === 'authenticated' ? state.user.id : null;
+  const activity = type === 'store' || type === 'family-production' ? type : null;
+  const enabled = !!userId && !!activity && online !== false;
+  const key = ['private', 'native', userId, 'store-owner', activity];
+  const store = useQuery({ queryKey: [...key, 'profile'], enabled,
+    queryFn: ({ signal }) => session.read((token) => api.ownerStoreProfile(activity!, token, signal)) });
+  const product = useQuery({ queryKey: [...key, 'editor', id], enabled: enabled && isPublicId(id) && !!store.data?.active,
+    queryFn: ({ signal }) => session.read((token) => api.storeProductEditor(activity!, id!, token, signal)) });
+  if (!enabled || !activity || !userId || (id !== undefined && !isPublicId(id)) || store.isError || product.isError) {
+    return <AppScreen standalone><ErrorState title="تعذّر فتح نموذج المنتج" description="تحقق من الاتصال وحالة النشاط." /></AppScreen>;
+  }
+  if (store.isPending || (store.data?.active && id && product.isPending)) return <AppScreen standalone><LoadingState /></AppScreen>;
+  if (!store.data?.active || product.data?.archived || product.data?.sold) {
+    return <AppScreen standalone><AppText>تعديل هذا المنتج يتطلب نشاطًا واشتراكًا نشطين ومنتجًا غير مؤرشف أو مباع.</AppText></AppScreen>;
+  }
+  return <Composer key={userId + ':' + activity + ':' + (id ?? 'new')} userId={userId}
+    existing={product.data} store={{ ...store.data, type: activity }} />;
+}
+
+function Composer({ userId, existing, store }: { userId: string; existing?: ExistingListing; store?: ProductStore }) {
   const { session } = useAuth();
   const { colors } = useAppTheme();
   const { online } = useDataState();
   const router = useRouter();
   const client = useQueryClient();
-  const [form, setForm] = useState<ListingForm>(() => existing?.form ?? blank());
+  const [form, setForm] = useState<ListingForm>(() => existing?.form ?? (store ? { ...blank('sell'), available: '1' } : blank()));
+  const [version, setVersion] = useState(existing?.updatedAt ?? '');
   const [images, setImages] = useState<SelectedImage[]>([]);
   const [oldImages, setOldImages] = useState(existing?.images ?? []);
   const [busy, setBusy] = useState(false);
@@ -72,20 +98,21 @@ function Composer({ userId, existing }: { userId: string; existing?: ExistingLis
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const category = form.subcategory || form.category;
   const sell = form.adType === 'sell';
+  const showAttributes = sell && (!store || store.attributes);
   const imageLimit = Math.max(0, 10 - oldImages.length);
   const key = ['public', api.origin, 'listing-options'];
-  const categories = useQuery({ queryKey: [...key, 'categories'], enabled: !!form.adType && online !== false,
+  const categories = useQuery({ queryKey: [...key, 'categories'], enabled: !store && !!form.adType && online !== false,
     queryFn: ({ signal }) => api.categories(signal) });
-  const children = useQuery({ queryKey: [...key, 'children', form.category], enabled: !!form.category && online !== false,
+  const children = useQuery({ queryKey: [...key, 'children', form.category], enabled: !store && !!form.category && online !== false,
     queryFn: ({ signal }) => api.categoryChildren(form.category, signal) });
-  const attributes = useQuery({ queryKey: [...key, 'attributes', category], enabled: sell && !!category && online !== false,
+  const attributes = useQuery({ queryKey: [...key, 'attributes', category], enabled: showAttributes && !!category && online !== false,
     queryFn: ({ signal }) => api.categoryAttributes(category, signal) });
-  const governorates = useQuery({ queryKey: [...key, 'governorates'], enabled: !!form.adType && online !== false,
+  const governorates = useQuery({ queryKey: [...key, 'governorates'], enabled: !store && !!form.adType && online !== false,
     queryFn: ({ signal }) => api.governorates(signal) });
-  const cities = useQuery({ queryKey: [...key, 'cities', form.governorate], enabled: !!form.governorate && online !== false,
+  const cities = useQuery({ queryKey: [...key, 'cities', form.governorate], enabled: !store && !!form.governorate && online !== false,
     queryFn: ({ signal }) => api.cities(form.governorate, signal) });
   const draft = useQuery({ queryKey: ['private', 'native', userId, 'listing-draft'],
-    queryFn: async () => (await readListingDraft(userId)) ?? null, retry: false, enabled: !existing });
+    queryFn: async () => (await readListingDraft(userId)) ?? null, retry: false, enabled: !existing && !store });
 
   async function chooseImages(camera: boolean) {
     if (editing.current || images.length >= imageLimit) return;
@@ -111,16 +138,17 @@ function Composer({ userId, existing }: { userId: string; existing?: ExistingLis
   async function publish() {
     if (editing.current || online === false) return;
     const price = form.onContact === '1' ? 0 : Number(form.price || 0);
-    if (form.title?.trim().length < 3 || !form.title || !category || !form.governorate || !form.city ||
+    if (form.title?.trim().length < 3 || !form.title || !category || (!store && (!form.governorate || !form.city)) ||
         !Number.isFinite(price) || price < 0 || (sell && (!images.length && !oldImages.length || (!form.onContact && price === 0)))) {
-      setMessage('أكمل العنوان والفئة والموقع. يتطلب إعلان البيع صورة وسعرًا عند عرض السعر.');
+      setMessage(store ? 'أكمل العنوان وتصنيف المنتج والصور والسعر عند عرضه.'
+        : 'أكمل العنوان والفئة والموقع. يتطلب إعلان البيع صورة وسعرًا عند عرض السعر.');
       return;
     }
-    if (sell && attributes.data?.some((attribute) => attribute.required && !form['attr_' + attribute.id]?.trim())) {
+    if (showAttributes && attributes.data?.some((attribute) => attribute.required && !form['attr_' + attribute.id]?.trim())) {
       setMessage('أكمل خصائص الفئة المطلوبة قبل النشر.');
       return;
     }
-    if (sell && (attributes.isPending || attributes.isError)) {
+    if (showAttributes && (attributes.isPending || attributes.isError)) {
       setMessage('انتظر تحميل خصائص الفئة قبل نشر الإعلان.');
       return;
     }
@@ -131,25 +159,52 @@ function Composer({ userId, existing }: { userId: string; existing?: ExistingLis
     try {
       const formData = new FormData();
       const fields = { title: form.title.trim(), description: form.description ?? '', price: String(price),
-        currency: form.currency || 'YER_ADEN', categoryId: category, governorateId: form.governorate, cityId: form.city,
-        adType: form.adType, condition: form.condition || 'used', negotiable: String(form.negotiable === '1'),
+        currency: form.currency || 'YER_ADEN', categoryId: category,
+        ...(!store ? { governorateId: form.governorate, cityId: form.city, condition: form.condition || 'used' } : {}),
+        ...(!existing ? { adType: form.adType } : {}), negotiable: String(form.negotiable === '1'),
         priceOnContact: String(form.onContact === '1') };
       for (const [name, value] of Object.entries(fields)) formData.append(name, value);
-      for (const [name, flag] of [['phone', 'showPhone'], ['whatsapp', 'showWhatsApp']]) {
+      if (!store) for (const [name, flag] of [['phone', 'showPhone'], ['whatsapp', 'showWhatsApp']]) {
         if (form[name]?.trim()) { formData.append(flag, 'true'); formData.append(name, form[name].trim()); }
         else if (existing) formData.append(flag, 'false');
       }
-      const values = attributes.data?.flatMap(({ id }) => form['attr_' + id]?.trim()
-        ? [{ attributeId: id, value: form['attr_' + id].trim() }] : []);
-      if (values?.length) formData.append('attributes', JSON.stringify(values));
+      if (store) {
+        formData.append('storeProduct', 'true');
+        if (existing) {
+          formData.append('ownerStoreType', store.type);
+          formData.append('expectedProductUpdate', version);
+        } else formData.append('storeType', store.type);
+        formData.append('isAvailable', String(form.available === '1'));
+        if (store.delivery) formData.append('isAvailableForDelivery', String(form.delivery === '1'));
+        if (store.inventory) {
+          formData.append('inventoryEnabled', String(form.inventory === '1'));
+          if (form.inventory === '1') formData.append('stockQuantity', form.stock ?? '');
+        }
+        if (store.discounts) {
+          formData.append('discountEnabled', String(form.discount === '1'));
+          if (form.discount === '1') {
+            formData.append('discountType', form.discountType || 'percentage');
+            formData.append('discountValue', form.discountValue ?? '');
+          }
+        }
+      }
+      const values = showAttributes ? attributes.data?.flatMap(({ id }) => form['attr_' + id]?.trim()
+        ? [{ attributeId: id, value: form['attr_' + id].trim() }] : []) : undefined;
+      if (values?.length || (store?.attributes && existing)) formData.append('attributes', JSON.stringify(values ?? []));
       await appendImages(formData, images);
       await session.mutate((token, signal) => existing
-        ? api.updateListing(existing.id, formData, token, signal) : api.createListing(formData, token, signal));
+        ? store ? api.updateStoreProduct(store.type, existing.id, formData, token, signal)
+          : api.updateListing(existing.id, formData, token, signal) : api.createListing(formData, token, signal));
       void client.invalidateQueries({ queryKey: ['private', 'native', userId, 'own-listings'] });
-      if (existing) {
+      if (store) {
+        void client.invalidateQueries({ queryKey: ['private', 'native', userId, 'store-owner', store.type] });
+        router.back();
+      } else if (existing) {
         client.removeQueries({ queryKey: ['private', 'native', userId, 'listing-editor', existing.id] });
         router.dismissTo('/market/my-listings');
       } else {
+        try { clearListingDraft(userId); } catch { /* Publication has already succeeded. */ }
+        client.setQueryData(['private', 'native', userId, 'listing-draft'], null);
         setForm(blank());
         setImages([]);
         router.push('/market/my-listings');
@@ -169,8 +224,11 @@ function Composer({ userId, existing }: { userId: string; existing?: ExistingLis
     setBusy(true);
     setMessage('');
     try {
-      const updated = await session.mutate((token, signal) => api.removeListingImage(existing.id, filename, token, signal));
+      const updated = await session.mutate((token, signal) => store
+        ? api.removeStoreProductImage(store.type, existing.id, filename, token, signal)
+        : api.removeListingImage(existing.id, filename, token, signal));
       setOldImages(updated.images);
+      if (updated && 'updatedAt' in updated && typeof updated.updatedAt === 'string') setVersion(updated.updatedAt);
       void client.invalidateQueries({ queryKey: ['private', 'native', userId, 'own-listings'] });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'تعذّر حذف الصورة.');
@@ -184,24 +242,29 @@ function Composer({ userId, existing }: { userId: string; existing?: ExistingLis
     <AppInput label={label} value={form[name] ?? ''} onChangeText={(value) => set(name, value)}
       maxLength={maxLength} keyboardType={keyboardType} editable={!busy} multiline={name === 'description'} />;
   const optionsError = [categories, children, attributes, governorates, cities].some((query) => query.isError);
-  return <AppScreen standalone={!!existing}>
-    {existing && <AppButton label="رجوع" tone="secondary" onPress={() => router.back()} disabled={busy} />}
-    <AppText variant="title" accessibilityRole="header">{existing ? 'تعديل الإعلان' : form.adType ? (sell ? 'بيع غرض' : 'طلب غرض') : 'نوع الإعلان'}</AppText>
+  return <AppScreen standalone={!!existing || !!store}>
+    {(existing || store) && <AppButton label="رجوع" tone="secondary" onPress={() => router.back()} disabled={busy} />}
+    <AppText variant="title" accessibilityRole="header">{store ? (existing ? 'تعديل المنتج' : 'إضافة منتج')
+      : existing ? 'تعديل الإعلان' : form.adType ? (sell ? 'بيع غرض' : 'طلب غرض') : 'نوع الإعلان'}</AppText>
     {message && <AppText accessibilityRole="alert" color={colors.selected}>{message}</AppText>}
     {phoneRequired && <AppButton label="توثيق الهاتف من الحساب" onPress={() => router.push('/account')} />}
     {!form.adType ? <>
       <AppButton label="بيع غرض" onPress={() => setForm(blank('sell'))} />
       <AppButton label="طلب غرض" onPress={() => setForm(blank('order'))} />
-      {draft.data && <AppButton label="استئناف مسودة الإعلان" tone="secondary" onPress={() => setForm(draft.data!)} />}
+      {draft.data && <AppButton label="استئناف مسودة الإعلان" tone="secondary" disabled={busy} onPress={() => {
+        if (!draft.data || editing.current) return;
+        setForm(draft.data.form);
+        setImages(draft.data.images);
+      }} />}
     </> : <>
-      {!existing && <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => { setForm(blank()); setImages([]); }} />}
+      {!existing && !store && <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => { setForm(blank()); setImages([]); }} />}
       {field('title', 'عنوان الإعلان', 120)}
       {field('description', 'الوصف', 2000)}
       {optionsError && <AppButton label="إعادة تحميل الحقول" tone="secondary" disabled={busy || online === false}
         onPress={() => {
           for (const query of [categories, children, attributes, governorates, cities]) if (query.isError) void query.refetch();
         }} />}
-      <AppOptionPicker label="الفئة الرئيسية" options={(categories.data ?? []).filter((option) => option.slug !== 'purchase-orders')}
+      <AppOptionPicker label={store ? 'تصنيف المنتج' : 'الفئة الرئيسية'} options={store?.categories ?? (categories.data ?? []).filter((option) => option.slug !== 'purchase-orders')}
         value={form.category} disabled={busy} change={(value) => {
           setForm((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([name]) => !name.startsWith('attr_'))),
             category: value, subcategory: '' }));
@@ -211,17 +274,17 @@ function Composer({ userId, existing }: { userId: string; existing?: ExistingLis
           setForm((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([name]) => !name.startsWith('attr_'))),
             subcategory: value }));
         }} />}
-      {sell && attributes.data?.map((attribute) => attribute.type === 'select'
+      {showAttributes && attributes.data?.map((attribute) => attribute.type === 'select'
         ? <AppOptionPicker key={attribute.id} label={attribute.name} options={attribute.options.map((name) => ({ id: name, name }))}
           value={form['attr_' + attribute.id]} disabled={busy} change={(value) => set('attr_' + attribute.id, value)} />
         : <View key={attribute.id}>{field('attr_' + attribute.id, attribute.name, 200,
           attribute.type === 'number' ? 'decimal-pad' : 'default')}</View>)}
-      <AppOptionPicker label="المحافظة" options={governorates.data ?? []} value={form.governorate}
+      {!store && <><AppOptionPicker label="المحافظة" options={governorates.data ?? []} value={form.governorate}
         disabled={busy} change={(value) => setForm((current) => ({ ...current, governorate: value, city: '' }))} />
       <AppOptionPicker label="المدينة" options={cities.data ?? []} value={form.city}
         disabled={busy || !cities.data?.length} change={(value) => set('city', value)} />
       <AppOptionPicker label="الحالة" options={conditions} value={form.condition}
-        disabled={busy} change={(value) => set('condition', value)} />
+        disabled={busy} change={(value) => set('condition', value)} /></>}
       <AppButton label="السعر عند التواصل" tone={form.onContact ? 'primary' : 'secondary'}
         disabled={busy} onPress={() => set('onContact', form.onContact ? '' : '1')} />
       {!form.onContact && <>
@@ -231,8 +294,25 @@ function Composer({ userId, existing }: { userId: string; existing?: ExistingLis
       </>}
       <AppButton label="قابل للتفاوض" tone={form.negotiable ? 'primary' : 'secondary'}
         disabled={busy} onPress={() => set('negotiable', form.negotiable ? '' : '1')} />
-      {field('phone', 'رقم الهاتف الظاهر للتواصل، اختياري', 24, 'phone-pad')}
-      {field('whatsapp', 'رقم واتساب الظاهر للتواصل، اختياري', 24, 'phone-pad')}
+      {!store ? <>
+        {field('phone', 'رقم الهاتف الظاهر للتواصل، اختياري', 24, 'phone-pad')}
+        {field('whatsapp', 'رقم واتساب الظاهر للتواصل، اختياري', 24, 'phone-pad')}
+      </> : <>
+        <AppButton label="متاح للبيع" tone={form.available ? 'primary' : 'secondary'}
+          disabled={busy} onPress={() => set('available', form.available ? '' : '1')} />
+        {store.delivery && <AppButton label="التوصيل متاح" tone={form.delivery ? 'primary' : 'secondary'}
+          disabled={busy} onPress={() => set('delivery', form.delivery ? '' : '1')} />}
+        {store.inventory && <AppButton label="إدارة المخزون" tone={form.inventory ? 'primary' : 'secondary'}
+          disabled={busy} onPress={() => set('inventory', form.inventory ? '' : '1')} />}
+        {store.inventory && !!form.inventory && field('stock', 'كمية المخزون', 10, 'decimal-pad')}
+        {store.discounts && !form.onContact && <AppButton label="تفعيل الخصم" tone={form.discount ? 'primary' : 'secondary'}
+          disabled={busy} onPress={() => set('discount', form.discount ? '' : '1')} />}
+        {store.discounts && !!form.discount && !form.onContact && <>
+          <AppOptionPicker label="نوع الخصم" options={[{ id: 'percentage', name: 'نسبة' }, { id: 'fixed', name: 'مبلغ' }]}
+            value={form.discountType || 'percentage'} allowEmpty={false} disabled={busy} change={(value) => set('discountType', value)} />
+          {field('discountValue', 'قيمة الخصم', 12, 'decimal-pad')}
+        </>}
+      </>}
       {oldImages.map((image, index) => <View key={image + index} style={styles.photoRow}>
         <View style={styles.photo}><MarketImage image={image} /></View>
         <AppButton label="حذف الصورة المنشورة" tone="secondary" disabled={busy || online === false}
@@ -250,13 +330,14 @@ function Composer({ userId, existing }: { userId: string; existing?: ExistingLis
         onPress={() => void chooseImages(false)} />
       <AppButton label="التقاط صورة" icon="camera-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
         onPress={() => void chooseImages(true)} />
-      {!existing && <AppButton label="حفظ مسودة الحقول" tone="secondary" disabled={busy} onPress={() => {
+      {!existing && !store && <AppButton label="حفظ المسودة" tone="secondary" disabled={busy} onPress={() => {
         if (editing.current) return;
         editing.current = true;
         setBusy(true);
-        void saveListingDraft(userId, form).then(() => {
-          client.setQueryData(['private', 'native', userId, 'listing-draft'], form);
-          setMessage('حُفظت حقول المسودة على الجهاز. يمكن اختيار الصور مرة أخرى عند استئنافها.');
+        void saveListingDraft(userId, form, images).then((saved) => {
+          client.setQueryData(['private', 'native', userId, 'listing-draft'], saved);
+          setImages(saved.images);
+          setMessage('حُفظت المسودة وصورها على الجهاز.');
         }).catch(() => setMessage('تعذّر حفظ المسودة.')).finally(() => { editing.current = false; setBusy(false); });
       }} />}
       <AppButton label={existing ? 'حفظ التعديلات' : 'إرسال الإعلان للمراجعة'}

@@ -98,7 +98,7 @@ test('native Socket.IO carries message and read events only after scoped authent
   assert.equal((await api.messages(id, seller.accessToken)).some((message) => message.id === sent.id), true);
   await api.setBlocked(sellerId, true, buyer.accessToken);
   try {
-    assert.ok((await api.blockedUsers(buyer.accessToken)).includes(sellerId));
+    assert.ok((await api.blockedProfiles(buyer.accessToken)).some(({ id }) => id === sellerId));
     await assert.rejects(api.sendMessage(id, 'رسالة بعد الحظر', seller.accessToken),
       (error) => error.status === 403);
   } finally {

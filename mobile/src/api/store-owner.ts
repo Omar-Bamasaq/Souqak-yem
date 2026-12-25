@@ -1,5 +1,5 @@
 import { asRecord } from './contracts.ts';
-import { decodeOwnAd, type DirectoryType } from './marketplace.ts';
+import { decodeOwnAd, isPublicId, type DirectoryType } from './marketplace.ts';
 
 export type OwnerQuickEdit = {
   ownerStoreType: DirectoryType; expectedProductUpdate: string;
@@ -14,11 +14,37 @@ export function decodeOwnerStore(value: unknown) {
   const store = asRecord(value);
   if (typeof store?.storeName !== 'string' || typeof store.status !== 'string') throw new Error('Invalid store profile');
   const capabilities = asRecord(store.capabilities);
+  const subscription = asRecord(store.subscription);
+  const plan = asRecord(subscription?.plan);
   return { name: store.storeName, slug: typeof store.slug === 'string' ? store.slug : '',
     status: store.status, active: store.effectiveStatus === 'active',
     renewalPending: Boolean(store.pendingRenewal),
     rejection: typeof store.rejectedReason === 'string' ? store.rejectedReason : '',
-    inventory: capabilities?.inventory === true, discounts: capabilities?.discounts === true };
+    inventory: capabilities?.inventory === true, discounts: capabilities?.discounts === true, orders: capabilities?.orders === true,
+    delivery: capabilities?.delivery === true, attributes: capabilities?.dynamicAttributes === true,
+    capabilities: Object.fromEntries(['orders', 'inventory', 'discounts', 'analytics', 'pwa', 'customization', 'delivery', 'notifications']
+      .map((feature) => [feature, capabilities?.[feature] === true])),
+    subscription: subscription ? { status: typeof store.subscriptionStatus === 'string' ? store.subscriptionStatus : '',
+      name: typeof plan?.name === 'string' ? plan.name : '',
+      start: typeof subscription.startDate === 'string' ? subscription.startDate : '',
+      end: typeof subscription.endDate === 'string' ? subscription.endDate : '' } : null,
+    categories: Array.isArray(store.selectedCategories) ? store.selectedCategories.flatMap((raw) => {
+      const category = asRecord(raw);
+      return isPublicId(category?._id) && typeof category.name === 'string' ? [{ id: category._id, name: category.name }] : [];
+    }) : [] };
+}
+
+export function decodeRenewalPlans(value: unknown) {
+  if (!Array.isArray(value)) throw new Error('Invalid renewal plans');
+  return value.flatMap((raw) => {
+    const plan = asRecord(raw);
+    const original = Number(plan?.price);
+    const final = Number(plan?.finalPrice ?? plan?.price);
+    if (!isPublicId(plan?._id) || typeof plan.name !== 'string' || !Number.isFinite(original) || original <= 0 ||
+        !Number.isFinite(final) || final < 0) return [];
+    return [{ id: plan._id, name: plan.name, price: final, currency: typeof plan.currency === 'string' ? plan.currency : '',
+      duration: count(plan.durationInDays) }];
+  });
 }
 
 export function decodeOwnerOverview(value: unknown) {

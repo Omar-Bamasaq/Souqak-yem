@@ -122,6 +122,11 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
         onPress={() => void Share.share({ message: store.name + '\nhttps://souqak-yem.com/store/' + encodeURIComponent(store.slug) })
           .catch(() => Alert.alert('تعذّرت المشاركة'))} />
     </View>}
+    {store.active && <AppButton label="إضافة منتج" icon="add-outline"
+      onPress={() => router.push({ pathname: '/market/store-product', params: { type } })} />}
+    {store.orders && <AppButton label="الطلبات" icon="receipt-outline" tone="secondary"
+      onPress={() => router.push({ pathname: '/market/store-orders', params: { type } })} />}
+    <AppButton label="الاشتراك" tone="secondary" onPress={() => router.push({ pathname: '/market/store-subscription', params: { type } })} />
     <View style={styles.actions}>
       <AppButton label="ملخص النشاط" tone={showProducts ? 'secondary' : 'primary'} onPress={() => setShowProducts(false)} />
       <AppButton label="المنتجات" tone={showProducts ? 'primary' : 'secondary'} onPress={() => openProducts()} />
@@ -156,6 +161,8 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
                 onPress={() => setSelected((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])} />}
               {store.active && !item.archived && !!item.updatedAt &&
                 <AppButton label="تعديل سريع" tone="secondary" disabled={archiving} onPress={() => setEditing(item)} />}
+              {store.active && !item.archived && !item.sold && <AppButton label="تحرير المنتج" tone="secondary" disabled={archiving}
+                onPress={() => router.push({ pathname: '/market/store-product', params: { type, id: item.id } })} />}
               {state === 'available' && store.active && <AppButton label="عرض المنتج" tone="secondary"
                 onPress={() => router.push({ pathname: '/market/ad/[id]', params: { id: item.id } })} />}
             </AppCard>;
@@ -174,7 +181,8 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
           tone="secondary" onPress={() => openProducts()} />
         {summary.data.lowStock !== null && summary.data.lowStock > 0 && <AppButton
           label={`مخزون منخفض · ${summary.data.lowStock}`} tone="secondary" onPress={() => openProducts('low')} />}
-        {summary.data.needsAction !== null && <AppText>طلبات تحتاج إجراءً · {summary.data.needsAction}</AppText>}
+        {summary.data.needsAction !== null && store.orders && <AppButton label={`طلبات تحتاج إجراءً · ${summary.data.needsAction}`}
+          tone="secondary" onPress={() => router.push({ pathname: '/market/store-orders', params: { type, status: 'new' } })} />}
         {summary.data.sales && <AppCard>
           <AppText variant="label">المبيعات المكتملة خلال ٣٠ يومًا</AppText>
           {summary.data.sales.length ? summary.data.sales.map((row) => <AppText key={row.currency}>
