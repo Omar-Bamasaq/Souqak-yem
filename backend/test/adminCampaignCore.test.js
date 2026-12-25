@@ -227,10 +227,11 @@ test("delivery state does not use TTL deletion while a campaign remains eligible
   assert.equal(expiryIndex[1].expireAfterSeconds, undefined);
 });
 
-test("campaign event records are append-only at the schema level", () => {
-  const updateHooks = AdminCampaignEvent.schema.s.hooks._pres.get("updateOne");
-  assert.equal(updateHooks.length, 1);
-  assert.throws(() => updateHooks[0].fn.call({}), /immutable/);
+test("campaign event records are append-only at the schema level", async () => {
+  await assert.rejects(
+    AdminCampaignEvent.updateOne({}, { $set: { eventType: "click" } }).exec(),
+    /immutable/
+  );
 });
 
 test("campaign lifecycle transitions are explicit and reject invalid changes", () => {
