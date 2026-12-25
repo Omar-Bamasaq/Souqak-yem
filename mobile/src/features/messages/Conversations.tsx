@@ -20,6 +20,7 @@ import { useScreenFocused } from '../../navigation/focus';
 import { appendImages, type SelectedImage } from '../../storage/upload-images';
 
 const listKey = (userId: string) => ['private', 'native', userId, 'conversations'] as const;
+type ThreadAction = 'mute' | 'unmute' | 'pin' | 'unpin' | 'hide' | 'block' | 'unblock' | 'message';
 
 function GuestMessages() {
   const router = useRouter();
@@ -60,6 +61,8 @@ function ConversationList({ userId }: { userId: string }) {
         {item.listing && <AppText variant="caption">{item.listing}</AppText>}
         {item.preview && <AppText color={colors.muted} numberOfLines={2}>{item.preview}</AppText>}
         {item.unread > 0 && <AppText variant="caption" color={colors.selected}>غير مقروءة · {item.unread}</AppText>}
+        {item.pinned && <AppText variant="caption">مثبتة</AppText>}
+        {item.muted && <AppText variant="caption">مكتومة</AppText>}
       </Pressable>} />
   </SafeAreaView>;
 }
@@ -116,6 +119,10 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
   const focused = useScreenFocused();
   const client = useQueryClient();
   const messagesKey = [...listKey(userId), id];
+  const blocksKey = ['private', 'native', userId, 'blocks'];
+  const [options, setOptions] = useState(false);
+  const [hiddenMessage, setHiddenMessage] = useState('');
+  const [working, setWorking] = useState(false);
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<SelectedImage[]>([]);
   const [preview, setPreview] = useState('');
@@ -124,6 +131,16 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
   const [waiting, setWaiting] = useState(false);
   const inFlight = useRef(false);
   const marked = useRef<string | undefined>(undefined);
+  const details = useQuery({
+    queryKey: [...messagesKey, 'details'], enabled: focused && online !== false,
+    queryFn: ({ signal }) => session.read((token) => api.conversation(id, token, signal)),
+  });
+  const blocks = useQuery({
+    queryKey: blocksKey, enabled: focused && online !== false,
+    queryFn: ({ signal }) => session.read((token) => api.blockedUsers(token, signal)),
+  });
+  const counterpart = details.data?.counterpart;
+  const blocked = counterpart ? blocks.data?.includes(counterpart) === true : false;
   const query = useQuery({
     queryKey: messagesKey, enabled: focused && online !== false, refetchInterval: focused && !liveMessages ? 10_000 : false,
     queryFn: ({ signal }) => session.read((token) => api.messages(id, token, signal)),
@@ -139,7 +156,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
 
   async function send() {
     const text = draft.trim();
-    if ((!text && !attachments.length) || inFlight.current || picking || online === false) return;
+    if ((!text && !attachments.length) || inFlight.current || picking || blocked || online === false) return;
     inFlight.current = true;
     setWaiting(true);
     setFailure('');
@@ -165,6 +182,35 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
     }
   }
 
+  async function act(action: ThreadAction) {
+    if (inFlight.current || online === false) return;
+    inFlight.current = true;
+    setWorking(true);
+    setFailure('');
+    try {
+      if (action === 'block' || action === 'unblock') {
+        if (!counterpart) return;
+        await session.mutate((token, signal) => api.setBlocked(counterpart, action === 'block', token, signal));
+        await client.invalidateQueries({ queryKey: blocksKey });
+      } else if (action === 'message') {
+        await session.mutate((token, signal) => api.hideConversationMessage(id, hiddenMessage, token, signal));
+      } else {
+        await session.mutate((token, signal) => api.conversationAction(id, action, token, signal));
+      }
+      setOptions(false);
+      setHiddenMessage('');
+      if (action === 'hide') router.replace('/messages');
+      await client.invalidateQueries({ queryKey: listKey(userId) });
+    } catch (error) {
+      setOptions(false);
+      setHiddenMessage('');
+      setFailure(error instanceof Error ? error.message : 'تعذّر تنفيذ الإجراء.');
+    } finally {
+      inFlight.current = false;
+      setWorking(false);
+    }
+  }
+
   async function pickAttachments() {
     if (picking || inFlight.current || attachments.length >= 5) return;
     setPicking(true);
@@ -184,7 +230,9 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
   return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
     <View style={styles.content}>
       <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/messages')} />
-      <AppText variant="title" accessibilityRole="header">{title || 'المحادثة'}</AppText>
+      <AppText variant="title" accessibilityRole="header">{details.data?.title || title || 'المحادثة'}</AppText>
+      <AppButton label="خيارات المحادثة" tone="secondary" icon="ellipsis-horizontal"
+        disabled={!details.data || online === false || waiting} onPress={() => setOptions(true)} />
     </View>
     <FlatList inverted data={query.data?.slice().reverse() ?? []} keyExtractor={(item) => item.id}
       contentContainerStyle={styles.content}
@@ -203,10 +251,13 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
             {new Date(item.at).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' })}
             {own && item.read ? ' · مقروءة' : ''}
           </AppText>
+          <AppButton label="إخفاء الرسالة" tone="secondary" disabled={online === false || waiting}
+            onPress={() => setHiddenMessage(item.id)} />
         </View>;
       }} />
     <View style={styles.content}>
       {failure && <AppText accessibilityRole="alert" color={colors.danger}>{failure}</AppText>}
+      {blocked ? <AppText>ألغِ حظر هذا المستخدم لإرسال الرسائل.</AppText> : <>
       <View style={styles.attachments}>
         {attachments.map((image, index) => <Pressable key={image.uri + index}
           accessibilityRole="button" accessibilityLabel={`إزالة المرفق ${index + 1}`} disabled={waiting || picking}
@@ -221,7 +272,23 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
       <AppButton label="إرسال" icon="send-outline" loading={waiting}
         disabled={online === false || picking || (!draft.trim() && !attachments.length) || query.isError}
         onPress={() => void send()} />
+      </>}
     </View>
+    {options && details.data && <AppModal open title="خيارات المحادثة" onClose={() => { if (!working) setOptions(false); }}>
+      <AppButton label={details.data.pinned ? 'إلغاء التثبيت' : 'تثبيت المحادثة'} disabled={working}
+        onPress={() => void act(details.data?.pinned ? 'unpin' : 'pin')} />
+      <AppButton label={details.data.muted ? 'إلغاء الكتم' : 'كتم المحادثة'} disabled={working}
+        onPress={() => void act(details.data?.muted ? 'unmute' : 'mute')} />
+      {counterpart && blocks.data && <AppButton label={blocked ? 'إلغاء الحظر' : 'حظر المستخدم'} disabled={working}
+        onPress={() => void act(blocked ? 'unblock' : 'block')} />}
+      {details.data.adId && <AppButton label="عرض الإعلان والإبلاغ" tone="secondary" disabled={working}
+        onPress={() => { const adId = details.data?.adId; if (adId) { setOptions(false); router.push('/market/ad/' + adId); } }} />}
+      <AppButton label="إخفاء المحادثة من قائمتي" tone="secondary" disabled={working} onPress={() => void act('hide')} />
+    </AppModal>}
+    {hiddenMessage && <AppModal open title="إخفاء الرسالة من المحادثة لديك؟"
+      onClose={() => { if (!working) setHiddenMessage(''); }}>
+      <AppButton label="إخفاء الرسالة" loading={working} onPress={() => void act('message')} />
+    </AppModal>}
     {preview && <AttachmentPreview key={preview} conversationId={id} filename={preview} userId={userId}
       close={() => setPreview('')} />}
   </SafeAreaView>;

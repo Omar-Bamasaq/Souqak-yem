@@ -15,11 +15,16 @@ export function decodeConversationId(value: unknown) {
 
 export function decodeConversations(value: unknown) {
   if (!Array.isArray(value)) throw new Error('Expected conversations');
-  return value.map((item) => {
+  return value.map(decodeConversation);
+}
+
+export function decodeConversation(item: unknown) {
     const data = asRecord(item) ?? {};
     const ad = asRecord(data.adId);
     return {
       id: decodeConversationId(item),
+      counterpart: isPublicId(data.counterpartId) ? data.counterpartId : null,
+      adId: isPublicId(ad?._id) ? ad._id : isPublicId(data.adId) ? data.adId : null,
       title: typeof data.counterpartName === 'string' ? data.counterpartName : '',
       listing: typeof ad?.title === 'string' ? ad.title : '',
       unread: typeof data.unreadCount === 'number' && Number.isSafeInteger(data.unreadCount) && data.unreadCount >= 0
@@ -28,7 +33,6 @@ export function decodeConversations(value: unknown) {
       pinned: data.isPinned === true,
       muted: data.muted === true,
     };
-  });
 }
 
 export function decodeMessage(value: unknown) {

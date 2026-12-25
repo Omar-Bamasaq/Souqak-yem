@@ -21,8 +21,11 @@ import {
 } from "./ads.js";
 import {
   conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
-  openAdConversation, readConversationAttachment, requireConversationParticipant, sendConversationMessage,
+  hideConversation, hideConversationMessage, muteConversation, openAdConversation, pinConversation,
+  readConversation, readConversationAttachment, requireConversationParticipant, sendConversationMessage,
+  unmuteConversation, unpinConversation,
 } from "./conversations.js";
+import { blockUser, listBlockedUsers, unblockUser } from "./blocks.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -160,6 +163,19 @@ router.post("/conversations/:id/messages", requireSession, resourceId, conversat
   body(z.strictObject({ text: z.string().trim().max(1600).optional() })), sendConversationMessage);
 router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
 const emptyBody = body(z.strictObject({}));
+router.get("/conversations/:id", requireSession, resourceId, readConversation);
+for (const [operation, handler] of Object.entries({
+  mute: muteConversation, unmute: unmuteConversation, pin: pinConversation, unpin: unpinConversation, hide: hideConversation,
+})) {
+  router.post(`/conversations/:id/${operation}`, requireSession, resourceId, emptyBody, handler);
+}
+router.post("/conversations/:id/messages/:messageId/hide", requireSession, resourceId, emptyBody,
+  (req, res, next) => objectId.safeParse(req.params.messageId).success ? next() : fail(res, 400, "INVALID_INPUT"),
+  hideConversationMessage);
+router.get("/blocks", requireSession, listBlockedUsers);
+const blockTarget = (req, res, next) => { req.params.userId = req.params.id; return next(); };
+router.post("/blocks/:id/add", requireSession, resourceId, emptyBody, blockTarget, blockUser);
+router.post("/blocks/:id/remove", requireSession, resourceId, emptyBody, blockTarget, unblockUser);
 router.get("/notifications", requireSession, listNotifications);
 router.get("/notifications/unread-count", requireSession, notificationUnreadCount);
 router.post("/notifications/read-all", requireSession, emptyBody, markAllNotificationsRead);

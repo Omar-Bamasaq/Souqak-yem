@@ -3,7 +3,7 @@ import { asRecord, decodeCategories, decodeLiveness, decodeReadiness } from './c
 import { ApiError, kindForStatus } from './errors.ts';
 import { retryAfterMs } from './retry.ts';
 import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilters } from './search.ts';
-import { attachmentName, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
+import { attachmentName, decodeConversation, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import {
   decodeAd, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
@@ -191,6 +191,31 @@ export function createApiClient({
       }, signal, false, { bearer, body }) : Promise.reject(new ApiError('missing')),
     conversations: (bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/conversations', decodeConversations, signal, false, { bearer }),
+    conversation: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/conversations/${id}`, decodeConversation, signal, false, { bearer })
+      : Promise.reject(new ApiError('missing')),
+    conversationAction: (id: string, operation: 'mute' | 'unmute' | 'pin' | 'unpin' | 'hide',
+      bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/conversations/${id}/${operation}`, (value) => {
+        if (!asRecord(value)) throw new Error('Invalid conversation action');
+      }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
+    hideConversationMessage: (id: string, messageId: string, bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) && isPublicId(messageId)
+        ? read(`/api/auth/native/conversations/${id}/messages/${messageId}/hide`, (value) => {
+          if (asRecord(value)?.ok !== true) throw new Error('Invalid message action');
+        }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
+    blockedUsers: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/blocks', (value) => {
+      if (!Array.isArray(value)) throw new Error('Expected blocked users');
+      return value.flatMap((item) => {
+        const blocked = asRecord(item)?.blockedId;
+        const id = asRecord(blocked)?._id ?? blocked;
+        return isPublicId(id) ? [id] : [];
+      });
+    }, signal, false, { bearer }),
+    setBlocked: (id: string, blocked: boolean, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/blocks/${id}/${blocked ? 'add' : 'remove'}`, (value) => {
+        if (asRecord(value)?.blocked !== blocked) throw new Error('Invalid block state');
+      }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
     openConversation: (adId: string, bearer: string, signal?: AbortSignal) => isPublicId(adId)
       ? read('/api/auth/native/conversations/open', decodeConversationId, signal, false, { bearer, body: { adId } })
       : Promise.reject(new ApiError('missing')),

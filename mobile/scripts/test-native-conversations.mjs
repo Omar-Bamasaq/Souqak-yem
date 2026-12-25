@@ -83,4 +83,28 @@ test('native Socket.IO carries message and read events only after scoped authent
   await api.markConversationRead(id, seller.accessToken);
   assert.equal((await read).conversationId, id);
   assert.equal((await api.messages(id, buyer.accessToken)).find((message) => message.id === sent.id)?.read, true);
+  const sellerId = sellerProfile.id;
+  assert.equal((await api.conversation(id, buyer.accessToken)).counterpart, sellerId);
+  await api.conversationAction(id, 'pin', buyer.accessToken);
+  await api.conversationAction(id, 'mute', buyer.accessToken);
+  const settings = await api.conversation(id, buyer.accessToken);
+  assert.equal(settings.pinned, true);
+  assert.equal(settings.muted, true);
+  assert.equal((await api.conversation(id, seller.accessToken)).muted, false);
+  await api.conversationAction(id, 'unpin', buyer.accessToken);
+  await api.conversationAction(id, 'unmute', buyer.accessToken);
+  await api.hideConversationMessage(id, sent.id, buyer.accessToken);
+  assert.equal((await api.messages(id, buyer.accessToken)).some((message) => message.id === sent.id), false);
+  assert.equal((await api.messages(id, seller.accessToken)).some((message) => message.id === sent.id), true);
+  await api.setBlocked(sellerId, true, buyer.accessToken);
+  try {
+    assert.ok((await api.blockedUsers(buyer.accessToken)).includes(sellerId));
+    await assert.rejects(api.sendMessage(id, 'رسالة بعد الحظر', seller.accessToken),
+      (error) => error.status === 403);
+  } finally {
+    await api.setBlocked(sellerId, false, buyer.accessToken);
+  }
+  await api.conversationAction(id, 'hide', buyer.accessToken);
+  assert.equal((await api.conversations(buyer.accessToken)).some((item) => item.id === id), false);
+  assert.equal((await api.conversations(seller.accessToken)).some((item) => item.id === id), true);
 });

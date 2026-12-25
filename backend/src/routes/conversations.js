@@ -328,7 +328,7 @@ router.get("/admin/trash", auth, requireRole(["admin"]), async (req, res) => {
 // DYNAMIC ROUTES (:id and nested)
 // =============================================
 
-router.get("/:id", auth, async (req, res) => {
+export async function readConversation(req, res) {
   try {
     const foundConversation = await Conversation.findById(req.params.id);
     const canonicalConversation = await resolveCanonicalConversation(foundConversation);
@@ -404,7 +404,9 @@ router.get("/:id", auth, async (req, res) => {
     console.error("Get conversation error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.get("/:id", auth, readConversation);
 
 export async function readConversationAttachment(req, res) {
   try {
@@ -588,7 +590,7 @@ export async function markConversationRead(req, res) {
 
 router.patch("/:id/read", auth, markConversationRead);
 
-router.patch("/:id/mute", auth, async (req, res) => {
+export async function muteConversation(req, res) {
   try {
     const conv = await Conversation.findById(req.params.id);
     if (!conv) return res.status(404).json({ error: "Not found" });
@@ -603,9 +605,11 @@ router.patch("/:id/mute", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.patch("/:id/unmute", auth, async (req, res) => {
+router.patch("/:id/mute", auth, muteConversation);
+
+export async function unmuteConversation(req, res) {
   try {
     const conv = await Conversation.findById(req.params.id);
     if (!conv) return res.status(404).json({ error: "Not found" });
@@ -617,7 +621,9 @@ router.patch("/:id/unmute", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.patch("/:id/unmute", auth, unmuteConversation);
 
 router.patch("/:id/close", auth, async (req, res) => {
   try {
@@ -735,7 +741,7 @@ router.patch("/:id/close", auth, async (req, res) => {
   }
 });
 
-router.patch("/:id/pin", auth, async (req, res) => {
+export async function pinConversation(req, res) {
   try {
     const conv = await Conversation.findById(req.params.id);
     if (!conv) return res.status(404).json({ error: "المحادثة غير موجودة" });
@@ -750,9 +756,11 @@ router.patch("/:id/pin", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.patch("/:id/unpin", auth, async (req, res) => {
+router.patch("/:id/pin", auth, pinConversation);
+
+export async function unpinConversation(req, res) {
   try {
     const conv = await Conversation.findById(req.params.id);
     if (!conv) return res.status(404).json({ error: "المحادثة غير موجودة" });
@@ -764,9 +772,11 @@ router.patch("/:id/unpin", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.delete("/:id", auth, async (req, res) => {
+router.patch("/:id/unpin", auth, unpinConversation);
+
+export async function hideConversation(req, res) {
   try {
     const conv = await Conversation.findById(req.params.id);
     if (!conv) return res.status(404).json({ error: "المحادثة غير موجودة" });
@@ -789,9 +799,11 @@ router.delete("/:id", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.delete("/:id/messages/:messageId", auth, async (req, res) => {
+router.delete("/:id", auth, hideConversation);
+
+export async function hideConversationMessage(req, res) {
   try {
     const conv = await Conversation.findById(req.params.id);
     if (!conv) return res.status(404).json({ error: "المحادثة غير موجودة" });
@@ -810,7 +822,9 @@ router.delete("/:id/messages/:messageId", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.delete("/:id/messages/:messageId", auth, hideConversationMessage);
 
 router.post("/:id/admin-trash", auth, requireRole(["admin"]), async (req, res) => {
   try {

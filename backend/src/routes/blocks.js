@@ -4,14 +4,16 @@ import Block from "../models/Block.js";
 
 const router = Router();
 
-router.get("/", auth, async (req, res) => {
+export async function listBlockedUsers(req, res) {
   try {
     const list = await Block.find({ blockerId: req.user.id }).populate("blockedId", "name email").sort({ createdAt: -1 }).lean();
     res.json(list);
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.get("/", auth, listBlockedUsers);
 
 router.post("/", auth, async (req, res) => {
   try {
@@ -28,7 +30,7 @@ router.post("/", auth, async (req, res) => {
   }
 });
 
-router.post("/:userId", auth, async (req, res) => {
+export async function blockUser(req, res) {
   try {
     const targetId = req.params.userId;
     if (String(targetId) === String(req.user.id)) return res.status(400).json({ error: "Invalid target" });
@@ -39,15 +41,19 @@ router.post("/:userId", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
 
-router.delete("/:userId", auth, async (req, res) => {
+router.post("/:userId", auth, blockUser);
+
+export async function unblockUser(req, res) {
   try {
     await Block.deleteOne({ blockerId: req.user.id, blockedId: req.params.userId });
     res.json({ blocked: false });
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.delete("/:userId", auth, unblockUser);
 
 export default router;
