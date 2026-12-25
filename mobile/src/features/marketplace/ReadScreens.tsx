@@ -14,6 +14,7 @@ import { useDataState } from '../../data/DataProvider';
 import { useAppTheme } from '../../design/theme';
 import { radius, size, space } from '../../design/tokens';
 import { AdCard, AuctionCard, MarketImage, StoreCard } from './Cards';
+import { AdGallery } from './AdGallery';
 import { MarketplaceFeed } from './HomeScreen';
 import { auctionTime, marketMoney } from './presentation';
 import { freshness, useClock, useMarketplaceSections, useVerifiedDirectory } from './queries';
@@ -141,7 +142,8 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'store' | 'auction' }) {
         ? result.data.onContact ? 'السعر عند التواصل' : marketMoney(result.data.price, result.data.currency)
         : marketMoney(result.data.amount, result.data.currency);
       body = <>
-        <View style={styles.detailPhoto}><MarketImage image={data.images[0]} full /></View>
+        {result.kind === 'ad' ? <AdGallery key={value} images={data.images} title={data.title} />
+          : <View style={styles.detailPhoto}><MarketImage image={data.images[0]} full /></View>}
         {fresh && money ? <AppText variant="subtitle" color={colors.selected}>{money}</AppText> : null}
         {data.location ? <AppText color={colors.muted}>{data.location}</AppText> : null}
         {result.kind === 'auction' && fresh && <AppText color={colors.warning}>

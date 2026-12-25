@@ -10,7 +10,9 @@ import { radius, space } from '../../design/tokens';
 import { countRender } from '../../performance/local-profile';
 import { auctionTime, marketMoney, marketPriceParts, publicImage } from './presentation';
 
-export const MarketImage = memo(function MarketImage({ image = '', full = false }: { image?: string; full?: boolean }) {
+export const MarketImage = memo(function MarketImage({ image = '', full = false, contain = false }: {
+  image?: string; full?: boolean; contain?: boolean;
+}) {
   countRender('image');
   const { colors } = useAppTheme();
   const [failed, setFailed] = useState(0);
@@ -19,8 +21,8 @@ export const MarketImage = memo(function MarketImage({ image = '', full = false 
   useEffect(() => { setFailed(0); }, [image, full]);
   const uri = failed > 0 ? (failed === 1 && preferred !== original ? original : null) : preferred;
   return (
-    <View style={[styles.image, { backgroundColor: colors.tint }]} accessible={false} importantForAccessibility="no">
-      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover"
+    <View style={[styles.image, { backgroundColor: contain ? 'transparent' : colors.tint }]} accessible={false} importantForAccessibility="no">
+      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode={contain ? 'contain' : 'cover'}
         resizeMethod="resize" fadeDuration={0} onError={() => setFailed((count) => count + 1)} />
         : <AppIcon name="image-outline" color={colors.muted} />}
     </View>
