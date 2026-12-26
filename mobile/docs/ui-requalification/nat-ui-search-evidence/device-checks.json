@@ -22,5 +22,17 @@
   {
     "name": "governorate-and-city",
     "ok": true
+  },
+  {
+    "name": "dynamic-category",
+    "ok": true
+  },
+  {
+    "name": "filter-retry",
+    "ok": true
+  },
+  {
+    "name": "external-purchase-guide",
+    "ok": true
   }
 ]
