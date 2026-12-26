@@ -1,0 +1,68 @@
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Share } from 'react-native';
+import { api } from '../../api/api';
+import { amount, label } from '../../api/commerce';
+import { asRecord } from '../../api/contracts';
+import { useAuth } from '../../auth/AuthProvider';
+import { AppButton } from '../../components/AppButton';
+import { AppCard } from '../../components/AppCard';
+import { AppScreen } from '../../components/AppScreen';
+import { AppText } from '../../components/AppText';
+import { ErrorState, LoadingState } from '../../components/ScreenStates';
+import { useDataState } from '../../data/DataProvider';
+
+const status: Record<string, string> = { PENDING: 'قيد الانتظار', COMPLETED: 'مكتملة', FAILED: 'فشلت', AVAILABLE: 'متاحة', FROZEN: 'مجمّدة', PAID: 'مدفوعة', REVERSED: 'مستردة', TOTAL: 'الإجمالي' };
+
+export function CommerceAccount({ referrals = false }: { referrals?: boolean }) {
+  const router = useRouter();
+  const { state, session } = useAuth();
+  const { online } = useDataState();
+  const [page, setPage] = useState(1);
+  const [shareError, setShareError] = useState(false);
+  const userId = state.kind === 'authenticated' ? state.user.id : null;
+  const key = ['private', 'native', userId, referrals ? 'referrals' : 'wallet'];
+  const enabled = online !== false && !!userId;
+  const wallet = useQuery({ queryKey: [...key, 'balance'], enabled: enabled && !referrals,
+    queryFn: ({ signal }) => session.read((bearer) => api.wallet(bearer, signal)) });
+  const summary = useQuery({ queryKey: [...key, 'summary'], enabled: enabled && referrals,
+    queryFn: ({ signal }) => session.read((bearer) => api.referralSummary(bearer, signal)) });
+  const history = useQuery({ queryKey: [...key, 'history', page], enabled,
+    queryFn: ({ signal }) => session.read((bearer) => referrals ? api.referralCommissions(page, bearer, signal) : api.walletHistory(bearer, signal)) });
+  const overview = referrals ? summary : wallet;
+  const code = label(asRecord(summary.data?.profile)?.referralCode);
+  const url = label(summary.data?.referralLink);
+  const shareable = /^https:\/\/souqak-yem\.com\/r\/[A-Za-z0-9_-]+$/.test(url);
+  return <AppScreen standalone>
+    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
+    <AppText variant="title">{referrals ? 'سفراء سوقك' : 'المحفظة'}</AppText>
+    {!userId ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض بيانات حسابك.</AppText> : <>
+      {overview.isPending ? <LoadingState /> : overview.isError ? <ErrorState title="???? ???????" description="???? ??? ????." onRetry={() => void overview.refetch()} /> : null}
+      {referrals && summary.data ? <AppCard>
+        <AppText>رمز الإحالة {code}</AppText>
+        <AppText>الإحالات {amount(summary.data.totalReferredUsers)}</AppText>
+        <AppText>نسبة العمولة {amount(summary.data.ambassadorCommissionRate)}٪</AppText>
+        {Object.entries(asRecord(summary.data.totalsByCurrency) ?? {}).map(([currency, totals]) => <AppText key={currency}>
+          {currency} · {Object.entries(asRecord(totals) ?? {}).map(([key, value]) => `${status[key] ?? key} ${amount(value)}`).join(' · ')}
+        </AppText>)}
+        {shareable ? <AppButton label="مشاركة رابط الإحالة" onPress={() => { setShareError(false); void Share.share({ message: url }).catch(() => setShareError(true)); }} /> : null}
+        {shareError ? <AppText accessibilityRole="alert">تعذرت المشاركة.</AppText> : null}
+      </AppCard> : null}
+      {wallet.data?.map((balance) => <AppCard key={label(balance.currency)}>
+        <AppText variant="subtitle">{label(balance.currency)}</AppText>
+        <AppText>المتاح {amount(balance.availableBalance)}</AppText>
+        <AppText>المعلق {amount(balance.pendingBalance)}</AppText>
+      </AppCard>)}
+      <AppText variant="subtitle">{referrals ? 'سجل العمولات' : 'سجل العمليات'}</AppText>
+      {history.isPending ? <LoadingState /> : history.isError ? <ErrorState title="???? ???????" description="???? ??? ????." onRetry={() => void history.refetch()} /> : history.data?.length === 0 ? <AppText>لا توجد عمليات في هذه الصفحة.</AppText> : null}
+      {history.data?.map((row) => <AppCard key={label(row._id)}>
+        <AppText>{amount(referrals ? row.commissionAmount : row.amount)} {label(row.currency)}</AppText>
+        <AppText>{label(row.description) || label(row.platformRevenueType) || label(row.type)}</AppText>
+        <AppText>{status[label(row.status)] ?? label(row.status)} · {label(row.createdAt).slice(0, 10)}</AppText>
+      </AppCard>)}
+      {referrals && page > 1 ? <AppButton label="السابق" tone="secondary" onPress={() => setPage(page - 1)} /> : null}
+      {referrals && history.data?.length === 20 ? <AppButton label="التالي" tone="secondary" onPress={() => setPage(page + 1)} /> : null}
+    </>}
+  </AppScreen>;
+}

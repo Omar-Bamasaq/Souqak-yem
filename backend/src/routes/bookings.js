@@ -143,7 +143,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.get("/mine", auth, async (req, res) => {
+export async function listOwnBookingServices(req, res) {
   try {
     const items = await BookingService.find({ ownerId: req.user.id })
       .populate("governorateId", "name")
@@ -155,9 +155,10 @@ router.get("/mine", auth, async (req, res) => {
     console.error("My booking service requests failed:", error);
     res.status(500).json({ error: "تعذر تحميل طلباتك." });
   }
-});
+}
+router.get("/mine", auth, listOwnBookingServices);
 
-router.get("/my-ratings", auth, async (req, res) => {
+export async function listOwnBookingRatings(req, res) {
   try {
     const ratings = await BookingServiceRating.find({ userId: req.user.id })
       .select("bookingServiceId stars")
@@ -167,9 +168,11 @@ router.get("/my-ratings", auth, async (req, res) => {
     console.error("My booking service ratings failed:", error);
     res.status(500).json({ error: "تعذر تحميل تقييماتك." });
   }
-});
+}
+router.get("/my-ratings", auth, listOwnBookingRatings);
 
-router.post("/", auth, uploadImages.array("images", 5), async (req, res) => {
+export const bookingUpload = uploadImages.array("images", 5);
+export async function submitBookingService(req, res) {
   try {
     const result = await validatePayload(req.body, req.files);
     if (result.error) return res.status(400).json({ error: result.error });
@@ -186,9 +189,10 @@ router.post("/", auth, uploadImages.array("images", 5), async (req, res) => {
     console.error("Booking service submission failed:", error);
     res.status(500).json({ error: "تعذر إرسال طلب الخدمة." });
   }
-});
+}
+router.post("/", auth, bookingUpload, submitBookingService);
 
-router.post("/:id/rating", auth, async (req, res) => {
+export async function rateBookingService(req, res) {
   try {
     if (!validId(req.params.id)) return res.status(404).json({ error: "الخدمة غير موجودة." });
     const stars = Number(req.body.stars);
@@ -204,7 +208,8 @@ router.post("/:id/rating", auth, async (req, res) => {
     console.error("Booking service rating failed:", error);
     res.status(500).json({ error: "تعذر حفظ التقييم." });
   }
-});
+}
+router.post("/:id/rating", auth, rateBookingService);
 
 router.get("/admin", auth, requireRole(["admin"]), async (_req, res) => {
   try {

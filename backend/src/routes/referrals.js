@@ -33,7 +33,7 @@ router.get("/visit/:code", async (req, res) => {
   res.json({ ok: true });
 });
 
-router.get("/me", auth, async (req, res) => {
+export async function readReferralSummary(req, res) {
   try {
     const [profile, wallet, relationships, commissions, user] = await Promise.all([
       ReferralEngine.ensureProfile(req.user.id),
@@ -63,14 +63,16 @@ router.get("/me", auth, async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: "تعذر تحميل بيانات سفراء سوقك" });
   }
-});
+}
+router.get("/me", auth, readReferralSummary);
 
-router.get("/me/commissions", auth, async (req, res) => {
+export async function readReferralCommissions(req, res) {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const items = await ReferralCommission.find({ referrerUserId: req.user.id }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean();
   res.json({ items, page, limit });
-});
+}
+router.get("/me/commissions", auth, readReferralCommissions);
 
 router.get("/me/relationships", auth, async (req, res) => {
   const items = await ReferralRelationship.find({ referrerUserId: req.user.id }).populate("referredUserId", "name createdAt").sort({ createdAt: -1 }).lean();

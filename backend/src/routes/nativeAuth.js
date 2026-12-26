@@ -7,6 +7,10 @@ import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
 import { auctionBidPipeline } from "./auctions.js";
+import { readWalletBalance, readWalletTransactions } from "./wallets.js";
+import { readReferralSummary, readReferralCommissions } from "./referrals.js";
+import { readQuoteRequest, submitQuoteOffer } from "./quoteRequests.js";
+import { bookingUpload, listOwnBookingServices, listOwnBookingRatings, submitBookingService, rateBookingService } from "./bookings.js";
 import { listNativeAdminMessages, markNativeAdminMessageRead } from "./adminMessages.js";
 import { previewStoreDesign, publishStoreDesign, readStoreDesign, saveStoreDesign, StoreDesignError } from "../services/storeDesigns.js";
 import { createStoreDesignRouters } from "./storeDesigns.js";
@@ -76,7 +80,7 @@ router.use((req, res, next) => {
     return fail(res, 403, "NATIVE_REQUEST_REQUIRED");
   }
   const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$|^\/studio-assets\/[a-f\d]{24}\/media$/i.test(req.path);
-  if (req.method === "POST" && !req.is("application/json") && !(multipartPath && req.is("multipart/form-data"))) {
+  if (req.method === "POST" && !req.is("application/json") && !((multipartPath || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
   next();
@@ -219,6 +223,17 @@ router.use("/studio-assets", (req, res, next) => {
 router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, validateAdReport, reportAd);
 router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, validateAdComment, postNativeAdComment);
 router.post("/auctions/:id/bids", requireSession, ...auctionBidPipeline);
+router.get("/bookings/mine", requireSession, listOwnBookingServices);
+router.get("/commerce/wallet", requireSession, readWalletBalance);
+router.get("/commerce/wallet/transactions", requireSession, readWalletTransactions);
+router.get("/commerce/referrals", requireSession, readReferralSummary);
+router.get("/commerce/referrals/commissions", requireSession, safe(readReferralCommissions));
+router.get("/commerce/quotes/:id", requireSession, resourceId, readQuoteRequest);
+router.post("/commerce/quotes/:id/offer", requireSession, resourceId, submitQuoteOffer);
+router.get("/bookings/my-ratings", requireSession, listOwnBookingRatings);
+router.post("/bookings", requireSession, bookingUpload, submitBookingService);
+router.post("/bookings/:id/rating", requireSession, resourceId,
+  body(z.strictObject({ stars: z.number().int().min(1).max(5) })), rateBookingService);
 router.post("/ads/:id/contact-click", requireSession, resourceId,
   body(z.strictObject({ type: z.enum(["phone", "whatsapp"]) })), trackNativeAdContact);
 router.get("/conversations", requireSession, listConversations);

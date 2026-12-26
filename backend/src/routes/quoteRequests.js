@@ -225,7 +225,7 @@ router.post("/:id/report", auth, async (req, res) => {
   }
 });
 
-router.get("/:id", optionalAuth, async (req, res) => {
+export async function readQuoteRequest(req, res) {
   try {
     if (!validId(req.params.id)) return res.status(400).json({ error: "معرّف الطلب غير صحيح." });
     const item = await QuoteRequest.findById(req.params.id)
@@ -253,9 +253,10 @@ router.get("/:id", optionalAuth, async (req, res) => {
     console.error("Quote request details failed:", error);
     res.status(500).json({ error: "تعذر تحميل تفاصيل الطلب." });
   }
-});
+}
+router.get("/:id", optionalAuth, readQuoteRequest);
 
-router.post("/:id/offers", auth, async (req, res) => {
+export async function submitQuoteOffer(req, res) {
   try {
     if (!validId(req.params.id)) return res.status(400).json({ error: "معرّف الطلب غير صحيح." });
     const parsed = parseOffer(req.body || {});
@@ -306,7 +307,8 @@ router.post("/:id/offers", auth, async (req, res) => {
     console.error("Quote offer creation failed:", error);
     res.status(500).json({ error: "تعذر إرسال عرض السعر." });
   }
-});
+}
+router.post("/:id/offers", auth, submitQuoteOffer);
 
 router.patch("/:id/status", auth, async (req, res) => {
   try {

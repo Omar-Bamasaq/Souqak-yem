@@ -11,6 +11,8 @@ import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, decodeRenew
 import { decodeStoreOrder, decodeStoreOrders, type OrderTransition } from './store-orders.ts';
 import { decodeCartOrder, decodeStoreCart } from './store-cart.ts';
 import { decodeStoreDesign, decodeStudioDraft, type StudioDraft } from './store-design.ts';
+import { decodeBookings, decodeBookingRatings } from './bookings.ts';
+import { decodeCommissions, decodeQuotePage, decodeWallet, record, records } from './commerce.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
@@ -165,6 +167,35 @@ export function createApiClient({
     sellerFollowers: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/follows/count/${id}`, decodeFollowerCount, signal) : Promise.reject(new ApiError('missing')),
     exchangeRates: (signal?: AbortSignal) => read('/api/admin/settings/public', decodeExchangeRates, signal),
+    bookingTypes: (signal?: AbortSignal) => read('/api/bookings/types', (value) => {
+      if (!Array.isArray(value)) throw new Error('Invalid booking types');
+      return value.filter((item): item is string => typeof item === 'string' && item.length > 0);
+    }, signal),
+    bookings: (filters: Record<string, string>, signal?: AbortSignal) =>
+      read('/api/bookings?' + new URLSearchParams(Object.entries(filters).filter(([, value]) => !!value)), decodeBookings, signal),
+    ownBookings: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/bookings/mine', decodeBookings, signal, false, { bearer }),
+    bookingRatings: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/bookings/my-ratings', decodeBookingRatings, signal, false, { bearer }),
+    rateBooking: (id: string, stars: number, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/bookings/${id}/rating`, (data) => {
+        if (asRecord(data)?.ok !== true) throw new Error('Invalid booking rating');
+      }, signal, false, { bearer, body: { stars } }) : Promise.reject(new ApiError('missing')),
+    submitBooking: (formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/bookings', (data) => decodeBookings([asRecord(data)?.item])[0], signal, false, { bearer, formData }),
+    wallet: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet', decodeWallet, signal, false, { bearer }),
+    walletHistory: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet/transactions', records, signal, false, { bearer }),
+    referralSummary: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/referrals', record, signal, false, { bearer }),
+    referralCommissions: (page: number, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/commerce/referrals/commissions?page=${page}`, decodeCommissions, signal, false, { bearer }),
+    quotes: (filters: Record<string, string>, signal?: AbortSignal) =>
+      read('/api/quote-requests?' + new URLSearchParams(Object.entries(filters).filter(([, value]) => !!value)), decodeQuotePage, signal),
+    quote: (id: string, signal?: AbortSignal, bearer?: string) => isPublicId(id)
+      ? read(bearer ? `/api/auth/native/commerce/quotes/${id}` : `/api/quote-requests/${id}`, record, signal, false, bearer ? { bearer } : undefined)
+      : Promise.reject(new ApiError('missing')),
+    submitQuoteOffer: (id: string, body: Record<string, string>, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/commerce/quotes/${id}/offer`, record, signal, false, { bearer, body })
+      : Promise.reject(new ApiError('missing')),
     sellerFollow: (id: string, bearer: string, toggle = false, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/sellers/${id}/follow`, (value) => {
         const following = asRecord(value)?.following;

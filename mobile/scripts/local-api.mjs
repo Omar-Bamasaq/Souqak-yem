@@ -123,6 +123,10 @@ async function supervise() {
           await seedAuthFixtures(client.db(), { bcrypt: require('bcryptjs'), ObjectId, password: secrets.password });
         }
         if (process.argv.includes('--market-fixtures')) {
+          const { default: ratings } = await import(pathToFileURL(path.join(backend, 'src', 'models', 'BookingServiceRating.js')).href);
+          await client.db().collection(ratings.collection.name).createIndexes(
+            ratings.schema.indexes().map(([key, { _autoIndex, ...options }]) => ({ key, ...options })),
+          );
           await seedMarketplace(client.db(), {
             sharp: require('sharp'), uploads: path.join(backend, 'uploads'), Decimal128,
           });

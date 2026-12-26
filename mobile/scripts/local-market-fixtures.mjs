@@ -47,8 +47,8 @@ export async function seedMarketplace(db, { sharp, uploads, Decimal128 }) {
 
   const categories = await Promise.all(categoryNames.map(([slug, name], index) =>
     upsert('categories', { slug }, { name, parentId: null, status: 'active', sortOrder: index - 20 })));
-  const governorate = await upsert('governorates', { slug: 'nat005-aden' }, { name: 'عدن' });
-  const city = await upsert('cities', { slug: 'nat005-crater' }, { name: 'كريتر', governorateId: governorate._id });
+  const governorate = await upsert('governorates', { slug: 'nat005-aden' }, { name: 'عدن', isActive: true });
+  const city = await upsert('cities', { slug: 'nat005-crater' }, { name: 'كريتر', governorateId: governorate._id, isActive: true });
   const plan = await upsert('plans', { name: 'Nat005 Store Features' }, {
     type: 'store', durationInDays: 30, isActive: true, features: { discounts: true, inventory: true, delivery: true },
   });

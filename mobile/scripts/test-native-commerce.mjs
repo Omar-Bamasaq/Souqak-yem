@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { createApiClient } from '../src/api/client.ts';
+
+const origin = 'http://127.0.0.1:5000';
+const api = createApiClient({ configuredOrigin: origin, development: true, transport: fetch });
+const require = createRequire(new URL('../../backend/package.json', import.meta.url));
+const { MongoClient, ObjectId } = require('mongoose').mongo;
+
+test('native booking and quote writes retain moderation, ownership and duplicate controls', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const owner = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
+  const member = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const db = mongo.db();
+  const quote = new ObjectId();
+  let booking;
+  t.after(async () => {
+    try {
+      await db.collection('quoterequests').deleteOne({ _id: quote });
+      if (booking) {
+        await db.collection('bookingservices').deleteOne({ _id: booking });
+        await db.collection('bookingserviceratings').deleteMany({ bookingServiceId: booking });
+      }
+    } finally { await mongo.close(); }
+  });
+  const area = await db.collection('governorates').findOne({ slug: 'nat005-aden' });
+  const city = await db.collection('cities').findOne({ slug: 'nat005-crater' });
+  await db.collection('quoterequests').insertOne({ _id: quote, ownerId: new ObjectId((await api.nativeMe(owner)).id),
+    itemName: `Native commerce ${quote}`, governorateId: area._id, cityId: city._id, quantity: 2,
+    status: 'open', moderationStatus: 'approved', offers: [], createdAt: new Date() });
+  assert.equal((await api.quotes({ q: String(quote) })).items.length, 1);
+  assert.equal((await api.quote(String(quote), undefined, owner)).isOwner, true);
+  const offer = { price: '100', availableQuantity: '2', currency: 'SAR' };
+  await assert.rejects(api.submitQuoteOffer(String(quote), offer, owner), { status: 403 });
+  await api.submitQuoteOffer(String(quote), offer, member);
+  await assert.rejects(api.submitQuoteOffer(String(quote), offer, member), { status: 409 });
+  assert.equal((await api.quote(String(quote))).offers.length, 0);
+  assert.equal((await api.quote(String(quote), undefined, owner)).offers.length, 1);
+
+  const image = await require('sharp')({ create: { width: 48, height: 48, channels: 3, background: 'blue' } }).jpeg().toBuffer();
+  const [type] = await api.bookingTypes();
+  const form = new FormData();
+  for (const [key, value] of Object.entries({ name: `Native booking ${quote}`, type, governorateId: String(area._id),
+    cityId: String(city._id), location: 'Fixture', phones: '[{"value":"777000123"}]', whatsapp: '[]' })) form.set(key, value);
+  form.set('images', new Blob([image], { type: 'image/jpeg' }), 'booking.jpg');
+  const request = await api.submitBooking(form, owner);
+  booking = new ObjectId(request.id);
+  assert.equal(request.status, 'pending');
+  assert.ok((await api.ownBookings(owner)).some(({ id }) => id === request.id));
+  assert.ok(!(await api.ownBookings(member)).some(({ id }) => id === request.id));
+  const filters = { type, governorateId: String(area._id), cityId: String(city._id) };
+  assert.ok(!(await api.bookings(filters)).some(({ id }) => id === request.id));
+  await db.collection('bookingservices').updateOne({ _id: booking }, { $set: { status: 'approved' } });
+  await api.rateBooking(request.id, 5, member);
+  await assert.rejects(api.rateBooking(request.id, 5, member), { status: 409 });
+  assert.equal((await api.bookingRatings(member))[request.id], 5);
+  assert.equal((await api.bookings(filters)).find(({ id }) => id === request.id)?.rating, 5);
+
+  assert.equal((await fetch(`${origin}/api/auth/native/commerce/wallet`)).status, 401);
+  assert.ok(Array.isArray(await api.wallet(member)));
+  assert.ok(Array.isArray(await api.walletHistory(member)));
+  assert.ok((await api.referralSummary(member)).profile.referralCode);
+  assert.ok(Array.isArray(await api.referralCommissions(1, member)));
+});

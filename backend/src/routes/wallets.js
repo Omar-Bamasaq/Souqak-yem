@@ -28,17 +28,18 @@ const MINIMUM_WITHDRAWAL_BY_CURRENCY = {
 };
 
 // عرض المحفظة (الرصيد)
-router.get("/me", auth, async (req, res) => {
+export async function readWalletBalance(req, res) {
   try {
     const wallet = await getOrCreateWallet(req.user.id);
     res.json(wallet);
   } catch {
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.get("/me", auth, readWalletBalance);
 
 // عرض تاريخ العمليات
-router.get("/transactions", auth, async (req, res) => {
+export async function readWalletTransactions(req, res) {
   try {
     const transactions = await Transaction.find({ user: req.user.id, isDeleted: { $ne: true } })
       .sort({ createdAt: -1 })
@@ -48,7 +49,8 @@ router.get("/transactions", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.get("/transactions", auth, readWalletTransactions);
 
 // طلب سحب رصيد (Seller)
 router.post(
