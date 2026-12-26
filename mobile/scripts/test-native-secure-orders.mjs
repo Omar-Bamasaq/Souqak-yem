@@ -8,6 +8,23 @@ const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', develop
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 
+function fixturePdf() {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 120 120] /Resources << >> /Contents 4 0 R >>',
+    '<< /Length 0 >>\nstream\nendstream',
+  ];
+  let document = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = document.length;
+    document += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = document.length;
+  return `${document}xref\n0 5\n0000000000 65535 f \n${offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+}
+
 test('secure orders enforce participants, protect receipts and claim each transition once', async (t) => {
   const { password, access } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
   async function login(identifier, mode) {
@@ -65,11 +82,17 @@ test('secure orders enforce participants, protect receipts and claim each transi
   payment.append('bankName', 'Isolated fixture bank');
   payment.append('transactionNumber', 'fixture-payment');
   payment.append('paymentReceipt', new Blob([image], { type: 'image/jpeg' }), 'receipt.jpg');
+  const pdf = fixturePdf();
+  payment.append('transactionNumber', 'fixture-pdf');
+  payment.append('paymentReceipt', new Blob([pdf], { type: 'application/pdf' }), 'receipt.pdf');
   const paid = await act('pay', payment, buyer);
   assert.equal(paid.status, 'AWAITING_PAYMENT_CONFIRMATION');
   const filename = paid.paymentDetails.payments[0].receiptImage.split('/').pop();
   assert.match(await api.secureReceipt(id, filename, buyer), /^data:image\/jpeg;base64,/);
   await assert.rejects(api.secureReceipt(id, filename, outsider), { status: 404 });
+  const pdfName = paid.paymentDetails.payments[1].receiptImage.split('/').pop();
+  assert.equal(Buffer.from(await api.secureReceiptPdf(id, pdfName, buyer), 'base64').toString(), pdf);
+  await assert.rejects(api.secureReceiptPdf(id, pdfName, outsider), { status: 404 });
   await assert.rejects(act('pay', payment, buyer), { status: 400 });
   const shipping = new FormData();
   shipping.append('company', 'Fixture');

@@ -19,6 +19,7 @@ import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { appendImages, type SelectedImage } from '../../storage/upload-images';
+import { SecurePdfPreview } from './SecurePdfPreview';
 
 type Row = Record<string, unknown>;
 type Action = Parameters<typeof api.actOnSecureOrder>[1];
@@ -124,6 +125,7 @@ function SecureOrderActions({ row, user, changed }: { row: Row; user: string; ch
   const [error, setError] = useState('');
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [preview, setPreview] = useState('');
+  const [pdf, setPdf] = useState('');
   const [review, setReview] = useState({ reliability: '5', communication: '5', deliverySpeed: '5', comment: '' });
   const [reviewImages, setReviewImages] = useState<SelectedImage[]>([]);
   const [form, setForm] = useState({ bankName: '', company: '', trackingNumber: '', reason: '', details: '' });
@@ -185,16 +187,19 @@ function SecureOrderActions({ row, user, changed }: { row: Row; user: string; ch
     })} /> : null}
     {buyer || seller ? [...rows(payment?.payments).map((entry) => ({ file: entry.receiptImage, title: `سند الدفع ${label(entry.transactionNumber)}` })),
       { file: shipment?.shippingReceipt, title: 'سند الشحن' }].flatMap(({ file, title }) => {
-      const name = /^receipts\/([\w.-]+\.(?:jpe?g|png|webp))$/i.exec(label(file))?.[1];
+      const name = /^receipts\/([\w.-]+\.(?:jpe?g|png|webp|pdf))$/i.exec(label(file))?.[1];
       return name ? [<AppButton key={name} label={title} tone="secondary" disabled={busy} onPress={() => void run(async () => {
         setPreview('');
-        setPreview(await session.read((token) => api.secureReceipt(label(row._id), name, token)));
+        setPdf('');
+        if (/\.pdf$/i.test(name)) setPdf(await session.read((token) => api.secureReceiptPdf(label(row._id), name, token)));
+        else setPreview(await session.read((token) => api.secureReceipt(label(row._id), name, token)));
       })} />] : [];
     }) : null}
     {preview ? <>
       <Image source={{ uri: preview }} accessibilityLabel="معاينة السند" resizeMode="contain" style={{ width: '100%', height: 240 }} />
       <AppButton label="إغلاق المعاينة" tone="secondary" onPress={() => setPreview('')} />
     </> : null}
+    {pdf ? <SecurePdfPreview data={pdf} close={() => setPdf('')} /> : null}
     {pending ? <>
       <AppButton label="الموافقة على الطلب" disabled={busy} onPress={() => execute('approve', 'الموافقة على الطلب')} />
       {input('reason', 'سبب الرفض')}

@@ -39,6 +39,18 @@ async function readAttachmentImage(response: TransportResponse) {
   return 'data:' + type + ';base64,' + parts.join('');
 }
 
+async function readReceiptPdf(response: TransportResponse) {
+  const size = Number(response.headers.get('Content-Length'));
+  const max = 5 * 1024 * 1024;
+  if (response.headers.get('Content-Type')?.split(';', 1)[0].trim() !== 'application/pdf' ||
+      !Number.isSafeInteger(size) || size < 5 || size > max) throw new Error('Invalid PDF headers');
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length !== size || String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') throw new Error('Invalid PDF');
+  const parts: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 12_288) parts.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + 12_288))));
+  return parts.join('');
+}
+
 export function createApiClient({
   configuredOrigin, development, localPerformance = false, transport, timeout = 8000,
 }: {
@@ -205,6 +217,11 @@ export function createApiClient({
         if (typeof value !== 'string') throw new Error('Invalid secure receipt');
         return value;
       }, signal, false, { bearer, readBody: readAttachmentImage }) : Promise.reject(new ApiError('missing')),
+    secureReceiptPdf: (id: string, filename: string, bearer: string, signal?: AbortSignal) => isPublicId(id) && /^[a-z\d][a-z\d._-]{0,190}\.pdf$/i.test(filename) && !filename.includes('..')
+      ? read(`/api/auth/native/commerce/secure-orders/${id}/receipts/${encodeURIComponent(filename)}`, (value) => {
+        if (typeof value !== 'string') throw new Error('Invalid PDF receipt');
+        return value;
+      }, signal, false, { bearer, readBody: readReceiptPdf }) : Promise.reject(new ApiError('missing')),
     actOnSecureOrder: (id: string, action: 'approve' | 'reject' | 'pay' | 'ship' | 'confirm-delivery' | 'dispute' | 'review',
       body: object | FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/commerce/secure-orders/${id}/${action}`, record, signal, false,

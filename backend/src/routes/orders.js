@@ -722,7 +722,7 @@ export async function requireSecureReviewOrder(req, res, next) {
 
 export async function readSecureReceipt(req, res) {
   const filename = req.params.filename;
-  if (!isSafePrivateFilename(filename) || !/\.(?:jpe?g|png|webp)$/i.test(filename)) return res.sendStatus(404);
+  if (!isSafePrivateFilename(filename) || !/\.(?:jpe?g|png|webp|pdf)$/i.test(filename)) return res.sendStatus(404);
   const stored = `receipts/${filename}`;
   const order = await Order.exists({ ...marketplaceOrderFilter(req.params.id), $and: [
     { $or: [{ buyer: req.user.id }, { seller: req.user.id }] },
