@@ -264,21 +264,22 @@ function validId(value) {
   return mongoose.Types.ObjectId.isValid(value);
 }
 
-router.get("/", auth, async (req, res) => {
+export async function readDraftActions(req, res) {
   try {
     const drafts = await DraftAction.find({
       userId: req.user.id,
       status: "incomplete",
       expiresAt: { $gt: new Date() }
     }).sort({ updatedAt: -1 }).lean();
-    res.json(drafts);
+    res.json(req.nativeAccount ? drafts.filter((draft) => draft.type === "featured_ad_upgrade") : drafts);
   } catch (error) {
     console.error("Load incomplete actions failed:", error);
     res.status(500).json({ error: "تعذر تحميل العمليات غير المكتملة." });
   }
-});
+}
+router.get("/", auth, readDraftActions);
 
-router.post("/", auth, async (req, res) => {
+export async function saveDraftAction(req, res) {
   if (rejectIfDraftActionWritesPaused(res)) return;
   try {
     const { type } = req.body || {};
@@ -406,9 +407,10 @@ router.post("/", auth, async (req, res) => {
     console.error("Save incomplete action failed:", error);
     res.status(500).json({ error: "تعذر حفظ العملية غير المكتملة." });
   }
-});
+}
+router.post("/", auth, saveDraftAction);
 
-router.get("/:id/resume", auth, async (req, res) => {
+export async function resumeDraftAction(req, res) {
   try {
     if (!validId(req.params.id)) return res.status(404).json({ error: "العملية غير موجودة." });
     const draft = await DraftAction.findOne({
@@ -425,15 +427,17 @@ router.get("/:id/resume", auth, async (req, res) => {
     console.error("Resume incomplete action failed:", error);
     res.status(500).json({ error: "تعذر استئناف العملية." });
   }
-});
+}
+router.get("/:id/resume", auth, resumeDraftAction);
 
-router.delete("/:id", auth, async (req, res) => {
+export async function deleteDraftAction(req, res) {
   if (rejectIfDraftActionWritesPaused(res)) return;
   try {
     if (!validId(req.params.id)) return res.status(404).json({ error: "العملية غير موجودة." });
     const result = await DraftAction.deleteOne({
       _id: req.params.id,
       userId: req.user.id,
+      ...(req.nativeAccount ? { type: "featured_ad_upgrade" } : {}),
       status: "incomplete"
     });
     if (!result.deletedCount) return res.status(404).json({ error: "العملية غير موجودة." });
@@ -442,7 +446,8 @@ router.delete("/:id", auth, async (req, res) => {
     console.error("Delete incomplete action failed:", error);
     res.status(500).json({ error: "تعذر حذف العملية." });
   }
-});
+}
+router.delete("/:id", auth, deleteDraftAction);
 
 export { DRAFT_TTL_MS, sanitizeInput, validateReferences };
 export default router;

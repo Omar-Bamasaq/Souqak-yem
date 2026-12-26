@@ -213,6 +213,16 @@ export function createApiClient({
     digitalCatalog: (signal?: AbortSignal) => read('/api/wallet-services', (value) => records(record(value).services), signal),
     digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),
     digitalBanks: (signal?: AbortSignal) => read('/api/bank-accounts', records, signal),
+    promotionPlans: (signal?: AbortSignal) => read('/api/plans?type=featured', records, signal),
+    promotionRequests: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/promotions', records, signal, false, { bearer }),
+    promotionDrafts: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/promotion-drafts', records, signal, false, { bearer }),
+    savePromotionDraft: (body: { id?: string; adId: string; planId: string }, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/promotion-drafts', record, signal, false, { bearer, body }),
+    discardPromotionDraft: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/commerce/promotion-drafts/${id}/discard`, () => undefined, signal, false, { bearer, body: {} })
+      : Promise.reject(new ApiError('missing')),
+    submitPromotion: (formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/promotions', record, signal, false, { bearer, formData }),
     createDigitalOrder: (body: object, bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/commerce/digital-orders', record, signal, false, { bearer, body }),
     acceptDigitalQuote: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)

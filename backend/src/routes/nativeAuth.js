@@ -13,6 +13,11 @@ import { findWalletWithdrawal, isWithdrawalKey } from "../services/walletWithdra
 import { readBuyerOrders, readSellerOrders, readSecureOrder, openSecureOrderConversation, readSecureReceipt, requireSecureReviewOrder, secureOrderCreate, secureOrderApprove, secureOrderReject,
   secureOrderPay, secureOrderShip, secureOrderDelivery, secureOrderDispute } from "./orders.js";
 import { submitReview } from "./reviews.js";
+import { readPurchaseRequests, submitPurchaseRequest } from "./purchaseRequests.js";
+import { deleteDraftAction, readDraftActions, saveDraftAction } from "./draftActions.js";
+import { uploadReceipt } from "../middleware/upload.js";
+import { requireRole } from "../middleware/roles.js";
+import { draftActionWritePauseMiddleware } from "../services/draftActionWritePause.js";
 import { readReferralSummary, readReferralCommissions } from "./referrals.js";
 import { createQuoteRequest, listOwnQuoteOffers, listOwnQuotes, quoteUpload, readQuoteRequest, reportQuoteRequest,
   selectQuoteOffer, submitQuoteOffer, updateQuoteStatus } from "./quoteRequests.js";
@@ -89,7 +94,7 @@ router.use((req, res, next) => {
   const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$|^\/studio-assets\/[a-f\d]{24}\/media$/i.test(req.path);
   const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
   const secureOrderUpload = /^\/commerce\/secure-orders\/[a-f\d]{24}\/(pay|ship|review)$/i.test(req.path);
-  const commerceUpload = digitalPayment || secureOrderUpload || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals";
+  const commerceUpload = digitalPayment || secureOrderUpload || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals" || req.path === "/commerce/promotions";
   if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -250,6 +255,12 @@ const useAccountRole = (req, _res, next) => {
   next();
 };
 router.post("/commerce/wallet/withdrawals", requireSession, useAccountRole, ...withdrawalMiddleware, (req, res) => requestWithdrawal(req, res, { requireKey: true }));
+router.get("/commerce/promotions", requireSession, readPurchaseRequests);
+router.get("/commerce/promotion-drafts", requireSession, readDraftActions);
+router.post("/commerce/promotion-drafts", requireSession, body(z.strictObject({ id: objectId.optional(), adId: objectId, planId: objectId })),
+  (req, _res, next) => { req.body = { ...req.body, type: "featured_ad_upgrade", currentStep: 2, data: {} }; next(); }, saveDraftAction);
+router.post("/commerce/promotion-drafts/:id/discard", requireSession, resourceId, deleteDraftAction);
+router.post("/commerce/promotions", requireSession, useAccountRole, requireRole(["seller", "user"]), draftActionWritePauseMiddleware, uploadReceipt, submitPurchaseRequest);
 router.get("/commerce/secure-orders/buyer", requireSession, readBuyerOrders);
 router.get("/commerce/secure-orders/seller", requireSession, readSellerOrders);
 router.get("/commerce/secure-orders/:id", requireSession, resourceId, readSecureOrder);

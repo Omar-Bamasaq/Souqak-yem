@@ -1,5 +1,6 @@
 import { Router } from "express";
 import path from "path";
+import { unlink } from "node:fs/promises";
 import auth from "../middleware/auth.js";
 import optionalAuth from "../middleware/optionalAuth.js";
 import { requireRole } from "../middleware/roles.js";
@@ -290,28 +291,39 @@ router.patch("/campaigns/:id", auth, requireRole(["admin"]), async (req, res) =>
   }
 });
 
-router.get("/mine", auth, async (req, res) => {
+export async function readPurchaseRequests(req, res) {
   try {
     const prs = await PurchaseRequest.find({ user: req.user.id })
       .populate("plan", "name type durationInDays price adServiceType adPositions socialPromotionIncluded socialPromotionPrice")
       .populate("product", "title")
       .sort({ createdAt: -1 })
       .lean();
-    res.json(prs);
+    res.json(req.nativeAccount ? prs.filter((item) => (item.planSnapshot?.type || item.plan?.type) === "featured") : prs);
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+router.get("/mine", auth, readPurchaseRequests);
 
-router.post("/", auth, requireRole(["seller", "user"]), draftActionWritePauseMiddleware, uploadReceipt, async (req, res) => {
+export async function submitPurchaseRequest(req, res) {
+  let retainedReceipt;
   try {
     const planId = req.body?.planId;
     const productId = req.body?.productId;
     const receiptFile = req.files?.[0];
     const draftActionId = req.body?.draftActionId;
+    const socialPromotionRequested = req.body?.socialPromotionRequested === "true" || req.body?.socialPromotionRequested === true;
+    const matchesNativeRequest = (item) => !req.nativeAccount || (String(item.plan) === planId && String(item.product) === productId &&
+      !!item.planSnapshot?.socialPromotionRequested === socialPromotionRequested);
+    if (req.nativeAccount && ![planId, productId, draftActionId].every((id) => typeof id === "string" && /^[a-f\d]{24}$/i.test(id))) {
+      return res.status(400).json({ error: "اختر إعلانًا وباقة ترويج، ثم احفظ المسودة قبل الإرسال." });
+    }
     if (draftActionId) {
       const existingRequest = await findDraftActionResult(PurchaseRequest, draftActionId, req.user.id);
       if (existingRequest) {
+        if (!matchesNativeRequest(existingRequest)) {
+          return res.status(409).json({ error: "سبق إرسال هذه المسودة بخيارات ترويج مختلفة." });
+        }
         await markDraftCompleted(draftActionId, req.user.id, "featured_ad_upgrade", existingRequest._id, "purchase_request");
         return res.status(200).json(existingRequest);
       }
@@ -334,8 +346,6 @@ router.post("/", auth, requireRole(["seller", "user"]), draftActionWritePauseMid
     
     const priceDetails = getFinalPrice(plan);
     const campaignServiceType = plan.type === "featured" ? (plan.adServiceType || "featured") : null;
-    const socialPromotionRequested = req.body?.socialPromotionRequested === "true"
-      || req.body?.socialPromotionRequested === true;
     if (socialPromotionRequested && plan.type !== "featured") {
       return res.status(400).json({ error: "الترويج الاجتماعي متاح مع باقات الإعلانات فقط" });
     }
@@ -354,6 +364,9 @@ router.post("/", auth, requireRole(["seller", "user"]), draftActionWritePauseMid
       const ad = await Ad.findById(productId).lean();
       if (!ad) return res.status(400).json({ error: "إعلان غير صالح" });
       if (String(ad.userId) !== String(req.user.id)) return res.status(403).json({ error: "غير مصرح" });
+      if (req.nativeAccount && (ad.status !== "approved" || ad.isDeleted || ad.isArchived || ad.sold)) {
+        return res.status(400).json({ error: "اختر إعلانًا منشورًا ومتاحًا للترويج." });
+      }
       if (campaignServiceType !== "featured" && !isCampaignAdEligible(ad)) {
         return res.status(400).json({ error: "يجب اختيار إعلان منشور يحتوي على صورة" });
       }
@@ -361,12 +374,13 @@ router.post("/", auth, requireRole(["seller", "user"]), draftActionWritePauseMid
 
     let paymentReceipt = undefined;
     if (receiptFile && (plan.type === "featured" || plan.type === "verification")) {
-      const processed = await processImage(receiptFile.path, "receipts");
+      const processed = req.nativeAccount ? receiptFile.path : await processImage(receiptFile.path, "receipts");
       paymentReceipt = `receipts/${path.basename(processed)}`;
     }
 
     let pr;
     try {
+      if (req.nativeAccount) retainedReceipt = receiptFile?.filename;
       pr = await PurchaseRequest.create({
         user: req.user.id,
         ...(draftActionId ? { draftActionId } : {}),
@@ -416,11 +430,14 @@ router.post("/", auth, requireRole(["seller", "user"]), draftActionWritePauseMid
           }
         } : {})
       });
+      retainedReceipt = receiptFile?.filename;
     } catch (error) {
       if (draftActionId && error.code === 11000) {
+        retainedReceipt = undefined;
         pr = await findDraftActionResult(PurchaseRequest, draftActionId, req.user.id);
       }
       if (!pr) throw error;
+      if (!matchesNativeRequest(pr)) return res.status(409).json({ error: "سبق إرسال هذه المسودة بخيارات ترويج مختلفة." });
       await markDraftCompleted(draftActionId, req.user.id, "featured_ad_upgrade", pr._id, "purchase_request");
       return res.status(200).json(pr);
     }
@@ -493,8 +510,12 @@ router.post("/", auth, requireRole(["seller", "user"]), draftActionWritePauseMid
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "Server error" });
+  } finally {
+    if (req.nativeAccount) await Promise.all((req.files ?? []).filter((file) => file.filename !== retainedReceipt).map((file) =>
+      unlink(file.path).catch((error) => { if (error.code !== "ENOENT") console.error("Promotion receipt cleanup failed:", error); })));
   }
-});
+}
+router.post("/", auth, requireRole(["seller", "user"]), draftActionWritePauseMiddleware, uploadReceipt, submitPurchaseRequest);
 
 router.patch("/:id/approve", auth, requireRole(["admin"]), async (req, res) => {
   try {
