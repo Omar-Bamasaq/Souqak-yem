@@ -10,9 +10,7 @@ const router = Router();
 const PLATFORM_REVIEW_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
 // 1. إرسال تقييم للمنصة
-router.post(
-  "/",
-  auth,
+export const platformReviewSubmission = [
   validateBody(Joi.object({
     rating: Joi.number().min(1).max(5).required(),
     comment: Joi.string().trim().max(1000).allow(""),
@@ -63,7 +61,8 @@ router.post(
       res.status(500).json({ error: "حدث خطأ أثناء إرسال التقييم" });
     }
   }
-);
+];
+router.post("/", auth, ...platformReviewSubmission);
 
 // 2. جلب التقييمات العامة (مع مراعاة الخصوصية)
 router.get("/public", async (req, res) => {

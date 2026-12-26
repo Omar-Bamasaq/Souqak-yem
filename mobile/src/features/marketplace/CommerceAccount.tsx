@@ -35,6 +35,9 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
   const history = useQuery({ queryKey: [...key, 'history', page], enabled,
     queryFn: ({ signal }) => session.read((bearer) => referrals ? api.referralCommissions(page, bearer, signal) : api.walletHistory(bearer, signal)) });
   const overview = referrals ? summary : wallet;
+  const [showInvitees, setShowInvitees] = useState(false);
+  const invitees = useQuery({ queryKey: [...key, 'invitees'], enabled: enabled && referrals && showInvitees,
+    queryFn: ({ signal }) => session.read((token) => api.referralRelationships(token, signal)) });
   const withdrawals = useQuery({ queryKey: [...key, 'withdrawals'], enabled: enabled && !referrals,
     queryFn: ({ signal }) => session.read((bearer) => api.withdrawals(bearer, signal)) });
   const code = label(asRecord(summary.data?.profile)?.referralCode);
@@ -55,6 +58,13 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
         {shareable ? <AppButton label="مشاركة رابط الإحالة" onPress={() => { setShareError(false); void Share.share({ message: url }).catch(() => setShareError(true)); }} /> : null}
         {shareError ? <AppText accessibilityRole="alert">تعذرت المشاركة.</AppText> : null}
       </AppCard> : null}
+      {referrals ? <>
+        <AppButton label={showInvitees ? 'إخفاء سجل المدعوين' : 'سجل المدعوين'} tone="secondary" onPress={() => setShowInvitees(!showInvitees)} />
+        {showInvitees ? invitees.isPending ? <LoadingState /> : invitees.isError ? <ErrorState title="تعذر تحميل المدعوين" description="حاول مرة أخرى." onRetry={() => void invitees.refetch()} /> : invitees.data.length ? invitees.data.map((row) => <AppCard key={label(row._id)}>
+          <AppText>{label(asRecord(row.referredUserId)?.name) || 'حساب مدعو'}</AppText>
+          <AppText>{label(row.createdAt).slice(0, 10)} · {label(row.status) === 'ACTIVE' ? 'نشط' : label(row.status)}</AppText>
+        </AppCard>) : <AppText>لا توجد إحالات مسجلة.</AppText> : null}
+      </> : null}
       {wallet.data?.map((balance) => <AppCard key={label(balance.currency)}>
         <AppText variant="subtitle">{label(balance.currency)}</AppText>
         <AppText>المتاح {amount(balance.availableBalance)}</AppText>

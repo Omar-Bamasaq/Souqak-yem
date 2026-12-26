@@ -68,6 +68,7 @@ export function AccountLifecycle({ page, login, close }: {
   const [values, setValues] = useState<Fields>((): Fields => page === 'profile' && state.kind === 'authenticated'
     ? { name: state.user.name, phone: state.user.phone ?? '' } : {});
   const [accepted, setAccepted] = useState(false);
+  const [referralCode, setReferralCode] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
@@ -128,6 +129,8 @@ export function AccountLifecycle({ page, login, close }: {
     if (input.newPassword && input.newPassword !== repeat ||
         current === 'register' && input.password !== input.confirmation) throw new Error('كلمتا المرور غير متطابقتين.');
     if (current === 'register' && !accepted) throw new Error('وافق على الشروط وسياسة الخصوصية.');
+    const referral = referralCode.trim();
+    if (current === 'register' && referral && !/^[1-9A-HJ-NP-Za-km-z]{10}$/.test(referral)) throw new Error('تحقق من رمز الدعوة.');
     if (current === 'delete-account' && !accepted) throw new Error('أكّد رغبتك في حذف الحساب.');
     const secret = input.newPassword ?? (current === 'register' ? input.password : undefined);
     if (secret && (secret.length < 8 || secret.length > 24 || /\s|\p{Script=Arabic}/u.test(secret))) {
@@ -135,7 +138,7 @@ export function AccountLifecycle({ page, login, close }: {
     }
     const operation = current === 'phone' ? 'phone-verification/verify' : current;
     const payload = current === 'required-password' ? { ...login, password: input.password, newPassword: input.newPassword }
-      : current === 'register' ? { ...input, acceptedPolicies: accepted }
+      : current === 'register' ? { ...input, acceptedPolicies: accepted, ...(referral ? { referralCode: referral } : {}) }
         : current === 'delete-account' ? { password: input.password, confirmation: 'حذف' } : input;
     if (protectedPages.has(current)) {
       await session.mutate((token, signal) => api.nativeAccountAction(operation, payload, token, signal));
@@ -195,6 +198,9 @@ export function AccountLifecycle({ page, login, close }: {
             {form.fields.some((key) => passwordFields.has(key)) &&
               <AppButton label={showPasswords ? 'إخفاء كلمات المرور' : 'إظهار كلمات المرور'} tone="secondary"
                 disabled={waiting} onPress={() => setShowPasswords(!showPasswords)} />}
+            {current === 'register' && (
+              <AppInput label="رمز الدعوة (اختياري)" value={referralCode} onChangeText={setReferralCode} maxLength={10} autoCapitalize="none" editable={!waiting} />
+            )}
             {current === 'register' && (
               <>
                 <AccountPolicies />

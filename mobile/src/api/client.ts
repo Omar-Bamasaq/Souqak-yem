@@ -301,6 +301,10 @@ export function createApiClient({
       : Promise.reject(new ApiError('missing')),
     walletHistory: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet/transactions', records, signal, false, { bearer }),
     referralSummary: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/referrals', record, signal, false, { bearer }),
+    referralRelationships: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/referrals/relationships', records, signal, false, { bearer }),
+    platformReviews: (signal?: AbortSignal) => read('/api/platform-reviews/public', records, signal),
+    submitPlatformReview: (body: { rating: number; comment: string; category: string; isAnonymous: boolean }, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/platform-reviews', record, signal, false, { bearer, body }),
     referralCommissions: (page: number, bearer: string, signal?: AbortSignal) =>
       read(`/api/auth/native/commerce/referrals/commissions?page=${page}`, decodeCommissions, signal, false, { bearer }),
     quotes: (filters: Record<string, string>, signal?: AbortSignal) =>

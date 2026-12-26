@@ -22,7 +22,8 @@ import { uploadReceipt, uploadVerificationDocs } from "../middleware/upload.js";
 import { readVerificationRequests, submitVerificationRequest } from "./verificationRequests.js";
 import { requireRole } from "../middleware/roles.js";
 import { draftActionWritePauseMiddleware } from "../services/draftActionWritePause.js";
-import { readReferralSummary, readReferralCommissions } from "./referrals.js";
+import { readReferralSummary, readReferralCommissions, readReferralRelationships } from "./referrals.js";
+import { platformReviewSubmission } from "./platformReviews.js";
 import { createQuoteRequest, listOwnQuoteOffers, listOwnQuotes, quoteUpload, readQuoteRequest, reportQuoteRequest,
   selectQuoteOffer, submitQuoteOffer, updateQuoteStatus } from "./quoteRequests.js";
 import { acceptDigitalQuote, createDigitalOrder, digitalPaymentMiddleware, readDigitalOrders, submitDigitalPayment } from "./walletServices.js";
@@ -313,6 +314,10 @@ router.post("/commerce/digital-orders/:id/payment", requireSession, resourceId, 
 router.get("/commerce/wallet/transactions", requireSession, readWalletTransactions);
 router.get("/commerce/referrals", requireSession, readReferralSummary);
 router.get("/commerce/referrals/commissions", requireSession, safe(readReferralCommissions));
+router.get("/commerce/referrals/relationships", requireSession, safe(readReferralRelationships));
+router.post("/platform-reviews", requireSession, body(z.strictObject({ rating: z.number().int().min(1).max(5), comment: z.string().max(1000),
+  category: z.enum(["GENERAL", "UI_UX", "PERFORMANCE", "FEATURE_REQUEST", "BUG_REPORT", "SUPPORT"]), isAnonymous: z.boolean() })),
+  (req, _res, next) => { req.body.platform = "mobile"; next(); }, ...platformReviewSubmission);
 router.get("/commerce/quotes/mine", requireSession, listOwnQuotes);
 router.get("/commerce/quotes/offers/mine", requireSession, listOwnQuoteOffers);
 router.get("/commerce/quotes/:id", requireSession, resourceId, (req, res) => readQuoteRequest(req, res, { selectedContactOnly: true }));

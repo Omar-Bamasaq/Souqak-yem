@@ -74,10 +74,11 @@ export async function readReferralCommissions(req, res) {
 }
 router.get("/me/commissions", auth, readReferralCommissions);
 
-router.get("/me/relationships", auth, async (req, res) => {
+export async function readReferralRelationships(req, res) {
   const items = await ReferralRelationship.find({ referrerUserId: req.user.id }).populate("referredUserId", "name createdAt").sort({ createdAt: -1 }).lean();
-  res.json(items.map(item => ({ ...item, referredUserId: item.referredUserId ? { id: item.referredUserId._id, name: item.referredUserId.name, createdAt: item.referredUserId.createdAt } : null })));
-});
+  res.json(items.map(item => ({ ...(req.nativeAccount ? { _id: item._id, status: item.status, createdAt: item.createdAt } : item), referredUserId: item.referredUserId ? { id: item.referredUserId._id, name: item.referredUserId.name, createdAt: item.referredUserId.createdAt } : null })));
+}
+router.get("/me/relationships", auth, readReferralRelationships);
 
 router.get("/me/withdrawals", auth, async (req, res) => {
   res.json(await Withdrawal.find({ user: req.user.id, isDeleted: { $ne: true } }).sort({ createdAt: -1 }).lean());
