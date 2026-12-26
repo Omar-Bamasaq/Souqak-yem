@@ -63,6 +63,9 @@ function parseStockQuantity(value) {
 
 // Helper middleware: parse JSON-encoded attributes coming from multipart/form-data
 const parseJsonAttributes = (req, _res, next) => {
+  if (req.nativeAccount && typeof req.body?.tagNames === "string") {
+    try { req.body.tagNames = JSON.parse(req.body.tagNames); } catch { /* Joi rejects invalid input. */ }
+  }
   if (typeof req.body?.attributes === "string") {
     try {
       const parsed = JSON.parse(req.body.attributes);
@@ -509,10 +512,10 @@ export const adEditingPipeline = [
       governorateId: Joi.string().length(24).hex().optional(),
       cityId: Joi.string().length(24).hex().optional(),
       categoryId: Joi.string().length(24).hex().optional(),
-      lat: Joi.number().optional(),
-      lng: Joi.number().optional(),
+      lat: Joi.number().min(-90).max(90).optional(),
+      lng: Joi.number().min(-180).max(180).optional(),
       tags: Joi.array().items(Joi.string().length(24).hex()).optional(),
-      tagNames: Joi.array().items(Joi.string()).optional(),
+      tagNames: Joi.array().items(Joi.string().trim().min(1).max(80)).max(20).optional(),
       condition: Joi.string().valid("new", "used", "like_new").optional(),
       negotiable: Joi.boolean().optional(),
       priceOnContact: Joi.boolean().optional(),
@@ -1061,13 +1064,16 @@ export async function closeAd(req, res) {
     }
 
     if (reason === "sold" || reason === "sold_out") {
-      const updatedAd = await Ad.findByIdAndUpdate(
-        req.params.id,
+      const filter = req.nativeAccount ? { _id: ad._id, userId: req.user.id, storeProfileId: null, status: "approved",
+        sold: { $ne: true }, isArchived: { $ne: true }, isDeleted: { $ne: true }, adType: { $ne: "order" } } : { _id: ad._id };
+      const updatedAd = await Ad.findOneAndUpdate(
+        filter,
         { $set: { sold: true, status: "sold", soldAt: new Date() } },
         { new: true }
       ).populate("categoryId", "name").lean();
 
       if (!updatedAd) {
+        if (req.nativeAccount) return res.status(409).json({ error: "حالة الإعلان لا تسمح بتسجيل البيع." });
         return res.status(404).json({ error: "Ad not found after update." });
       }
 
@@ -1565,7 +1571,7 @@ async function trackAdContact(req, res, native = false) {
       if (!ad) return res.status(404).json({ error: "Not found" });
       if (native) {
         const unavailable = () => res.status(404).json({ error: "Not found" });
-        if (!isPublicAdVisible(ad) || ad.adType === "order" || String(ad.userId) === String(req.user.id)) {
+        if (!isPublicAdVisible(ad) || ad.adType === "order" || (req.user && String(ad.userId) === String(req.user.id))) {
           return unavailable();
         }
         if (ad.storeProfileId) {
@@ -1586,19 +1592,8 @@ async function trackAdContact(req, res, native = false) {
         }
       }
 
-      if (type === "whatsapp") {
-        ad.whatsappClicks = (ad.whatsappClicks || 0) + 1;
-        if (ad.isWelcomePromoted) {
-          ad.promotionStats.whatsappClicks = (ad.promotionStats.whatsappClicks || 0) + 1;
-        }
-      } else if (type === "phone") {
-        ad.phoneClicks = (ad.phoneClicks || 0) + 1;
-        if (ad.isWelcomePromoted) {
-          ad.promotionStats.phoneClicks = (ad.promotionStats.phoneClicks || 0) + 1;
-        }
-      }
-
-      await ad.save();
+      const counter = type === "whatsapp" ? "whatsappClicks" : "phoneClicks";
+      await Ad.updateOne({ _id: ad._id }, { $inc: { [counter]: 1, ...(ad.isWelcomePromoted ? { [`promotionStats.${counter}`]: 1 } : {}) } });
       res.json({ success: true });
     } catch (err) {
       res.status(500).json({ error: "Server error" });
@@ -1658,10 +1653,10 @@ export const adCreationPipeline = [
       governorateId: Joi.when("storeProduct", { is: true, then: Joi.string().length(24).hex().optional(), otherwise: Joi.string().length(24).hex().required() }),
       cityId: Joi.when("storeProduct", { is: true, then: Joi.string().length(24).hex().optional(), otherwise: Joi.string().length(24).hex().required() }),
       categoryId: Joi.string().length(24).hex().optional(),
-      lat: Joi.number().optional(),
-      lng: Joi.number().optional(),
+      lat: Joi.number().min(-90).max(90).optional(),
+      lng: Joi.number().min(-180).max(180).optional(),
       tags: Joi.array().items(Joi.string().length(24).hex()).optional(),
-      tagNames: Joi.array().items(Joi.string()).optional(),
+      tagNames: Joi.array().items(Joi.string().trim().min(1).max(80)).max(20).optional(),
       condition: Joi.string().valid("new", "used", "like_new").optional(),
       negotiable: Joi.boolean().optional(),
       priceOnContact: Joi.boolean().optional(),

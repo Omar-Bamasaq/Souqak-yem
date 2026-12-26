@@ -39,6 +39,11 @@ test('personal listing actions retain owner and seller authorization', async (t)
   await assert.rejects(api.ownAdAction(id, 'delete', member.accessToken), { status: 404 });
   await api.ownAdAction(id, 'republish', seller.accessToken);
   assert.ok(['pending', 'approved'].includes((await api.ownAds('', seller.accessToken)).find((item) => item.id === id)?.status));
+  await ads.updateOne({ _id: adId }, { $set: { status: 'approved', adType: 'sell' } });
+  await assert.rejects(api.ownAdAction(id, 'sold', member.accessToken), { status: 403 });
+  const sold = await Promise.allSettled([api.ownAdAction(id, 'sold', seller.accessToken), api.ownAdAction(id, 'sold', seller.accessToken)]);
+  assert.equal(sold.filter((value) => value.status === 'fulfilled').length, 1);
+  assert.equal((await ads.findOne({ _id: adId })).status, 'sold');
   await api.ownAdAction(id, 'archive', seller.accessToken);
   assert.equal((await api.ownAds('', seller.accessToken)).find((item) => item.id === id)?.archived, true);
   await api.ownAdAction(id, 'delete', seller.accessToken);

@@ -55,8 +55,15 @@ test('native publishing uses phone verification, multipart images and server rev
   const seed = await api.listingEditor(sale.id, session.accessToken);
   assert.equal(seed.form.category, String(source.categoryId));
   const update = new FormData();
+  update.append('tagNames', JSON.stringify(['fixture-tag']));
+  update.append('lat', '12.8');
+  update.append('lng', '45');
   update.append('title', 'تعديل إعلان اختبار ' + name);
   const edited = await api.updateListing(sale.id, update, session.accessToken);
+  const details = await api.listingEditor(sale.id, session.accessToken);
+  assert.equal(details.form.tagNames, 'fixture-tag');
+  assert.equal(details.form.lat, '12.8');
+  assert.equal(details.form.lng, '45');
   assert.equal(edited.title, 'تعديل إعلان اختبار ' + name);
   assert.deepEqual(edited.images, sale.images);
   const removed = await api.removeListingImage(edited.id, edited.images[0], session.accessToken);

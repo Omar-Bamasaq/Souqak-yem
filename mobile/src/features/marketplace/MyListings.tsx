@@ -20,7 +20,7 @@ type Status = Parameters<typeof api.ownAds>[0];
 type Operation = Parameters<typeof api.ownAdAction>[1];
 const labels = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض', sold: 'مباع', expired: 'منتهي' };
 const filters: Status[] = ['', 'pending', 'approved', 'rejected', 'sold'];
-const actions = { archive: 'أرشفة', republish: 'إعادة النشر', delete: 'حذف' };
+const actions = { archive: 'أرشفة', republish: 'إعادة النشر', delete: 'حذف', sold: 'تسجيل البيع' };
 const statusText = (value: string) => labels[value as keyof typeof labels] ?? value;
 
 export function MyListingsScreen() {
@@ -103,6 +103,8 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
           <View style={styles.actions}>
             {!item.sold && !item.archived && item.status === 'approved' && <AppButton label="ترويج الإعلان" tone="secondary" disabled={disabled}
               onPress={() => router.push({ pathname: '/market/promotions', params: { ad: item.id } })} />}
+            {publication && item.adType === 'sell' && item.status === 'approved' && !item.archived && !item.sold &&
+              <AppButton label="تم البيع" tone="secondary" disabled={disabled} onPress={() => confirm(item, 'sold')} />}
             {!item.sold && !item.archived && <AppButton label="تعديل" tone="secondary" disabled={disabled}
               onPress={() => router.push({ pathname: '/market/edit-listing/[id]', params: { id: item.id } })} />}
             {publication && !item.archived && (item.status === 'approved' || item.sold) &&

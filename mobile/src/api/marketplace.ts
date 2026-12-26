@@ -143,6 +143,8 @@ export function decodeListingEditor(value: unknown) {
     return isPublicId(key) ? key : '';
   };
   const contacts = asRecord(data.contactInfo);
+  const coordinates = asRecord(data.location)?.coordinates;
+  const coordinate = (index: number) => Array.isArray(coordinates) && typeof coordinates[index] === 'number' && Number.isFinite(coordinates[index]) ? String(coordinates[index]) : '';
   const attributes: Record<string, string> = {};
   if (Array.isArray(data.attributes)) {
     for (const entry of data.attributes) {
@@ -165,6 +167,8 @@ export function decodeListingEditor(value: unknown) {
     discountType: data.discountType === 'fixed' ? 'fixed' : 'percentage', discountValue: number(data.discountValue)?.toString() ?? '',
     phone: contacts?.showPhone === true ? str(contacts.phone) : '',
     whatsapp: contacts?.showWhatsApp === true ? str(contacts.whatsapp) : '',
+    tagNames: Array.isArray(data.tagNames) ? data.tagNames.filter((item): item is string => typeof item === 'string').join('، ') : '',
+    lat: coordinate(1), lng: coordinate(0),
   } };
 }
 export function decodeAds(value: unknown) {

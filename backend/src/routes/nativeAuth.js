@@ -332,6 +332,8 @@ router.post("/bookings/:id/rating", requireSession, resourceId,
   body(z.strictObject({ stars: z.number().int().min(1).max(5) })), rateBookingService);
 router.post("/ads/:id/contact-click", requireSession, resourceId,
   body(z.strictObject({ type: z.enum(["phone", "whatsapp"]) })), trackNativeAdContact);
+router.post("/ads/:id/guest-contact-click", limit(12, 60_000), resourceId,
+  body(z.strictObject({ type: z.enum(["phone", "whatsapp"]) })), trackNativeAdContact);
 router.get("/conversations", requireSession, listConversations);
 router.post("/conversations/open", requireSession, body(z.strictObject({ adId: objectId })), openAdConversation);
 router.get("/conversations/:id/messages", requireSession, resourceId, listConversationMessages);
@@ -410,6 +412,10 @@ router.post("/store-owner/products/:id/archive", requireSession, resourceId, req
 router.post("/listings/:id/archive", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing,
   (req, res) => { req.body.reason = "archive"; return closeAd(req, res); });
 router.post("/listings/:id/republish", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing, republishAd);
+router.post("/listings/:id/sold", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing, (req, res) => {
+  req.body = { reason: "sold" };
+  return closeAd(req, res);
+});
 router.post("/listings/:id/delete", requireSession, resourceId, emptyBody, requireOwnListing, deleteAd);
 const requireListingEditor = (req, res, next) => ["user", "seller", "admin"].includes(req.account.role)
   ? next() : fail(res, 403, "LISTING_ROLE_REQUIRED");

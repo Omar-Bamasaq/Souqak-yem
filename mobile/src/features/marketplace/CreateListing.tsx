@@ -138,6 +138,11 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
   async function publish() {
     if (editing.current || online === false) return;
     const price = form.onContact === '1' ? 0 : Number(form.price || 0);
+    const lat = form.lat?.trim();
+    const lng = form.lng?.trim();
+    if (!store && (lat || lng) && (!lat || !lng || !(Math.abs(Number(lat)) <= 90) || !(Math.abs(Number(lng)) <= 180))) {
+      setMessage('أدخل خط العرض والطول معًا ضمن النطاق الصحيح.'); return;
+    }
     if (form.title?.trim().length < 3 || !form.title || !category || (!store && (!form.governorate || !form.city)) ||
         !Number.isFinite(price) || price < 0 || (sell && (!images.length && !oldImages.length || (!form.onContact && price === 0)))) {
       setMessage(store ? 'أكمل العنوان وتصنيف المنتج والصور والسعر عند عرضه.'
@@ -164,6 +169,8 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
         ...(!existing ? { adType: form.adType } : {}), negotiable: String(form.negotiable === '1'),
         priceOnContact: String(form.onContact === '1') };
       for (const [name, value] of Object.entries(fields)) formData.append(name, value);
+      if (!store && lat && lng) { formData.append('lat', lat); formData.append('lng', lng); }
+      if (!store && (existing || form.tagNames)) formData.append('tagNames', JSON.stringify([...new Set((form.tagNames ?? '').split(/[,،]/).map((tag) => tag.trim()).filter(Boolean))]));
       if (!store) for (const [name, flag] of [['phone', 'showPhone'], ['whatsapp', 'showWhatsApp']]) {
         if (form[name]?.trim()) { formData.append(flag, 'true'); formData.append(name, form[name].trim()); }
         else if (existing) formData.append(flag, 'false');
@@ -260,6 +267,11 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
       {!existing && !store && <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => { setForm(blank()); setImages([]); }} />}
       {field('title', 'عنوان الإعلان', 120)}
       {field('description', 'الوصف', 2000)}
+      {!store ? <>
+        {field('tagNames', 'الوسوم مفصولة بفاصلة', 500)}
+        {field('lat', 'خط العرض', 24)}
+        {field('lng', 'خط الطول', 24)}
+      </> : null}
       {optionsError && <AppButton label="إعادة تحميل الحقول" tone="secondary" disabled={busy || online === false}
         onPress={() => {
           for (const query of [categories, children, attributes, governorates, cities]) if (query.isError) void query.refetch();

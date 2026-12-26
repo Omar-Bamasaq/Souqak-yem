@@ -10,10 +10,11 @@ export function ListingContacts({ ad }: { ad: ReturnType<typeof decodeAdDetail> 
   if (ad.adType === 'order' || (state.kind === 'authenticated' && state.user.id === ad.sellerId)) return null;
 
   function open(url: string, type?: 'phone' | 'whatsapp') {
-    if (type && state.kind === 'authenticated') {
-      void session.mutate((token, signal) => api.trackAdContact(ad.id, type, token, signal)).catch(() => {});
-    }
-    void Linking.openURL(url).catch(() => Alert.alert('تعذّر فتح وسيلة التواصل'));
+    void Linking.openURL(url).then(() => {
+      if (!type) return;
+      if (state.kind === 'authenticated') void session.mutate((token, signal) => api.trackAdContact(ad.id, type, token, signal)).catch(() => {});
+      if (state.kind === 'guest') void api.trackAdContact(ad.id, type).catch(() => {});
+    }).catch(() => Alert.alert('تعذّر فتح وسيلة التواصل'));
   }
 
   return <>
@@ -28,7 +29,7 @@ export function ListingContacts({ ad }: { ad: ReturnType<typeof decodeAdDetail> 
           'رابط المنتج: https://souqak-yem.com/ad/' + encodeURIComponent(ad.id),
         ].join('\n');
         return <AppButton key={'order' + phone} label={whatsapp.length > 1 ? `اطلب عبر واتساب ${index + 1}` : 'اطلب عبر واتساب'}
-          icon="logo-whatsapp" tone="secondary" onPress={() => open('https://wa.me/' + phone + '?text=' + encodeURIComponent(message))} />;
+          icon="logo-whatsapp" tone="secondary" onPress={() => open('https://wa.me/' + phone + '?text=' + encodeURIComponent(message), 'whatsapp')} />;
       })}
     {phones.map((phone, index) => <AppButton key={phone} label={phones.length > 1 ? `اتصال ${index + 1}` : 'اتصال'}
       icon="call-outline" tone="secondary" onPress={() => open('tel:' + phone, 'phone')} />)}

@@ -62,7 +62,9 @@ test('native listing discussion uses the existing guest and authenticated contra
   await assert.rejects(api.trackAdContact(contactId, 'phone', 'invalid'), (error) => error.status === 401);
   await assert.rejects(api.trackAdContact(contactId, 'whatsapp', session.accessToken), (error) => error.status === 404);
   await api.trackAdContact(contactId, 'phone', session.accessToken);
-  assert.equal((await ads.findOne({ _id: contactFixtureId })).phoneClicks, 1);
+  await Promise.all([api.trackAdContact(contactId, 'phone'), api.trackAdContact(contactId, 'phone')]);
+  await assert.rejects(api.trackAdContact(contactId, 'whatsapp'), { status: 404 });
+  assert.equal((await ads.findOne({ _id: contactFixtureId })).phoneClicks, 3);
   await ads.updateOne({ _id: contactFixtureId }, { $set: { isArchived: true } });
   await assert.rejects(api.trackAdContact(contactId, 'phone', session.accessToken), (error) => error.status === 404);
 });

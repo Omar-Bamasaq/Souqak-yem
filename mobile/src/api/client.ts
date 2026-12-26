@@ -177,8 +177,8 @@ export function createApiClient({
       if (isPublicId(city)) params.set('cityId', city);
       return read('/api/stores/directory?' + params, (data) => decodeStoreDirectory(data, view), signal);
     },
-    trackAdContact: (id: string, type: 'phone' | 'whatsapp', bearer: string, signal?: AbortSignal) =>
-      isPublicId(id) ? read(`/api/auth/native/ads/${id}/contact-click`, (value) => {
+    trackAdContact: (id: string, type: 'phone' | 'whatsapp', bearer?: string, signal?: AbortSignal) =>
+      isPublicId(id) ? read(`/api/auth/native/ads/${id}/${bearer ? 'contact-click' : 'guest-contact-click'}`, (value) => {
         if (asRecord(value)?.success !== true) throw new Error('Invalid contact event');
       }, signal, false, { bearer, body: { type } }) : Promise.reject(new ApiError('missing')),
     listingComments: (id: string, page: number, signal?: AbortSignal) => isPublicId(id)
@@ -502,7 +502,7 @@ export function createApiClient({
     removeStoreProductImage: (type: DirectoryType, id: string, filename: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/store-owner/products/${id}/images/remove?storeType=${type}`, decodeListingEditor, signal, false, { bearer, body: { filename } })
       : Promise.reject(new ApiError('missing')),
-    ownAdAction: (id: string, action: 'archive' | 'republish' | 'delete', bearer: string, signal?: AbortSignal) => isPublicId(id)
+    ownAdAction: (id: string, action: 'archive' | 'republish' | 'delete' | 'sold', bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/listings/${id}/${action}`, (value) => {
         if (action !== 'delete') { decodeOwnAd(value); return; }
         if (asRecord(value)?.ok !== true) throw new Error('Invalid deletion response');
