@@ -59,6 +59,7 @@ import { sellerFollowStatus, toggleSellerFollow } from "./followsUsers.js";
 import { reportSeller, sellerReportLimit } from "./sellers.js";
 import { checkStoreSlug, nativeStoreMediaPipeline, readOwnerStoreProfile, readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRegistrationPipeline, storeRenewalUpload, updateStoreSettings } from "./stores.js";
 import { uploadMessageImages } from "../middleware/upload.js";
+import { nativeBrokerage } from "./brokerage.js";
 import { deleteSupportConversation, readSupportAttachment, readSupportFaqs, readSupportMessages, sendSupportMessage } from "./support.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -187,6 +188,7 @@ const requireSession = safe(async (req, res, next) => {
 });
 
 router.get("/me", requireSession, (req, res) => res.json({ user: profile(req.account) }));
+router.use("/brokerage", requireSession, nativeBrokerage);
 const requireStoreOwnerRole = (req, res, next) => ["user", "seller", "buyer", "admin"].includes(req.account.role)
   ? next() : fail(res, 403, "FORBIDDEN");
 router.get("/store-owner/overview", requireSession, requireStoreOwnerRole, readStoreOwnerOverview);

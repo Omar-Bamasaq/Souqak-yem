@@ -195,6 +195,10 @@ export function createApiClient({
       ? read(`/api/follows/count/${id}`, decodeFollowerCount, signal) : Promise.reject(new ApiError('missing')),
     exchangeRates: (signal?: AbortSignal) => read('/api/admin/settings/public', decodeExchangeRates, signal),
     brokerageEnabled: (signal?: AbortSignal) => read('/api/admin/settings/public', (value) => record(value).brokerageEnabled === true, signal),
+    brokerageRead: (path: string, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/brokerage/' + path, (value) => Array.isArray(value) ? records(value) : record(value), signal, false, { bearer }),
+    brokerageAction: (path: string, body: object, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/brokerage/' + path, record, signal, false, { bearer, body }),
     supportFaqs: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/support/faqs', records, signal, false, { bearer }),
     supportMessages: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/support/messages', records, signal, false, { bearer }),
     sendSupportMessage: (formData: FormData, bearer: string, signal?: AbortSignal) =>

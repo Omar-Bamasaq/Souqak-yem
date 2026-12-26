@@ -178,3 +178,31 @@ test('native support shares the existing inbox and restricts attachment access t
   await assert.rejects(api.supportAttachment(filename, member), { status: 404 });
   assert.equal((await api.deleteSupportConversation(owner)).ok, true);
 });
+
+test('native brokerage observes the server switch and preserves the native token boundary', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const token = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const settings = mongo.db().collection('systemsettings');
+  const previous = await settings.findOne({});
+  assert.ok(previous);
+  const filter = { _id: previous._id };
+  t.after(async () => {
+    try {
+      await settings.updateOne(filter, previous.brokerageEnabled === undefined
+        ? { $unset: { brokerageEnabled: '' } } : { $set: { brokerageEnabled: previous.brokerageEnabled } });
+    } finally { await mongo.close(); }
+  });
+  await settings.updateOne(filter, { $set: { brokerageEnabled: false } });
+  assert.equal(await api.brokerageEnabled(), false);
+  await assert.rejects(api.brokerageRead('campaigns', token), { status: 403 });
+  await assert.rejects(api.brokerageAction('profiles/me/activate', {}, token), { status: 403 });
+  await settings.updateOne(filter, { $set: { brokerageEnabled: true } });
+  assert.equal(await api.brokerageEnabled(), true);
+  assert.equal((await fetch(origin + '/api/auth/native/brokerage/campaigns')).status, 401);
+  const campaignPage = await api.brokerageRead('campaigns?state=ACTIVE', token);
+  assert.ok(Array.isArray(campaignPage.items));
+  assert.ok(Array.isArray(await api.brokerageRead('memberships/my', token)));
+  await assert.rejects(api.brokerageRead('campaigns?limit=99999', token), { status: 400 });
+  assert.equal((await fetch(origin + '/api/brokerage/campaigns', { headers: { Authorization: 'Bearer ' + token } })).status, 403);
+});

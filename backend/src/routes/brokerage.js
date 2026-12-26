@@ -55,10 +55,28 @@ const checkBrokerageGlobal = async (req, res, next) => {
 
 router.use(checkBrokerageGlobal);
 
+export const nativeBrokerage = Router();
+nativeBrokerage.use(checkBrokerageGlobal);
+nativeBrokerage.use((req, res, next) => {
+  const { page, limit, state, role } = req.query;
+  if ((page !== undefined && (typeof page !== "string" || !/^[1-9]\d{0,3}$/.test(page))) ||
+      (limit !== undefined && (typeof limit !== "string" || !/^(?:[1-9]|1\d|20)$/.test(limit))) ||
+      [state, role].some((value) => value !== undefined && (typeof value !== "string" || !/^[a-z_]{1,24}$/i.test(value)))) {
+    return res.status(400).json({ error: "Invalid brokerage query" });
+  }
+  next();
+});
+nativeBrokerage.param('id', (_req, res, next, id) => /^[a-f\d]{24}$/i.test(id) ? next() : res.sendStatus(404));
+
+function registerBrokerageRoute(method, path, ...handlers) {
+  router[method](path, auth, ...handlers);
+  nativeBrokerage[method === "patch" ? "post" : method](path, ...handlers);
+}
+
 // ------------------------------
 // 1. Broker Profiles
 // ------------------------------
-router.get("/profiles/me", auth, async (req, res) => {
+registerBrokerageRoute("get", "/profiles/me", async (req, res) => {
   try {
     let profile = await BrokerProfile.findOne({ userId: req.user.id }).lean();
     if (!profile) {
@@ -75,7 +93,7 @@ router.get("/profiles/me", auth, async (req, res) => {
   }
 });
 
-router.patch("/profiles/me/activate", auth, async (req, res) => {
+registerBrokerageRoute("patch", "/profiles/me/activate", async (req, res) => {
   try {
     const profile = await BrokerProfile.findOneAndUpdate(
       { userId: req.user.id },
@@ -140,7 +158,7 @@ router.post("/campaigns", auth, requireRole(["seller"]), checkBrokerageEnabled, 
   }
 });
 
-router.get("/campaigns", auth, async (req, res) => {
+registerBrokerageRoute("get", "/campaigns", async (req, res) => {
   try {
     const { state, page = 1, limit = 20 } = req.query;
     const filter = {};
@@ -282,7 +300,7 @@ router.patch("/campaigns/:id", auth, requireRole(["seller"]),
 // ------------------------------
 // 3. Brokerage Memberships
 // ------------------------------
-router.post("/campaigns/:id/join", auth, checkBrokerageEnabled, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
+registerBrokerageRoute("post", "/campaigns/:id/join", checkBrokerageEnabled, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
   try {
     const campaign = await BrokerageCampaign.findById(req.params.id).populate("adId");
     if (!campaign) return res.status(404).json({ error: "Campaign not found" });
@@ -313,7 +331,7 @@ router.post("/campaigns/:id/join", auth, checkBrokerageEnabled, validateParams(J
   }
 });
 
-router.get("/memberships/my", auth, async (req, res) => {
+registerBrokerageRoute("get", "/memberships/my", async (req, res) => {
   try {
     const brokerProfile = await BrokerProfile.findOne({ userId: req.user.id });
     if (!brokerProfile) return res.json([]);
@@ -423,7 +441,7 @@ router.patch("/memberships/:id/reject", auth, validateParams(Joi.object({ id: Jo
   }
 });
 
-router.patch("/memberships/:id/withdraw", auth, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
+registerBrokerageRoute("patch", "/memberships/:id/withdraw", validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
   try {
     const membership = await BrokerageEngine.withdrawMembership(req.params.id, req.user.id);
     res.json(membership);
@@ -543,7 +561,7 @@ router.post("/deals", auth, requireRole(["seller"]), checkBrokerageEnabled, vali
   }
 });
 
-router.get("/deals/my", auth, async (req, res) => {
+registerBrokerageRoute("get", "/deals/my", async (req, res) => {
   try {
     const { state, role = "all", page = 1, limit = 20 } = req.query;
     const filter = {};
@@ -995,7 +1013,7 @@ router.patch("/reviews/:id/moderate", auth, requireRole(["admin", "moderator"]),
 // ------------------------------
 // 8. Achievements & Badges
 // ------------------------------
-router.get("/achievements/my", auth, async (req, res) => {
+registerBrokerageRoute("get", "/achievements/my", async (req, res) => {
   try {
     const achievements = await BrokerageAchievement.find({ userId: req.user.id }).sort({ unlockedAt: -1 }).lean();
     res.json(achievements);
@@ -1005,7 +1023,7 @@ router.get("/achievements/my", auth, async (req, res) => {
   }
 });
 
-router.get("/badges/my", auth, async (req, res) => {
+registerBrokerageRoute("get", "/badges/my", async (req, res) => {
   try {
     const badges = await BrokerageBadge.find({ userId: req.user.id })
       .populate("achievementIds")
