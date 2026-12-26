@@ -1,15 +1,17 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
+import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useAppTheme } from '../../design/theme';
 import { space } from '../../design/tokens';
+import { MarketImage } from './Cards';
 
 export function ListingSocial({ adId, sellerId, sale }: { adId: string; sellerId: string | null; sale: boolean }) {
   const [section, setSection] = useState<'comments' | 'reviews' | null>(null);
@@ -88,11 +90,28 @@ export function ListingSocial({ adId, sellerId, sale }: { adId: string; sellerId
         {stats?.map(([label, value]) => value !== null && <AppText key={label} color={colors.muted}>
           {label} · {value.toLocaleString('ar', { maximumFractionDigits: 1 })} / ٥
         </AppText>)}
-        {data.items.map((item) => <View key={item.id} style={{ gap: space.xs }}>
-          <AppText variant="label">{item.buyer || 'مستخدم'}{item.rating !== null ? ` · ${item.rating} / ٥` : ''}</AppText>
+        {data.items.map((item) => <AppCard key={item.id}>
+          <View style={styles.reviewHeader}>
+            {!!item.buyerAvatar && <View style={styles.avatar}><MarketImage image={item.buyerAvatar} /></View>}
+            <View style={styles.reviewName}>
+              <AppText variant="label">{item.buyer || 'مستخدم'}{item.rating !== null ? ' · ' + item.rating + ' / ٥' : ''}</AppText>
+              {item.createdAt !== null && <AppText variant="caption" color={colors.muted}>{new Date(item.createdAt).toLocaleDateString('ar')}</AppText>}
+            </View>
+          </View>
+          {!!item.adTitle && <AppText variant="caption" color={colors.muted}>عن: {item.adTitle}</AppText>}
           {!!item.comment && <AppText>{item.comment}</AppText>}
-        </View>)}
+          {item.images.length > 0 && <View style={styles.reviewHeader}>
+            {item.images.map((image, index) => <View key={index} style={styles.photo}><MarketImage image={image} /></View>)}
+          </View>}
+        </AppCard>)}
       </> : <AppText>لا توجد تقييمات بعد.</AppText>)}
     </>}
   </>;
 }
+
+const styles = StyleSheet.create({
+  reviewHeader: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  reviewName: { flex: 1, minWidth: 0 },
+  avatar: { width: 40, height: 40, borderRadius: 12, overflow: 'hidden' },
+  photo: { width: 68, height: 68, borderRadius: 12, overflow: 'hidden' },
+});

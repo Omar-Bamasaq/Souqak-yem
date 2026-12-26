@@ -49,9 +49,15 @@ export function decodeSellerReviews(value: unknown) {
     items: data.items.flatMap((raw) => {
       const item = asRecord(raw);
       if (!isPublicId(item?._id)) return [];
-      const buyer = asRecord(item.buyerId)?.name;
+      const buyer = asRecord(item.buyerId);
+      const ad = asRecord(item.adId);
+      const createdAt = typeof item.createdAt === 'string' ? Date.parse(item.createdAt) : NaN;
       const adId = asRecord(item.adId)?._id;
-      return [{ id: item._id, buyer: typeof buyer === 'string' ? buyer : '', adId: isPublicId(adId) ? adId : null,
+      return [{ id: item._id, buyer: typeof buyer?.name === 'string' ? buyer.name : '',
+        buyerAvatar: typeof buyer?.avatar === 'string' ? buyer.avatar : '',
+        adTitle: typeof ad?.title === 'string' ? ad.title : '', adId: isPublicId(ad?._id) ? ad._id : isPublicId(adId) ? adId : null,
+        createdAt: Number.isFinite(createdAt) ? createdAt : null,
+        images: Array.isArray(item.images) ? item.images.filter((image): image is string => typeof image === 'string' && image.length <= 600).slice(0, 3) : [],
         comment: typeof item.comment === 'string' ? item.comment : '', rating: score(item.rating) }];
     }),
   };

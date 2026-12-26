@@ -4,6 +4,7 @@ import test from 'node:test';
 import { decodeAds, decodeAuctions, decodeCampaigns, decodeVerified } from '../src/api/marketplace.ts';
 import { collapsePages, publicImage } from '../src/features/marketplace/presentation.ts';
 
+import { decodeSellerReviews } from '../src/api/listing-social.ts';
 import { createApiClient } from '../src/api/client.ts';
 import { currentLocalTestProfile } from './local-test-profile.mjs';
 
@@ -95,4 +96,19 @@ test('Native search reads category counts, locations and filtered results', asyn
   const empty = await api.ads({ smart: true, search: 'zznatui002nomatches' });
   assert.equal(empty.items.length, 0);
   assert.ok(Array.isArray(await api.searchSuggestions('جوال')));
+});
+
+test('seller review presentation preserves public attachments and listing context', () => {
+  const id = '507f1f77bcf86cd799439011';
+  const createdAt = '2026-12-26T12:00:00.000Z';
+  const { items: [review] } = decodeSellerReviews({ items: [{
+    _id: id, buyerId: { name: 'QA Buyer', avatar: 'buyer.webp' },
+    adId: { _id: id, title: 'QA listing' }, createdAt,
+    rating: 5, comment: 'QA review', images: ['review.webp'],
+  }] });
+  assert.equal(review.createdAt, Date.parse(createdAt));
+  assert.equal(review.buyerAvatar, 'buyer.webp');
+  assert.equal(review.adId, id);
+  assert.equal(review.adTitle, 'QA listing');
+  assert.deepEqual(review.images, ['review.webp']);
 });

@@ -51,7 +51,7 @@ export function StoreDirectoryScreen() {
     <FlatList data={items} keyExtractor={({ item }) => item.id} contentContainerStyle={styles.content}
       renderItem={({ item }) => item.kind === 'ad' ? <AdCard ad={item.item} horizontal fresh={fresh} />
         : <AppCard>
-          <StoreCard store={item.item} verified={false} />
+          <StoreCard store={item.item} verified={false} embedded />
           {!!item.location && <AppText variant="caption" color={colors.muted}>{item.location}</AppText>}
           {!!item.item.activity && <AppText color={colors.muted}>{item.item.activity}</AppText>}
           {!!item.item.description && <AppText numberOfLines={2}>{item.item.description}</AppText>}

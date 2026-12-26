@@ -1,4 +1,4 @@
-﻿import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../api/api';
@@ -126,12 +126,12 @@ export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horiz
   );
 });
 
-export const StoreCard = memo(function StoreCard({ store, verified, compact = false }: { store: Store; verified: boolean; compact?: boolean }) {
+export const StoreCard = memo(function StoreCard({ store, verified, compact = false, embedded = false }: { store: Store; verified: boolean; compact?: boolean; embedded?: boolean }) {
   const { colors, scheme } = useAppTheme();
   const router = useRouter();
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={verified ? `${store.name}، متجر موثّق` : store.name}
-      style={({ pressed }) => [styles.storeCard, compact && styles.compactStore,
+      style={({ pressed }) => [styles.storeCard, compact && styles.compactStore, embedded && styles.embeddedStore,
         { borderColor: colors.border, backgroundColor: pressed ? colors.pressed : colors.surface }]}
       onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: store.slug } })}>
       <View style={compact ? styles.compactStorePhoto : styles.storePhoto}><MarketImage image={store.image} /></View>
@@ -194,6 +194,7 @@ const styles = StyleSheet.create({
   strike: { textDecorationLine: 'line-through' },
   storeCard: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm,
     width: 190, minHeight: 76, borderWidth: 1, borderRadius: radius.card },
+  embeddedStore: { width: '100%', minHeight: 48, borderWidth: 0, padding: 0 },
   storePhoto: { width: 48, height: 48, borderRadius: radius.control, overflow: 'hidden' },
   compactStore: { width: 151, minHeight: 53, borderRadius: 14, padding: 7 },
   compactStorePhoto: { width: 35, height: 35, borderRadius: 8, overflow: 'hidden' },
