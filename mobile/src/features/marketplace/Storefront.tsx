@@ -5,6 +5,8 @@ import { Alert, FlatList, Linking, Share, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
 import { isPublicSlug, type Ad, type decodeStoreDetail } from '../../api/marketplace';
+import { AppCard } from '../../components/AppCard';
+import { Badge } from '../../components/Badge';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
@@ -108,15 +110,15 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         <View style={[styles.cover, template === 'editorial' && styles.editorialCover, template === 'hearth' && styles.hearthCover]}>
           <MarketImage image={root.cover || store.image} full />
         </View>
-        <SurfaceTheme background={infoColor}><View style={[styles.header, infoColor ? { backgroundColor: infoColor, padding: space.md, borderRadius: radius.card } : undefined]}>
+        <SurfaceTheme background={infoColor}><AppCard style={infoColor ? { backgroundColor: infoColor } : undefined}>
+        <Badge label={root.family ? 'أسرة منتجة' : 'متجر'} />
         <AppText variant="title" accessibilityRole="header">{store.name}</AppText>
         {root.cartEnabled && <AppButton label="سلة المتجر" icon="cart-outline" tone="secondary"
           onPress={() => router.push('/market/store-cart')} />}
-        {root.family && <AppText variant="caption">أسرة منتجة</AppText>}
         {store.activity && <AppText>{store.activity}</AppText>}
         {root.location && <AppText>{root.location}</AppText>}
         {store.description && <AppText>{store.description}</AppText>}
-        </View></SurfaceTheme>
+        </AppCard></SurfaceTheme>
         <View style={styles.actions} onLayout={({ nativeEvent }) => measure('contact', nativeEvent.layout.y)}>
           <AppButton label="مشاركة المتجر" icon="share-social-outline" tone="secondary" onPress={() => {
             const url = 'https://souqak-yem.com/store/' + encodeURIComponent(store.slug);
@@ -126,9 +128,8 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
             onPress={() => void Linking.openURL('tel:' + root.phone).catch(() => Alert.alert('تعذّر فتح الاتصال'))} />}
         </View>
         <StoreSections {...sectionProps} sections={before} measure={measure} />
-        <View onLayout={({ nativeEvent }) => measure('products', nativeEvent.layout.y)}>
+        <AppCard onLayout={({ nativeEvent }) => measure('products', nativeEvent.layout.y)}>
           <AppText variant="subtitle">المنتجات</AppText>
-        </View>
         <AppInput label="بحث في المتجر" value={term} maxLength={100} icon="search-outline"
           onChangeText={setTerm} onSubmitEditing={() => setQuery(term.trim())} returnKeyType="search" />
         <AppButton label="بحث" tone="secondary" onPress={() => setQuery(term.trim())} />
@@ -136,6 +137,7 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
           value={category} change={setCategory} />}
         {root.discounts && <AppButton label={discounts ? 'عرض كل المنتجات' : 'عرض التخفيضات'}
           tone="secondary" onPress={() => setOffers(!discounts)} />}
+        </AppCard>
         {!fresh && products.length > 0 && <AppText accessibilityRole="alert" color={colors.warning}>
           بيانات المنتجات المعروضة قديمة. حدّث الصفحة لتأكيد السعر والتوفر.
         </AppText>}
@@ -162,5 +164,5 @@ const styles = StyleSheet.create({
   header: { gap: space.md }, cover: { aspectRatio: 2, borderRadius: radius.card, overflow: 'hidden' },
   editorialCover: { aspectRatio: 1.45, borderRadius: 0 }, hearthCover: { borderRadius: radius.hero },
   columns: { gap: space.md }, item: { flex: 1, maxWidth: '49%' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  actions: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

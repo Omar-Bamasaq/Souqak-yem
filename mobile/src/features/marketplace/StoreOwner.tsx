@@ -43,12 +43,14 @@ export function StoreOwnerScreen() {
 function OwnerChooser({ userId, initial, canArchive }: { userId: string; initial: DirectoryType; canArchive: boolean }) {
   const [type, setType] = useState(initial);
   return <AppScreen>
+    <AppCard>
     <AppText variant="title" accessibilityRole="header">إدارة النشاط</AppText>
     <View style={styles.actions}>
       <AppButton label="متجري" tone={type === 'store' ? 'primary' : 'secondary'} onPress={() => setType('store')} />
       <AppButton label="مشروع الأسرة" tone={type === 'family-production' ? 'primary' : 'secondary'}
         onPress={() => setType('family-production')} />
     </View>
+    </AppCard>
     <OwnerDashboard key={type} userId={userId} type={type} canArchive={canArchive} />
   </AppScreen>;
 }
@@ -116,6 +118,8 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
       {store.status === 'rejected' && <AppButton label="إعادة تقديم التسجيل" onPress={() => router.push({ pathname: '/market/register-store', params: { type } })} />}
       {store.renewalPending && <AppText color={colors.warning}>طلب تجديد الاشتراك قيد المراجعة.</AppText>}
     </AppCard>
+    <AppCard>
+    <AppText variant="subtitle" accessibilityRole="header">إجراءات {storeText}</AppText>
     {store.active && isPublicSlug(store.slug) && <View style={styles.actions}>
       <AppButton label={'عرض ' + storeText} icon="storefront-outline" tone="secondary"
         onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: store.slug } })} />
@@ -132,6 +136,7 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
       onPress={() => router.push({ pathname: '/market/store-settings', params: { type } })} />}
     {store.studio && store.id && <AppButton label="استوديو المتجر" tone="secondary"
       onPress={() => router.push({ pathname: '/market/store-studio', params: { id: store.id!, slug: store.slug, type } })} />}
+    </AppCard>
     <View style={styles.actions}>
       <AppButton label="ملخص النشاط" tone={showProducts ? 'secondary' : 'primary'} onPress={() => setShowProducts(false)} />
       <AppButton label="المنتجات" tone={showProducts ? 'primary' : 'secondary'} onPress={() => openProducts()} />
@@ -273,4 +278,4 @@ function ProductQuickEdit({ item, type, inventory, discounts, close, saved }: {
   </AppModal>;
 }
 
-const styles = StyleSheet.create({ actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm } });
+const styles = StyleSheet.create({ actions: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm } });

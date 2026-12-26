@@ -5,6 +5,8 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
 import type { DirectoryType, DirectoryView } from '../../api/marketplace';
+import { AppCard } from '../../components/AppCard';
+import { Badge } from '../../components/Badge';
 import { AppButton } from '../../components/AppButton';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppText } from '../../components/AppText';
@@ -48,15 +50,21 @@ export function StoreDirectoryScreen() {
   return <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
     <FlatList data={items} keyExtractor={({ item }) => item.id} contentContainerStyle={styles.content}
       renderItem={({ item }) => item.kind === 'ad' ? <AdCard ad={item.item} horizontal fresh={fresh} />
-        : <View style={styles.group}>
+        : <AppCard>
           <StoreCard store={item.item} verified={false} />
           {!!item.location && <AppText variant="caption" color={colors.muted}>{item.location}</AppText>}
           {!!item.item.activity && <AppText color={colors.muted}>{item.item.activity}</AppText>}
           {!!item.item.description && <AppText numberOfLines={2}>{item.item.description}</AppText>}
-        </View>}
+        </AppCard>}
       ListHeaderComponent={<View style={styles.group}>
         <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/stores')} />
-        <AppText variant="title" accessibilityRole="header">{type === 'store' ? 'متاجر سوقك' : 'الأسر المنتجة'}</AppText>
+        <AppCard style={{ backgroundColor: colors.tint, borderColor: colors.tint }}>
+          <Badge label={type === 'store' ? 'المتاجر' : 'الأسر المنتجة'} />
+          <AppText variant="title" accessibilityRole="header">{type === 'store' ? 'متاجر سوقك' : 'الأسر المنتجة'}</AppText>
+          <AppText color={colors.muted}>{type === 'store' ? 'تصفّح المتاجر ومنتجاتها وعروضها.' : 'اكتشف منتجات الأسر وتصفّح مشاريعها.'}</AppText>
+          <AppButton label={type === 'store' ? 'تسجيل متجر' : 'تسجيل أسرة منتجة'} icon="add-outline"
+            onPress={() => router.push({ pathname: '/market/register-store', params: { type } })} />
+        </AppCard>
         <View style={styles.tabs}>
           <AppButton label="المتاجر" tone={type === 'store' ? 'primary' : 'secondary'} onPress={() => chooseType('store')} />
           <AppButton label="الأسر المنتجة" tone={type === 'family-production' ? 'primary' : 'secondary'} onPress={() => chooseType('family-production')} />
@@ -65,6 +73,8 @@ export function StoreDirectoryScreen() {
           <AppButton label="الدليل" tone={view === 'stores' ? 'primary' : 'secondary'} onPress={() => setView('stores')} />
           <AppButton label="التخفيضات" tone={view === 'discounts' ? 'primary' : 'secondary'} onPress={() => setView('discounts')} />
         </View>
+        <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">النشاط والموقع</AppText>
         <AppOptionPicker label="النشاط" options={activities.data ?? []} value={activity} change={setActivity} disabled={!activities.data} />
         <AppOptionPicker label="المحافظة" options={provinces.data ?? []} value={governorate} disabled={!provinces.data}
           change={(id) => { setGovernorate(id); setCity(''); }} />
@@ -77,6 +87,8 @@ export function StoreDirectoryScreen() {
             if (provinces.isError) void provinces.refetch();
             if (governorate && cities.isError) void cities.refetch();
           }} />}
+        </AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">{view === 'discounts' ? 'العروض والتخفيضات' : 'نتائج الدليل'}</AppText>
       </View>}
       ListEmptyComponent={results.isError || online === false
         ? <ErrorState title="تعذّر تحميل الدليل" description="تحقق من الاتصال ثم أعد المحاولة."
@@ -89,5 +101,5 @@ export function StoreDirectoryScreen() {
 }
 const styles = StyleSheet.create({
   root: { flex: 1 }, content: { gap: space.md, padding: space.lg },
-  group: { gap: space.sm }, tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  group: { gap: space.sm }, tabs: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });
