@@ -14,6 +14,7 @@ import { useDataState } from '../../data/DataProvider';
 import { useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
+import { NativePushPreferences } from './NativePush';
 
 type Item = ReturnType<typeof decodeNotification>;
 type Operation = Parameters<typeof api.notificationAction>[0];
@@ -97,6 +98,7 @@ function NotificationList({ userId }: { userId: string }) {
       ListHeaderComponent={<>
         <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
         <AppText variant="title" accessibilityRole="header">الإشعارات</AppText>
+        <NativePushPreferences userId={userId} />
         {error && <AppText accessibilityRole="alert" color={colors.danger}>{error}</AppText>}
         {items.length > 0 && <>
           <AppButton label="تحديد الكل كمقروء" tone="secondary" disabled={busy || online === false}

@@ -61,6 +61,7 @@ import { checkStoreSlug, nativeStoreMediaPipeline, readOwnerStoreProfile, readSt
 import { uploadMessageImages } from "../middleware/upload.js";
 import { nativeBrokerage } from "./brokerage.js";
 import { nativeAdministrativeCampaigns } from "./campaigns.js";
+import { expoPushToken, nativePushAvailable, registerNativePushDevice, unregisterNativePushDevice } from "../services/nativePush.js";
 import { deleteSupportConversation, readSupportAttachment, readSupportFaqs, readSupportMessages, sendSupportMessage } from "./support.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -184,11 +185,17 @@ const requireSession = safe(async (req, res, next) => {
   if (user.mustResetPassword || user.temporaryPassword) return fail(res, 403, "PASSWORD_RESET_REQUIRED");
   req.user = { id: claims.id };
   req.nativeAccount = true;
+  req.nativeSessionId = claims.sid;
   req.account = user;
   next();
 });
 
 router.get("/me", requireSession, (req, res) => res.json({ user: profile(req.account) }));
+router.get("/push/config", requireSession, (_req, res) => res.json({ available: nativePushAvailable() }));
+router.post("/push/register", requireSession, limit(6, 60_000),
+  body(z.strictObject({ token: z.string().regex(expoPushToken), platform: z.enum(["android", "ios"]) })), safe(registerNativePushDevice));
+router.post("/push/unregister", requireSession, limit(6, 60_000),
+  body(z.strictObject({})), safe(unregisterNativePushDevice));
 router.use("/brokerage", requireSession, nativeBrokerage);
 router.use("/administrative-campaigns", limit(60, 60_000), (req, res, next) => {
   req.nativeCampaign = true;

@@ -7,6 +7,7 @@ import StoreSubscription from "../models/StoreSubscription.js";
 import StoreNotificationSubscription from "../models/StoreNotificationSubscription.js";
 import { hasStoreFeature } from "../utils/storeFeatureUtils.js";
 import { sendPushNotification, sendPushToSubscription } from "./pushService.js";
+import { sendNativeNotification } from "./nativePush.js";
 import { sendStoreOrderEmail } from "../utils/emailSender.js";
 import { getFrontendBaseUrl } from "../utils/siteUrl.js";
 
@@ -354,6 +355,7 @@ export const createNotification = async (app, {
 
     // 3. Send Push Notification
     if (pushEnabled && !duplicateNotification) {
+      await sendNativeNotification(userId, type).catch(() => console.error("Native push delivery failed"));
       await sendPushNotification(userId, {
         title,
         body,

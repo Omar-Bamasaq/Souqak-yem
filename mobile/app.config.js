@@ -1,6 +1,16 @@
 module.exports = ({ config }) => {
   const local = process.env.EXPO_PUBLIC_SOUQAK_BUILD;
   if (local !== 'local-performance' && local !== 'local-qualification') {
+    const projectId = process.env.SOUQAK_EAS_PROJECT_ID;
+    if (projectId) {
+      if (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(projectId)) throw new Error('Invalid EAS project ID');
+      config = {
+        ...config,
+        extra: { ...config.extra, eas: { ...config.extra?.eas, projectId } },
+        android: { ...config.android, ...(process.env.SOUQAK_GOOGLE_SERVICES_FILE ? { googleServicesFile: process.env.SOUQAK_GOOGLE_SERVICES_FILE } : {}) },
+        plugins: [...(config.plugins ?? []), 'expo-notifications'],
+      };
+    }
     const host = process.env.SOUQAK_APP_LINK_HOST;
     const packageName = process.env.SOUQAK_APP_LINK_PACKAGE;
     if (!host && !packageName) return config;

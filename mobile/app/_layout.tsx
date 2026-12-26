@@ -7,12 +7,14 @@ import { AppFontProvider, bundledFonts } from '../src/design/fonts';
 import { AppThemeProvider, useAppTheme } from '../src/design/theme';
 import { DataProvider } from '../src/data/DataProvider';
 import { AuthProvider } from '../src/auth/AuthProvider';
+import { NativePushResponse } from '../src/features/notifications/NativePush';
 
 function Navigation() {
   const { colors, scheme } = useAppTheme();
   return (
     <>
       <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
+      <NativePushResponse />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
     </>
   );

@@ -197,6 +197,11 @@ export function createApiClient({
     exchangeRates: (signal?: AbortSignal) => read('/api/admin/settings/public', decodeExchangeRates, signal),
     brokerageEnabled: (signal?: AbortSignal) => read('/api/admin/settings/public', (value) => record(value).brokerageEnabled === true, signal),
     administrativeCampaignSession: () => read('/api/auth/native/administrative-campaigns/session', decodeCampaignSession),
+    nativePushConfig: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/push/config', (value) => record(value).available === true, signal, false, { bearer }),
+    registerNativePush: (token: string, platform: 'android' | 'ios', bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/push/register', (value) => record(value).enabled === true, signal, false, { bearer, body: { token, platform } }),
+    unregisterNativePush: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/push/unregister', (value) => record(value).enabled === false, signal, false, { bearer, body: {} }),
     administrativeCampaigns: (body: { placementKey: CampaignPlacement; os: 'android' | 'ios'; appVersion: string; sessionId: string; pageViewId: string; categoryId?: string; cityId?: string; governorateId?: string }, bearer?: string, signal?: AbortSignal) =>
       read('/api/auth/native/administrative-campaigns/eligible', (value) => decodeAdministrativeCampaigns(value, body.placementKey), signal, false, { bearer, body: { ...body, platform: 'native' } }),
     administrativeCampaignEvent: (id: string, body: { eligibilityToken: string; eventId: string; eventType: CampaignEvent; sessionId: string; categoryId?: string }, bearer?: string) =>
