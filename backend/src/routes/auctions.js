@@ -652,9 +652,7 @@ router.post(
   }
 );
 
-router.get(
-  "/mine",
-  auth,
+export const auctionMinePipeline = [
   validateQuery(
     Joi.object({
       page: Joi.number().integer().min(1).default(1),
@@ -688,7 +686,8 @@ router.get(
       sendError(res, error);
     }
   }
-);
+];
+router.get("/mine", auth, ...auctionMinePipeline);
 
 router.get("/mine/:id", auth, auctionIdParams, async (req, res) => {
   try {
@@ -1115,9 +1114,7 @@ router.patch(
   }
 );
 
-router.post(
-  "/:id/cancel",
-  auth,
+export const auctionCancelPipeline = [
   auctionIdParams,
   validateBody(
     Joi.object({
@@ -1158,11 +1155,10 @@ router.post(
       sendError(res, error);
     }
   }
-);
+];
+router.post("/:id/cancel", auth, ...auctionCancelPipeline);
 
-router.post(
-  "/:id/completion",
-  auth,
+export const auctionCompletionPipeline = [
   auctionIdParams,
   validateBody(completionSchema),
   async (req, res) => {
@@ -1278,7 +1274,8 @@ router.post(
       sendError(res, error);
     }
   }
-);
+];
+router.post("/:id/completion", auth, ...auctionCompletionPipeline);
 
 export const auctionBidPipeline = [
   requireCurrentVerification("يجب أن يكون حسابك موثقًا وساري التوثيق للمزايدة."),

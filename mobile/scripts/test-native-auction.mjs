@@ -46,3 +46,35 @@ test('native auction requires current verification and replays the same bid exac
   assert.equal(result.bids.length, 1);
   assert.equal(result.bids[0].amount, '69000');
 });
+
+test('auction participants can cancel an eligible draft and settle or report a completed auction', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const seller = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
+  const winner = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
+  const outsider = (await api.nativeLogin({ identifier: 'Nat-Family', mode: 'identifier', password })).accessToken;
+  const ownerId = new ObjectId((await api.nativeMe(seller)).id);
+  const winnerId = new ObjectId((await api.nativeMe(winner)).id);
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const auctions = mongo.db().collection('auctions');
+  const ids = Array.from({ length: 3 }, () => new ObjectId());
+  t.after(async () => {
+    try { await auctions.deleteMany({ _id: { $in: ids } }); }
+    finally { await mongo.close(); }
+  });
+  const fixture = await auctions.findOne({ nat005Fixture: 0 });
+  const { _id, nat005Fixture, ...auction } = fixture;
+  const ended = { ...auction, ownerId, winnerId, status: 'ended', saleStatus: 'awaiting_confirmation',
+    sellerConfirmedAt: null, winnerConfirmedAt: null, createdAt: new Date() };
+  await auctions.insertMany([{ ...ended, _id: ids[0], status: 'draft', winnerId: null }, { ...ended, _id: ids[1] }, { ...ended, _id: ids[2] }]);
+  const [draft, sale, reported] = ids.map(String);
+  assert.ok((await api.ownAuctions(1, seller)).items.some(({ id }) => id === draft));
+  assert.ok((await api.ownAuctions(1, winner)).items.some(({ id, participantRole }) => id === sale && participantRole === 'winner'));
+  assert.ok(!(await api.ownAuctions(1, outsider)).items.some(({ id }) => id === sale));
+  await assert.rejects(api.actOnAuction(draft, 'cancel', '', outsider), { status: 409 });
+  assert.equal((await api.actOnAuction(draft, 'cancel', '', seller)).status, 'cancelled');
+  await assert.rejects(api.actOnAuction(sale, 'confirm', '', outsider), { status: 409 });
+  await Promise.all([api.actOnAuction(sale, 'confirm', '', seller), api.actOnAuction(sale, 'confirm', '', winner)]);
+  assert.equal((await auctions.findOne({ _id: ids[1] })).saleStatus, 'completed');
+  assert.equal((await api.actOnAuction(reported, 'report', 'Fixture dispute', winner)).saleStatus, 'disputed');
+  await assert.rejects(api.actOnAuction(reported, 'confirm', '', seller), { status: 409 });
+});

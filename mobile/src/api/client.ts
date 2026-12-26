@@ -214,6 +214,14 @@ export function createApiClient({
     digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),
     digitalBanks: (signal?: AbortSignal) => read('/api/bank-accounts', records, signal),
     promotionPlans: (signal?: AbortSignal) => read('/api/plans?type=featured', records, signal),
+    ownAuctions: (page: number, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/auctions/mine?page=${page}`, (value) => {
+        const result = record(value);
+        return { items: records(result.items), totalPages: asRecord(result.pagination)?.totalPages };
+      }, signal, false, { bearer }),
+    actOnAuction: (id: string, action: 'cancel' | 'confirm' | 'report', reason: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/auctions/${id}/${action === 'cancel' ? 'cancel' : 'completion'}`, (value) => record(record(value).auction),
+        signal, false, { bearer, body: action === 'cancel' ? { reason } : { action, reason } }) : Promise.reject(new ApiError('missing')),
     promotionRequests: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/promotions', records, signal, false, { bearer }),
     promotionDrafts: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/promotion-drafts', records, signal, false, { bearer }),
     savePromotionDraft: (body: { id?: string; adId: string; planId: string }, bearer: string, signal?: AbortSignal) =>

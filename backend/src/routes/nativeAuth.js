@@ -6,7 +6,7 @@ import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
-import { auctionBidPipeline } from "./auctions.js";
+import { auctionBidPipeline, auctionMinePipeline, auctionCancelPipeline, auctionCompletionPipeline } from "./auctions.js";
 import { readWalletBalance, readWalletTransactions, readWithdrawals, requestWithdrawal, withdrawalMiddleware } from "./wallets.js";
 import { createUserBankAccount, listUserBankAccounts } from "./userBankAccounts.js";
 import { findWalletWithdrawal, isWithdrawalKey } from "../services/walletWithdrawal.js";
@@ -238,6 +238,9 @@ router.use("/studio-assets", (req, res, next) => {
 router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, validateAdReport, reportAd);
 router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, validateAdComment, postNativeAdComment);
 router.post("/auctions/:id/bids", requireSession, ...auctionBidPipeline);
+router.get("/auctions/mine", requireSession, ...auctionMinePipeline);
+router.post("/auctions/:id/cancel", requireSession, ...auctionCancelPipeline);
+router.post("/auctions/:id/completion", requireSession, ...auctionCompletionPipeline);
 router.get("/bookings/mine", requireSession, listOwnBookingServices);
 router.get("/commerce/wallet", requireSession, readWalletBalance);
 router.get("/commerce/wallet/withdrawals", requireSession, readWithdrawals);

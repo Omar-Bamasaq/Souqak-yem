@@ -146,12 +146,14 @@ export function StoresScreen() {
 }
 
 export function AuctionsScreen() {
+  const router = useRouter();
   const { auctions, online } = useMarketplaceSections(useScreenFocused());
   const now = useClock(1000);
   const fresh = online !== false && !auctions.isError && now - auctions.dataUpdatedAt <= freshness;
   const items = fresh ? (auctions.data ?? []).filter((item) => item.status === 'live' && item.endAt > now) : [];
   return <AppScreen standalone>
     <Title label="المزادات الجارية" />
+    <AppButton label="مزاداتي" tone="secondary" onPress={() => router.push('/market/my-auctions')} />
     {auctions.isPending && online !== false ? <LoadingState /> : !fresh ? <Fail retry={() => void auctions.refetch()} />
       : items.length ? items.map((auction) => <AuctionCard key={auction.id} auction={auction} now={now} />)
         : <AppText>لا توجد مزادات جارية الآن.</AppText>}
