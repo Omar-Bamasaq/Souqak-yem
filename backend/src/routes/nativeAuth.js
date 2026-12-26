@@ -56,7 +56,7 @@ import {
 import { blockUser, listBlockedUsers, unblockUser } from "./blocks.js";
 import { sellerFollowStatus, toggleSellerFollow } from "./followsUsers.js";
 import { reportSeller, sellerReportLimit } from "./sellers.js";
-import { nativeStoreMediaPipeline, readOwnerStoreProfile, readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRenewalUpload, updateStoreSettings } from "./stores.js";
+import { checkStoreSlug, nativeStoreMediaPipeline, readOwnerStoreProfile, readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRegistrationPipeline, storeRenewalUpload, updateStoreSettings } from "./stores.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -99,7 +99,7 @@ router.use((req, res, next) => {
   const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
   const secureOrderUpload = /^\/commerce\/secure-orders\/[a-f\d]{24}\/(pay|ship|review)$/i.test(req.path);
   const auctionUpload = /^\/auctions(?:\/[a-f\d]{24}\/(?:edit|documents))?$/i.test(req.path);
-  const commerceUpload = digitalPayment || secureOrderUpload || auctionUpload || ["/commerce/quotes", "/commerce/wallet/withdrawals", "/commerce/promotions", "/store-owner/settings/media", "/seller-verification"].includes(req.path);
+  const commerceUpload = digitalPayment || secureOrderUpload || auctionUpload || ["/commerce/quotes", "/commerce/wallet/withdrawals", "/commerce/promotions", "/store-owner/settings/media", "/seller-verification", "/store-registration"].includes(req.path);
   if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -279,6 +279,11 @@ router.post("/commerce/wallet/withdrawals", requireSession, useAccountRole, ...w
 router.get("/commerce/account-statistics", requireSession, useAccountRole, requireRole(["seller", "user", "admin"]), readSellerAnalytics);
 router.get("/commerce/promotions", requireSession, readPurchaseRequests);
 router.get("/subscriptions", requireSession, (req, res) => readPurchaseRequests(req, res, { all: true }));
+router.get("/store-registration/slug/:slug", requireSession, checkStoreSlug);
+router.get("/store-registration/drafts", requireSession, (req, res) => readDraftActions(req, res, { types: ["store_creation", "family_production_registration"] }));
+router.post("/store-registration/drafts", requireSession, body(z.strictObject({ type: z.enum(["store_creation", "family_production_registration"]),
+  id: objectId.optional(), planId: objectId, currentStep: z.literal(4), data: z.record(z.string(), z.unknown()) })), saveDraftAction);
+router.post("/store-registration", requireSession, useAccountRole, ...storeRegistrationPipeline);
 router.get("/seller-verification", requireSession, readVerificationRequests);
 router.post("/seller-verification", requireSession, useAccountRole, requireRole(["seller", "user"]), uploadVerificationDocs, submitVerificationRequest);
 router.get("/commerce/promotions/welcome", requireSession, readWelcomePromotion);

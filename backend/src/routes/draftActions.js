@@ -264,14 +264,14 @@ function validId(value) {
   return mongoose.Types.ObjectId.isValid(value);
 }
 
-export async function readDraftActions(req, res) {
+export async function readDraftActions(req, res, { types = ["featured_ad_upgrade"] } = {}) {
   try {
     const drafts = await DraftAction.find({
       userId: req.user.id,
       status: "incomplete",
       expiresAt: { $gt: new Date() }
     }).sort({ updatedAt: -1 }).lean();
-    res.json(req.nativeAccount ? drafts.filter((draft) => draft.type === "featured_ad_upgrade") : drafts);
+    res.json(req.nativeAccount ? drafts.filter((draft) => types.includes(draft.type)) : drafts);
   } catch (error) {
     console.error("Load incomplete actions failed:", error);
     res.status(500).json({ error: "تعذر تحميل العمليات غير المكتملة." });

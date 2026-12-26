@@ -82,7 +82,7 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
   if (profile.isError || online === false) return <ErrorState title="تعذّر تحميل النشاط" description="تحقق من الاتصال ثم أعد المحاولة."
     onRetry={online === false ? undefined : () => void profile.refetch()} />;
   if (profile.isPending) return <LoadingState />;
-  if (!store) return <AppText>لا يوجد نشاط من هذا النوع مرتبط بحسابك.</AppText>;
+  if (!store) return <AppButton label={type === 'store' ? 'تسجيل متجر' : 'تسجيل أسرة منتجة'} onPress={() => router.push({ pathname: '/market/register-store', params: { type } })} />;
   const storeText = type === 'store' ? 'المتجر' : 'المشروع';
   const statusOptions = [...filters, ...(store.inventory ? ['low'] : []), ...(store.discounts ? ['discounts'] : [])]
     .map((id) => ({ id, name: statuses[id] }));
@@ -113,6 +113,7 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
       <AppText variant="subtitle">{store.name}</AppText>
       <AppText color={colors.muted}>{statuses[store.active ? 'active' : store.status === 'active' ? 'inactive' : store.status] ?? 'حالة النشاط غير متاحة'}</AppText>
       {store.rejection && store.status === 'rejected' && <AppText color={colors.danger}>{store.rejection}</AppText>}
+      {store.status === 'rejected' && <AppButton label="إعادة تقديم التسجيل" onPress={() => router.push({ pathname: '/market/register-store', params: { type } })} />}
       {store.renewalPending && <AppText color={colors.warning}>طلب تجديد الاشتراك قيد المراجعة.</AppText>}
     </AppCard>
     {store.active && isPublicSlug(store.slug) && <View style={styles.actions}>

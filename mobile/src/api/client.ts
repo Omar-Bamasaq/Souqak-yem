@@ -153,6 +153,21 @@ export function createApiClient({
       : Promise.reject(new ApiError('missing')),
     storeActivities: (type: DirectoryType, signal?: AbortSignal) =>
       read('/api/stores/activities?' + new URLSearchParams({ type }), decodeStoreActivities, signal),
+    storeRegistrationOptions: async (type: DirectoryType, signal?: AbortSignal) => {
+      const [activities, categories, plans] = await Promise.all([
+        read(`/api/stores/activities?type=${type}`, records, signal), read('/api/categories', records, signal),
+        read(`/api/plans?type=${type}`, records, signal),
+      ]);
+      return { activities, categories, plans };
+    },
+    storeSlugAvailable: (slug: string, type: DirectoryType, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/store-registration/slug/${encodeURIComponent(slug)}?storeType=${type}`, record, signal, false, { bearer }),
+    storeRegistrationDrafts: (bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/store-registration/drafts', records, signal, false, { bearer }),
+    saveStoreRegistrationDraft: (body: object, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/store-registration/drafts', record, signal, false, { bearer, body }),
+    registerStore: (formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/store-registration', record, signal, false, { bearer, formData }),
     storeDirectory: ({ type, view, page, activity, governorate, city }: {
       type: DirectoryType; view: DirectoryView; page: number; activity: string; governorate: string; city: string;
     }, signal?: AbortSignal) => {

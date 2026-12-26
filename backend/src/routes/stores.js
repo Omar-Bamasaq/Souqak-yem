@@ -619,7 +619,7 @@ export async function readOwnerStoreProfile(req, res, settingsOnly = false) {
     const summaryOnly = req.query?.view === "summary";
     const storeQuery = StoreProfile.findOne(ownerStoreFilter(req.user.id, storeType));
     if (settingsOnly === true) storeQuery.select("_id description location phone phones whatsapp email deliveryAvailable governorateId cityId customCityName lat lng social logo cover +notificationEmail");
-    else if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason selectedCategories")
+    else if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason selectedCategories activityKey")
       .populate("selectedCategories", "name slug");
     else storeQuery.select("+notificationEmail +bankAccounts").populate("selectedCategories", "name slug");
     const store = await storeQuery.lean();
@@ -1197,7 +1197,7 @@ export async function requestStoreRenewal(req, res) {
 
 router.post("/renew", auth, storeRenewalUpload, requestStoreRenewal);
 
-router.get("/slug-availability/:slug", auth, async (req, res) => {
+export async function checkStoreSlug(req, res) {
   try {
     const storeType = String(req.query.storeType || "store");
     if (!["store", "family-production"].includes(storeType)) {
@@ -1215,7 +1215,8 @@ router.get("/slug-availability/:slug", auth, async (req, res) => {
     console.error("Store slug availability error:", error);
     return res.status(500).json({ error: "تعذر التحقق من توفر النطاق." });
   }
-});
+}
+router.get("/slug-availability/:slug", auth, checkStoreSlug);
 
 async function getPublicStore(req, res, { catalogOnly = false } = {}) {
   res.set?.("Cache-Control", "private, no-store");
@@ -1434,7 +1435,7 @@ async function getPublicStore(req, res, { catalogOnly = false } = {}) {
 router.get("/:slug/catalog", (req, res) => getPublicStore(req, res, { catalogOnly: true }));
 router.get("/:slug", (req, res) => getPublicStore(req, res));
 
-router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWritePauseMiddleware, uploadReceipt, registerStoreRequestUploadCleanup, async (req, res) => {
+export async function submitStoreRegistration(req, res) {
   try {
     let {
       storeName,
@@ -1466,6 +1467,9 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
       ? "family_production_registration"
       : "store_creation";
     const draftActionId = req.body?.draftActionId;
+    if (req.nativeAccount && (typeof draftActionId !== "string" || !/^[a-f\d]{24}$/i.test(draftActionId))) {
+      return res.status(400).json({ error: "احفظ مسودة التسجيل قبل إرسال الطلب." });
+    }
     if (draftActionId) {
       const existingRequest = await findDraftActionResult(PurchaseRequest, draftActionId, req.user.id);
       if (existingRequest) {
@@ -1805,7 +1809,9 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
     console.error("Store create error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+export const storeRegistrationPipeline = [requireRole(["user", "seller", "buyer"]), draftActionWritePauseMiddleware, uploadReceipt, registerStoreRequestUploadCleanup, submitStoreRegistration];
+router.post("/", auth, ...storeRegistrationPipeline);
 
 const storeSettingsUpload = uploadImages.fields([
   { name: "logo", maxCount: 1 },
