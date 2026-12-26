@@ -1,0 +1,118 @@
+[
+  {
+    "subject": "Guest",
+    "checks": {
+      "/me": 401,
+      "/commerce/wallet": 401,
+      "/commerce/wallet/withdrawals": 401,
+      "/commerce/secure-orders/buyer": 401,
+      "/commerce/secure-orders/seller": 401,
+      "/commerce/digital-orders": 401,
+      "/store-owner/settings?storeType=store": 401,
+      "/store-owner/settings?storeType=family-production": 401,
+      "/store-owner/orders?storeType=store&page=1": 401,
+      "/store-owner/orders?storeType=family-production&page=1": 401,
+      "/conversations": 401
+    },
+    "settings": {
+      "store": "denied",
+      "family-production": "denied"
+    }
+  },
+  {
+    "subject": "QA-Buyer",
+    "checks": {
+      "/me": 200,
+      "/commerce/wallet": 200,
+      "/commerce/wallet/withdrawals": 200,
+      "/commerce/secure-orders/buyer": 200,
+      "/commerce/secure-orders/seller": 200,
+      "/commerce/digital-orders": 200,
+      "/store-owner/settings?storeType=store": 200,
+      "/store-owner/settings?storeType=family-production": 200,
+      "/store-owner/orders?storeType=store&page=1": 404,
+      "/store-owner/orders?storeType=family-production&page=1": 404,
+      "/conversations": 200
+    },
+    "login": 200,
+    "itemCounts": {
+      "/commerce/wallet/withdrawals": 0,
+      "/commerce/secure-orders/buyer": 0,
+      "/commerce/secure-orders/seller": 0,
+      "/commerce/digital-orders": 0,
+      "/conversations": 0
+    },
+    "settings": {
+      "store": "empty",
+      "family-production": "empty"
+    }
+  },
+  {
+    "subject": "QA-Seller",
+    "checks": {
+      "/me": 200,
+      "/commerce/wallet": 200,
+      "/commerce/wallet/withdrawals": 200,
+      "/commerce/secure-orders/buyer": 200,
+      "/commerce/secure-orders/seller": 200,
+      "/commerce/digital-orders": 200,
+      "/store-owner/settings?storeType=store": 200,
+      "/store-owner/settings?storeType=family-production": 200,
+      "/store-owner/orders?storeType=store&page=1": 200,
+      "/store-owner/orders?storeType=family-production&page=1": 404,
+      "/conversations": 200
+    },
+    "login": 200,
+    "itemCounts": {
+      "/commerce/wallet/withdrawals": 0,
+      "/commerce/secure-orders/buyer": 0,
+      "/commerce/secure-orders/seller": 0,
+      "/commerce/digital-orders": 0,
+      "/store-owner/orders?storeType=store&page=1": 0,
+      "/conversations": 0
+    },
+    "settings": {
+      "store": "present",
+      "family-production": "empty"
+    }
+  },
+  {
+    "subject": "QA-Family",
+    "checks": {
+      "/me": 200,
+      "/commerce/wallet": 200,
+      "/commerce/wallet/withdrawals": 200,
+      "/commerce/secure-orders/buyer": 200,
+      "/commerce/secure-orders/seller": 200,
+      "/commerce/digital-orders": 200,
+      "/store-owner/settings?storeType=store": 200,
+      "/store-owner/settings?storeType=family-production": 200,
+      "/store-owner/orders?storeType=store&page=1": 404,
+      "/store-owner/orders?storeType=family-production&page=1": 200,
+      "/conversations": 200
+    },
+    "login": 200,
+    "itemCounts": {
+      "/commerce/wallet/withdrawals": 0,
+      "/commerce/secure-orders/buyer": 0,
+      "/commerce/secure-orders/seller": 0,
+      "/commerce/digital-orders": 0,
+      "/store-owner/orders?storeType=family-production&page=1": 0,
+      "/conversations": 0
+    },
+    "settings": {
+      "store": "empty",
+      "family-production": "present"
+    }
+  },
+  {
+    "subject": "Nat-Blocked",
+    "checks": {},
+    "login": 403
+  },
+  {
+    "subject": "Nat-Deleted",
+    "checks": {},
+    "login": 403
+  }
+]

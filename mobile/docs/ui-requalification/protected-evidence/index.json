@@ -1,0 +1,163 @@
+[
+  {
+    "role": "QA-Buyer",
+    "scheme": "light",
+    "id": "account",
+    "path": "/account",
+    "actual": "/account",
+    "heading": [
+      "QA-Buyer",
+      "حسابي ونشاطي",
+      "البيع والخدمات",
+      "المتاجر والأسر المنتجة",
+      "الوساطة"
+    ]
+  },
+  {
+    "role": "QA-Buyer",
+    "scheme": "light",
+    "id": "wallet",
+    "path": "/wallet",
+    "actual": "/wallet",
+    "heading": [
+      "محفظتي المالية",
+      "٥٠٬٠٠٠",
+      "٠",
+      "٥٠٠",
+      "٠"
+    ]
+  },
+  {
+    "role": "QA-Buyer",
+    "scheme": "light",
+    "id": "cart",
+    "path": "/cart",
+    "actual": "/cart",
+    "heading": [
+      "سلة المتجر"
+    ]
+  },
+  {
+    "role": "QA-Buyer",
+    "scheme": "light",
+    "id": "digital",
+    "path": "/wallet-services/my-orders",
+    "actual": "/wallet-services/my-orders",
+    "heading": [
+      "طلباتي"
+    ]
+  },
+  {
+    "role": "QA-Buyer",
+    "scheme": "light",
+    "id": "settings",
+    "path": "/my-store/settings",
+    "actual": "/my-store/settings",
+    "heading": [
+      "لا يوجد متجر لهذا الحساب"
+    ]
+  },
+  {
+    "role": "QA-Seller",
+    "scheme": "light",
+    "id": "account",
+    "path": "/account",
+    "actual": "/account",
+    "heading": [
+      "QA-Seller",
+      "حسابي ونشاطي",
+      "البيع والخدمات",
+      "المتاجر والأسر المنتجة",
+      "الوساطة"
+    ]
+  },
+  {
+    "role": "QA-Seller",
+    "scheme": "light",
+    "id": "settings",
+    "path": "/my-store/settings",
+    "actual": "/my-store/settings",
+    "heading": [
+      "بيانات النشاط"
+    ]
+  },
+  {
+    "role": "QA-Seller",
+    "scheme": "light",
+    "id": "studio",
+    "path": "/my-store/studio",
+    "actual": "/my-store/studio",
+    "heading": [
+      "استوديو التصميم",
+      "عناصر الصفحة",
+      "خصائص العنصر"
+    ]
+  },
+  {
+    "role": "QA-Seller",
+    "scheme": "light",
+    "id": "orders",
+    "path": "/my-store/orders",
+    "actual": "/my-store/orders",
+    "heading": [
+      "الطلبات",
+      "لا توجد طلبات بعد"
+    ]
+  },
+  {
+    "role": "QA-Seller",
+    "scheme": "light",
+    "id": "promotion",
+    "path": "/seller/featured-ad",
+    "actual": "/seller/featured-ad",
+    "heading": [
+      "اختر طريقة الترويج المناسبة لإعلانك",
+      "تمييز الإعلانات"
+    ]
+  },
+  {
+    "role": "QA-Family",
+    "scheme": "light",
+    "id": "account",
+    "path": "/account",
+    "actual": "/account",
+    "heading": [
+      "QA-Family",
+      "حسابي ونشاطي",
+      "البيع والخدمات",
+      "المتاجر والأسر المنتجة",
+      "الوساطة"
+    ]
+  },
+  {
+    "role": "QA-Family",
+    "scheme": "light",
+    "id": "settings",
+    "path": "/my-family-production/settings",
+    "actual": "/my-family-production/settings",
+    "heading": [
+      "بيانات النشاط"
+    ]
+  },
+  {
+    "role": "QA-Family",
+    "scheme": "light",
+    "id": "orders",
+    "path": "/my-family-production/orders",
+    "actual": "/my-family-production/orders",
+    "heading": [
+      "الطلبات",
+      "لا توجد طلبات بعد"
+    ]
+  },
+  {
+    "role": "QA-Family",
+    "scheme": "light",
+    "id": "otherOwner",
+    "path": "/my-store/settings",
+    "actual": "/my-store/settings",
+    "heading": [
+      "لا يوجد متجر لهذا الحساب"
+    ]
+  }
+]

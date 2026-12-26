@@ -1,0 +1,178 @@
+﻿<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سوقك · معاينة اتجاه NAT-UI-002</title>
+<style>
+@font-face{font-family:Plex;src:url("../../assets/fonts/IBMPlexSansArabic-Regular.ttf")}
+@font-face{font-family:Plex;src:url("../../assets/fonts/IBMPlexSansArabic-SemiBold.ttf");font-weight:600}
+*{box-sizing:border-box}
+:root{color-scheme:light;--bg:#f4f6fa;--paper:#fff;--ink:#15243a;--muted:#4f627a;--line:#d8e0eb;--blue:#1847d3;--on:#fff;--tint:#e8efff;--hero:#10368a;--sky:#dce9fc;--good:#146443;--good-bg:#e2f4ea;--photo:#e8eef8;--shadow:#142b5820}
+[data-theme=dark]{color-scheme:dark;--bg:#101826;--paper:#192638;--ink:#edf3ff;--muted:#b9c8de;--line:#3d506a;--blue:#a7c4ff;--on:#112653;--tint:#25395d;--hero:#1b3971;--sky:#dce9fc;--good:#a8e8c7;--good-bg:#213e37;--photo:#263855;--shadow:#0006}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px Plex, sans-serif}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:transparent}
+a{color:var(--blue)}
+button:focus-visible,input:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+header,.switcher{background:var(--paper);border-bottom:1px solid var(--line)}
+header{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;min-height:56px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600}
+.brand img{width:32px;height:32px;object-fit:contain;border-radius:8px}
+.icon{width:21px;height:21px;vertical-align:middle;flex:none}
+.icon-btn{min-width:48px;min-height:48px;border-radius:12px}
+.switcher{display:flex;gap:6px;overflow:auto;padding:6px 12px;white-space:nowrap}
+.switcher button{padding:0 11px;min-height:44px;border-radius:10px;font-size:13px}
+.switcher button[aria-current=true]{background:var(--tint);color:var(--blue);font-weight:600}
+main{width:min(100%,500px);margin:auto;padding:18px 16px 105px}
+h1,h2,p{margin:0}
+h1{font-size:30px;line-height:1.25;font-weight:600}
+h2{font-size:19px;line-height:1.4}
+p,.muted{color:var(--muted)}
+small{font-size:13px;color:var(--muted)}
+.kicker{font-weight:600;color:var(--blue);font-size:13px;margin-block-end:5px}
+.stack>*+*{margin-block-start:14px}
+.row{display:flex;gap:8px;align-items:center}
+.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.surface{background:var(--paper);border:1px solid var(--line);border-radius:16px}
+.card{overflow:hidden}
+.search{display:flex;align-items:center;gap:8px;padding-inline:12px;background:var(--paper);border:1px solid var(--line);border-radius:14px;min-height:52px}
+.search input{min-width:0;width:100%;border:0;background:none}
+.btn{display:inline-flex;justify-content:center;align-items:center;gap:7px;padding:0 13px;min-height:48px;background:var(--tint);color:var(--blue);font-weight:600;border-radius:12px}
+.primary{background:var(--blue);color:var(--on)}
+.ghost{background:var(--paper);border:1px solid var(--line);color:var(--ink)}
+.stretch{flex:1}
+.chip{padding:0 11px;min-height:44px;border:1px solid var(--line);background:var(--paper);border-radius:999px;font-size:13px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:var(--blue);font-weight:600}
+.badge{display:inline-block;background:var(--good-bg);color:var(--good);font-size:12px;border-radius:7px;padding:2px 7px;font-weight:600}
+.tabs{display:flex;gap:4px;background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:4px}
+.tabs button{flex:1;min-height:44px;font-size:13px;border-radius:9px}
+.tabs button[aria-pressed=true]{background:var(--tint);color:var(--blue);font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cover{background:var(--photo);display:grid;place-items:center;aspect-ratio:1.45;overflow:hidden}
+.cover img{width:68%;height:105px;object-fit:contain}
+.ad-cover{aspect-ratio:1.6;position:relative;border-radius:16px}
+.ad-cover img{height:150px}
+.ad-cover button{position:absolute;inset-block-start:8px;inset-inline-end:8px;background:var(--paper)}
+.photo-count{position:absolute;inset-block-end:10px;inset-inline-start:10px;border-radius:8px;background:var(--paper);padding:3px 8px;font-size:12px}
+.pad{padding:12px}
+.price{color:var(--blue);font-size:19px;font-weight:600}
+.category{width:100%;text-align:start;padding:13px;display:grid;gap:6px;min-height:115px}
+.category strong{font-weight:600}
+.tile-icon{width:45px;height:45px;border-radius:11px;background:var(--tint);display:grid;place-items:center}
+.tile-icon img{width:33px;height:33px;object-fit:contain}
+.hero{border-radius:18px;background:linear-gradient(120deg,var(--hero),#2461ba);color:white;padding:18px}
+.hero p{color:var(--sky);margin-top:4px}
+.hero button{margin-top:12px;background:white;color:#10368a}
+.avatar{width:46px;height:46px;border-radius:12px;background:var(--tint);display:grid;place-items:center;color:var(--blue);font-weight:600;flex:none}
+footer{position:fixed;inset-inline:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:8px 12px max(8px,env(safe-area-inset-bottom));box-shadow:0 -5px 20px var(--shadow)}
+footer .row{max-width:500px;margin:auto}
+footer button:not(.btn){flex:1;min-height:48px;font-size:11px;display:grid;place-items:center}
+footer button[aria-current=true]{color:var(--blue);font-weight:600}
+details{padding:12px}
+summary{cursor:pointer;font-weight:600}
+details button{margin:3px}
+dialog{border:1px solid var(--line);border-radius:20px 20px 0 0;background:var(--paper);color:var(--ink);padding:16px;width:min(100%,500px);max-width:none;max-height:85vh;margin:auto auto 0}
+dialog::backdrop{background:#081222a8}
+dialog label{display:grid;gap:4px;margin-block:9px}
+dialog input,dialog select{width:100%;min-height:48px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px}
+.notice{border:1px solid var(--line);background:var(--tint);border-radius:12px;padding:10px;font-size:13px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="brand"><img src="../../assets/souqak.png" alt=""><span>سوقك</span></div><small>نموذج اتجاه بصري</small><button id="theme" class="icon-btn" aria-label="تغيير المظهر"></button></header>
+<nav class="switcher" aria-label="شاشات المعاينة" id="switcher"></nav>
+<main id="screen" class="stack"></main>
+<footer id="bar"></footer>
+<dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-content"></div></dialog>
+<script>
+const assets='../../assets/marketplace/';
+const icons={search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',store:'<path d="M4 10V21h16V10M3 10l2-6h14l2 6M3 10c0 4 5 4 6 0 1 4 5 4 6 0 1 4 6 4 6 0M10 21v-6h4v6"/>',heart:'<path d="M20.8 8.6c0 4.4-8.8 9.5-8.8 9.5S3.2 13 3.2 8.6a4.5 4.5 0 0 1 8.8-1 4.5 4.5 0 0 1 8.8 1Z"/>',filter:'<path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="var(--paper)"/><circle cx="15" cy="17" r="2" fill="var(--paper)"/>',pin:'<path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',chat:'<path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 1-2Z"/>',moon:'<path d="M20 15A8 8 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>',share:'<path d="M12 15V3m-4 4 4-4 4 4M5 11v9h14v-9"/>',arrow:'<path d="m9 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>'};
+const icon=name=>'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[name]+'</svg>';
+const labels={search:'البحث',categories:'الأقسام',detail:'تفاصيل الإعلان',stores:'المتاجر'};
+const categoryData=[['phone.webp','جوالات وإلكترونيات'],['car.webp','مركبات'],['chair.webp','أثاث ومنزل'],['shirt.webp','أزياء وإكسسوارات'],['camera.webp','تصوير وصوتيات'],['building.webp','عقارات']];
+const query=new URLSearchParams(location.search);
+let screen=Object.hasOwn(labels,query.get('screen'))?query.get('screen'):'search';
+let theme=query.get('theme')==='dark'?'dark':'light';
+let retainedSearch='جوال',selectedFilters=0,selectedType='الكل',directory='المتاجر',saved=false;
+const el=id=>document.getElementById(id);
+const action=(text, op, css='btn')=>'<button class="'+css+'" data-action="'+op+'">'+text+'</button>';
+const tabs=(items,current,op)=>'<div class="tabs">'+items.map(x=>'<button aria-pressed="'+(x===current)+'" data-action="'+op+'" data-value="'+x+'">'+x+'</button>').join('')+'</div>';
+const product=(name,file,price)=>'<button class="surface card" style="padding:0;text-align:start" data-screen="detail"><div class="cover"><img src="'+assets+file+'" alt=""></div><div class="pad"><strong>'+name+'</strong><div class="price">'+price+'</div><small>'+icon('pin')+' عدن</small></div></button>';
+const heading=(k,t,p)=>'<div><div class="kicker">'+k+'</div><h1>'+t+'</h1>'+(p?'<p>'+p+'</p>':'')+'</div>';
+const views={
+ search:()=>heading('تصفّح السوق','البحث','ابحث عن إعلان أو متجر أو طلب شراء.')+
+ '<form class="search" id="search-form">'+icon('search')+'<input aria-label="عبارة البحث" value=""><button type="submit">بحث</button></form>'+
+ tabs(['الكل','بيع','شراء','طلبات'],selectedType,'type')+
+ '<div class="row">'+action(icon('filter')+' الفلاتر'+(selectedFilters?' ('+selectedFilters+')':''),'filters','btn primary stretch')+action('الترتيب','sort','btn ghost stretch')+'</div>'+
+ '<div class="row wrap"><button class="chip" data-action="filters">المحافظة والمدينة</button><button class="chip" data-action="filters">القسم</button><button class="chip" data-action="filters">السعر</button></div>'+
+ '<div class="row between"><h2>نتائج البحث</h2><small>عينات للمعاينة</small></div><div class="grid">'+product('جوال بحالة ممتازة','phone.webp','44,200 ر.ي')+product('جوال مستعمل','phone.webp','32,000 ر.ي')+'</div>'+
+ '<details class="surface"><summary>خيارات البحث المتقدم</summary><p>الفئة الفرعية والنوع والعملة ونطاق السعر.</p>'+action('فتح الفلاتر','filters')+'</details>',
+ categories:()=>heading('تصفّح السوق','الأقسام','ابدأ بالقسم، ثم اختر الفئة الفرعية.')+
+ '<label class="search">'+icon('search')+'<input id="category-query" placeholder="ابحث عن قسم" aria-label="ابحث عن قسم"></label>'+
+ '<div class="row between"><h2>كل الأقسام</h2><small>تصنيفات السوق</small></div><div class="grid" id="category-grid">'+categoryData.map(([file,title])=>'<button class="category surface" data-action="subcategories" data-value="'+title+'"><span class="tile-icon"><img src="'+assets+file+'" alt=""></span><strong>'+title+'</strong><small>عرض الفئات الفرعية</small></button>').join('')+'</div>',
+ detail:()=>'<div class="row between"><small>السوق / جوالات وإلكترونيات</small><div class="row">'+action(icon('share'),'share','icon-btn')+action(icon('heart'),'favorite','icon-btn')+'</div></div>'+
+ '<div class="cover ad-cover"><img src="'+assets+'phone.webp" alt="جوال"><button class="icon-btn" data-action="gallery" aria-label="فتح معرض الصور">'+icon('grid')+'</button><span class="photo-count">١ / ١</span></div>'+
+ '<div class="row between"><span class="badge">متوفر</span><small>عدن · إعلان بيع</small></div><h1>جوال بحالة ممتازة</h1><div class="row between"><strong class="price">44,200 ر.ي (عدن)</strong>'+action('تحويل العملة','currency','chip')+'</div>'+
+ '<button class="surface pad row between" style="width:100%;text-align:start" data-action="seller"><span class="row"><span class="avatar">س</span><span><strong>متجر سوقك التجريبي</strong><br><small>بيانات البائع والمتجر</small></span></span>'+icon('arrow')+'</button>'+
+ '<section class="surface pad"><h2>وصف الإعلان</h2><p>جوال مستعمل بحالة ممتازة. راجع المواصفات وتواصل مع البائع.</p></section>'+
+ '<details class="surface"><summary>المواصفات والموقع</summary><p>الحالة، القسم، المحافظة والمدينة، والموقع عند توفره.</p></details>'+
+ '<div class="row wrap">'+action('الشراء الآمن','secure','btn ghost')+action('واتساب','contact','btn ghost')+action('إبلاغ','report','btn ghost')+'</div><h2>إعلانات مشابهة</h2><div class="grid">'+product('جوال مستعمل','phone.webp','32,000 ر.ي')+'</div>',
+ stores:()=>heading('تصفّح السوق','دليل المتاجر','اعثر على متجر أو أسرة منتجة بالقرب منك.')+
+ '<section class="hero"><h2>متاجر وأسر منتجة</h2><p>تصفّح المنتجات والعروض أو سجّل نشاطك.</p>'+action('تسجيل نشاط','register')+'</section>'+
+ tabs(['المتاجر','الأسر المنتجة'],directory,'directory')+
+ '<label class="search">'+icon('search')+'<input placeholder="ابحث باسم النشاط" aria-label="ابحث باسم النشاط"></label>'+
+ '<div class="row">'+action(icon('filter')+' النشاط والموقع','storeFilters','btn ghost stretch')+action('العروض والتخفيضات','offers','btn ghost stretch')+'</div>'+
+ '<div class="row between"><h2>'+directory+'</h2><small>دليل الأنشطة</small></div>'+
+ '<button class="surface pad row between" style="width:100%;text-align:start" data-action="storefront"><span class="row"><span class="avatar">'+icon('store')+'</span><span><strong>'+(directory==='المتاجر'?'متجر سوقك التجريبي':'أسرة سوقك التجريبية')+'</strong><br><small>عدن · عرض المنتجات</small></span></span>'+icon('arrow')+'</button>'
+};
+const nav=()=>'<div class="row">'+Object.entries({search:'search',categories:'grid',stores:'store'}).map(([id,glyph])=>'<button data-screen="'+id+'" aria-current="'+(screen===id)+'">'+icon(glyph)+labels[id]+'</button>').join('')+'</div>';
+function render(){
+ document.documentElement.dataset.theme=theme;
+ el('theme').innerHTML=icon('moon');
+ el('switcher').innerHTML=Object.entries(labels).map(([id,label])=>'<button data-screen="'+id+'" aria-current="'+(screen===id)+'">'+label+'</button>').join('');
+ el('screen').innerHTML=views[screen]();
+ const search=el('search-form');
+ if(search){search.querySelector('input').value=retainedSearch;search.onsubmit=e=>{e.preventDefault();retainedSearch=search.querySelector('input').value;openSheet('بحث عن '+retainedSearch,'<p>يختبر هذا النموذج مكان إدخال البحث ووضوح الإجراء.</p>');};}
+ const cq=el('category-query');
+ if(cq)cq.oninput=()=>el('category-grid').querySelectorAll('button').forEach(item=>item.hidden=!item.textContent.includes(cq.value));
+ el('bar').innerHTML=screen==='detail'?'<div class="row">'+action(icon('chat')+' راسل البائع','contact','btn primary stretch')+action(saved?'تم الحفظ':'المفضلة','favorite','btn ghost')+'</div>':nav();
+ el('screen').querySelector('[data-action=share]')?.setAttribute('aria-label','مشاركة الإعلان');
+ el('screen').querySelector('.icon-btn[data-action=favorite]')?.setAttribute('aria-label','المفضلة');
+}
+function openSheet(title,body){
+ const pane=el('sheet-content');pane.replaceChildren();
+ const top=document.createElement('div');top.className='row between';
+ const h=document.createElement('h2');h.id='sheet-title';h.textContent=title;
+ top.append(h);top.insertAdjacentHTML('beforeend','<button class="icon-btn" data-action="close" aria-label="إغلاق">'+icon('close')+'</button>');
+ pane.append(top);pane.insertAdjacentHTML('beforeend',body);
+ if(!el('sheet').open)el('sheet').showModal();
+}
+const field=(name,options)=>'<label>'+name+'<select><option value="">الكل</option>'+options.map(x=>'<option>'+x+'</option>').join('')+'</select></label>';
+const names={share:'مشاركة الإعلان',currency:'تحويل العملة',contact:'التواصل مع البائع',seller:'بيانات البائع',secure:'الشراء الآمن',report:'الإبلاغ عن إعلان',register:'تسجيل نشاط',offers:'العروض والتخفيضات',storefront:'واجهة النشاط'};
+document.addEventListener('click',event=>{
+ const b=event.target.closest('button');if(!b)return;
+ if(b.id==='theme'){theme=theme==='light'?'dark':'light';render();return;}
+ if(b.dataset.screen){screen=b.dataset.screen;render();window.scrollTo(0,0);return;}
+ const op=b.dataset.action;
+ if(op==='close'){el('sheet').close();return;}
+ if(op==='type'){selectedType=b.dataset.value;render();return;}
+ if(op==='directory'){directory=b.dataset.value;render();return;}
+ if(op==='favorite'){saved=!saved;render();return;}
+ if(op==='filters'||op==='storeFilters'||op==='sort'){
+  const place=field('المحافظة',['عدن','صنعاء'])+field('المدينة',['المنصورة','كريتر']);
+  const choices=op==='sort'?field('ترتيب النتائج',['الأحدث','الأقل سعرًا','الأعلى سعرًا']):op==='storeFilters'?field('النشاط',['إلكترونيات','منتجات منزلية'])+place:field('القسم',['جوالات وإلكترونيات','مركبات'])+field('الفئة الفرعية',['جوالات','إكسسوارات'])+place+field('نوع الإعلان',['بيع','شراء'])+field('العملة',['ريال يمني','دولار'])+'<label>أقل سعر<input inputmode="numeric"></label><label>أعلى سعر<input inputmode="numeric"></label>';
+  openSheet(op==='sort'?'الترتيب':'الفلاتر',choices+'<div class="row">'+action('عرض النتائج','apply','btn primary stretch')+action('مسح','reset','btn ghost')+'</div>');return;
+ }
+ if(op==='apply'||op==='reset'){selectedFilters=op==='reset'?0:[...el('sheet').querySelectorAll('select,input')].filter(x=>x.value).length;el('sheet').close();render();return;}
+ if(op==='subcategories'){openSheet(b.dataset.value,'<div class="stack">'+action('عرض نتائج القسم','to-search')+action('اختيار فئة فرعية','to-search')+'</div>');return;}
+ if(op==='to-search'){el('sheet').close();screen='search';render();return;}
+ if(op==='gallery'){openSheet('معرض الصور','<div class="cover"><img src="'+assets+'phone.webp" alt="جوال"></div><small>١ / ١</small>');return;}
+ if(names[op])openSheet(names[op],'<div class="notice">معاينة لموضع الإجراء في التصميم.</div>');
+});
+render();
+</script>
+</body>
+</html>
