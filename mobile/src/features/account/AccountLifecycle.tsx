@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, Linking, Switch, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { BackHandler, Keyboard, Switch, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { api } from '../../api/api';
 import { ApiError } from '../../api/errors';
@@ -13,7 +13,6 @@ import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { useAppTheme } from '../../design/theme';
 import { space } from '../../design/tokens';
-import { localPerformance } from '../../performance/local-profile';
 
 type Page = 'register' | 'personal-recovery' | 'email-recovery' | 'email-recovery/reset' |
   'required-password' | 'profile' | 'change-password' | 'delete-account' | 'phone';
@@ -44,17 +43,11 @@ const statuses: Record<string, string> = {
 };
 
 export function AccountPolicies() {
-  const [error, setError] = useState(false);
-  const open = (path: string) => {
-    if (localPerformance) { setError(true); return; }
-    setError(false);
-    void Linking.openURL('https://souqak-yem.com/' + path).catch(() => setError(true));
-  };
+  const router = useRouter();
   return (
     <View style={{ gap: space.sm }}>
-      <AppButton label="الشروط والأحكام" tone="secondary" onPress={() => open('terms')} />
-      <AppButton label="سياسة الخصوصية" tone="secondary" onPress={() => open('privacy')} />
-      {error && <AppText accessibilityRole="alert">{localPerformance ? 'الروابط الخارجية غير متاحة في نسخة قياس الأداء.' : 'تعذّر فتح الرابط.'}</AppText>}
+      <AppButton label="الشروط والأحكام" tone="secondary" onPress={() => router.push('/policy/terms')} />
+      <AppButton label="سياسة الخصوصية" tone="secondary" onPress={() => router.push('/policy/privacy')} />
     </View>
   );
 }

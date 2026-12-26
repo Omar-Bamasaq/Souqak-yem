@@ -194,6 +194,7 @@ export function createApiClient({
     sellerFollowers: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/follows/count/${id}`, decodeFollowerCount, signal) : Promise.reject(new ApiError('missing')),
     exchangeRates: (signal?: AbortSignal) => read('/api/admin/settings/public', decodeExchangeRates, signal),
+    brokerageEnabled: (signal?: AbortSignal) => read('/api/admin/settings/public', (value) => record(value).brokerageEnabled === true, signal),
     bookingTypes: (signal?: AbortSignal) => read('/api/bookings/types', (value) => {
       if (!Array.isArray(value)) throw new Error('Invalid booking types');
       return value.filter((item): item is string => typeof item === 'string' && item.length > 0);
