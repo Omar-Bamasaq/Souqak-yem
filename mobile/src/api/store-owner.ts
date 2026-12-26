@@ -8,10 +8,12 @@ export type OwnerQuickEdit = {
 };
 export const storeSocialNames = { facebook: 'فيسبوك', instagram: 'إنستغرام', tiktok: 'تيك توك', youtube: 'يوتيوب', whatsappChannel: 'قناة أو مجموعة واتساب' } as const;
 export type StoreContact = { type: 'mobile' | 'phone' | 'whatsapp'; value: string };
+export type StoreBank = { _id?: string; bankName: string; accountHolderName: string; accountNumber: string; currency: 'YER' | 'SAR' | 'USD' };
 export type StoreSettings = {
   description: string; location: string; phone: string; email: string; notificationEmail: string; deliveryAvailable: boolean;
   governorateId: string; cityId: string; customCityName: string; lat: string; lng: string; logo: string; cover: string;
   phones: StoreContact[]; whatsapp: StoreContact[]; social: Record<keyof typeof storeSocialNames, string>;
+  activityKey: string; primaryColor: string; selectedCategories: string[]; bankAccounts: StoreBank[];
 };
 export function decodeStoreSettings(value: unknown): StoreSettings {
   const store = asRecord(value);
@@ -29,6 +31,14 @@ export function decodeStoreSettings(value: unknown): StoreSettings {
     notificationEmail: text('notificationEmail'), deliveryAvailable: store.deliveryAvailable === true,
     governorateId: id(store.governorateId), cityId: id(store.cityId), customCityName: text('customCityName'), lat: coordinate(store.lat), lng: coordinate(store.lng), logo: text('logo'), cover: text('cover'),
     phones: phones.length ? phones : text('phone') ? [{ type: 'mobile', value: text('phone') }] : [], whatsapp: contacts(store.whatsapp, true),
+    activityKey: text('activityKey'), primaryColor: text('primaryColor'),
+    selectedCategories: Array.isArray(store.selectedCategories) ? store.selectedCategories.map(id).filter(Boolean) : [],
+    bankAccounts: Array.isArray(store.bankAccounts) ? store.bankAccounts.flatMap((raw): StoreBank[] => {
+      const item = asRecord(raw);
+      if (!item || (item.currency !== 'YER' && item.currency !== 'SAR' && item.currency !== 'USD') || typeof item.bankName !== 'string' ||
+          typeof item.accountHolderName !== 'string' || typeof item.accountNumber !== 'string') return [];
+      return [{ ...(isPublicId(item._id) ? { _id: item._id } : {}), bankName: item.bankName, accountHolderName: item.accountHolderName, accountNumber: item.accountNumber, currency: item.currency }];
+    }) : [],
     social: { facebook: typeof social?.facebook === 'string' ? social.facebook : '', instagram: typeof social?.instagram === 'string' ? social.instagram : '',
       tiktok: typeof social?.tiktok === 'string' ? social.tiktok : '', youtube: typeof social?.youtube === 'string' ? social.youtube : '',
       whatsappChannel: typeof social?.whatsappChannel === 'string' ? social.whatsappChannel : '' } };

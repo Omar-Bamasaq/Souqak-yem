@@ -248,7 +248,22 @@ export function createApiClient({
         body instanceof FormData ? { bearer, formData: body } : { bearer, body }) : Promise.reject(new ApiError('missing')),
     digitalCategories: (signal?: AbortSignal) => read('/api/wallet-services/categories', records, signal),
     digitalCatalog: (signal?: AbortSignal) => read('/api/wallet-services', (value) => records(record(value).services), signal),
+    digitalFeeBands: (signal?: AbortSignal) => read('/api/wallet-services', (value) => records(record(value).feeBands), signal),
+    digitalReceipt: (id: string, filename: string, bearer: string, signal?: AbortSignal) => {
+      const pdf = /^[a-z\d][a-z\d._-]{0,190}\.pdf$/i.test(filename) && !filename.includes('..');
+      return isPublicId(id) && (pdf || attachmentName(filename) === filename)
+        ? read(`/api/auth/native/commerce/digital-orders/${id}/receipts/${encodeURIComponent(filename)}`, (value) => {
+          if (typeof value !== 'string') throw new Error('Invalid receipt');
+          return { pdf, data: value };
+        }, signal, false, { bearer, readBody: pdf ? readReceiptPdf : readAttachmentImage }) : Promise.reject(new ApiError('missing'));
+    },
     digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),
+    digitalDrafts: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-drafts', records, signal, false, { bearer }),
+    resumeDigitalDraft: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/commerce/digital-drafts/${id}`, record, signal, false, { bearer }) : Promise.reject(new ApiError('missing')),
+    digitalServiceVersion: (id: string, version: number, signal?: AbortSignal) => isPublicId(id) && Number.isSafeInteger(version) && version > 0
+      ? read(`/api/wallet-services/services/${id}/versions/${version}`, record, signal) : Promise.reject(new ApiError('missing')),
+    saveDigitalDraft: (body: object, bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-drafts', record, signal, false, { bearer, body }),
     digitalBanks: (signal?: AbortSignal) => read('/api/bank-accounts', records, signal),
     promotionPlans: (signal?: AbortSignal) => read('/api/plans?type=featured', records, signal),
     subscriptions: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/subscriptions', records, signal, false, { bearer }),

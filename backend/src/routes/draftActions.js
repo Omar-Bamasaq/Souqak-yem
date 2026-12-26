@@ -410,7 +410,7 @@ export async function saveDraftAction(req, res) {
 }
 router.post("/", auth, saveDraftAction);
 
-export async function resumeDraftAction(req, res) {
+export async function resumeDraftAction(req, res, { type } = {}) {
   try {
     if (!validId(req.params.id)) return res.status(404).json({ error: "العملية غير موجودة." });
     const draft = await DraftAction.findOne({
@@ -419,7 +419,7 @@ export async function resumeDraftAction(req, res) {
       status: "incomplete",
       expiresAt: { $gt: new Date() }
     }).lean();
-    if (!draft) return res.status(404).json({ error: "انتهت صلاحية هذه العملية أو لم تعد موجودة." });
+    if (!draft || (type && draft.type !== type)) return res.status(404).json({ error: "انتهت صلاحية هذه العملية أو لم تعد موجودة." });
     const invalidReason = await validateReferences(draft);
     if (invalidReason) return res.status(409).json({ error: invalidReason, code: "DRAFT_INVALID" });
     res.json(draft);

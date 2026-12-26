@@ -618,19 +618,22 @@ export async function readOwnerStoreProfile(req, res, settingsOnly = false) {
     if (!storeType) return res.status(400).json({ error: "Invalid store type" });
     const summaryOnly = req.query?.view === "summary";
     const storeQuery = StoreProfile.findOne(ownerStoreFilter(req.user.id, storeType));
-    if (settingsOnly === true) storeQuery.select("_id description location phone phones whatsapp email deliveryAvailable governorateId cityId customCityName lat lng social logo cover +notificationEmail");
+    if (settingsOnly === true) storeQuery.select("_id description location phone phones whatsapp email deliveryAvailable governorateId cityId customCityName lat lng social logo cover activityKey selectedCategories primaryColor +notificationEmail +bankAccounts");
     else if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason selectedCategories activityKey")
       .populate("selectedCategories", "name slug");
     else storeQuery.select("+notificationEmail +bankAccounts").populate("selectedCategories", "name slug");
     const store = await storeQuery.lean();
 
     if (!store) return res.json(null);
-    if (settingsOnly === true) return res.set("Cache-Control", "private, no-store").json(store);
-
     const subscription = await StoreSubscription.findOne({ storeId: store._id })
       .populate("planId", "name type durationInDays price currency features limits")
       .sort({ createdAt: -1 })
       .lean();
+    if (settingsOnly === true) {
+      const { bankAccounts, ...settings } = store;
+      const allowed = StoreSubscription.getStoreSubscriptionStatus(subscription) === "active" && hasStoreFeature({ status: store.status, subscription }, "customization");
+      return res.set("Cache-Control", "private, no-store").json({ ...settings, ...(allowed ? { bankAccounts } : {}) });
+    }
 
     const renewalQuery = PurchaseRequest.findOne({
       user: req.user.id,

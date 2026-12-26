@@ -17,7 +17,7 @@ import { readBuyerOrders, readSellerOrders, readSecureOrder, openSecureOrderConv
 import { submitReview } from "./reviews.js";
 import { readSellerAnalytics } from "./sellerAnalytics.js";
 import { readPurchaseRequests, submitPurchaseRequest } from "./purchaseRequests.js";
-import { deleteDraftAction, readDraftActions, saveDraftAction } from "./draftActions.js";
+import { deleteDraftAction, readDraftActions, resumeDraftAction, saveDraftAction } from "./draftActions.js";
 import { uploadReceipt, uploadVerificationDocs } from "../middleware/upload.js";
 import { readVerificationRequests, submitVerificationRequest } from "./verificationRequests.js";
 import { requireRole } from "../middleware/roles.js";
@@ -26,7 +26,7 @@ import { readReferralSummary, readReferralCommissions, readReferralRelationships
 import { platformReviewSubmission } from "./platformReviews.js";
 import { createQuoteRequest, listOwnQuoteOffers, listOwnQuotes, quoteUpload, readQuoteRequest, reportQuoteRequest,
   selectQuoteOffer, submitQuoteOffer, updateQuoteStatus } from "./quoteRequests.js";
-import { acceptDigitalQuote, createDigitalOrder, digitalPaymentMiddleware, readDigitalOrders, submitDigitalPayment } from "./walletServices.js";
+import { acceptDigitalQuote, createDigitalOrder, digitalPaymentMiddleware, readDigitalOrders, readDigitalReceipt, submitDigitalPayment } from "./walletServices.js";
 import { bookingUpload, listOwnBookingServices, listOwnBookingRatings, submitBookingService, rateBookingService } from "./bookings.js";
 import { listNativeAdminMessages, markNativeAdminMessageRead } from "./adminMessages.js";
 import { previewStoreDesign, publishStoreDesign, readStoreDesign, saveStoreDesign, StoreDesignError } from "../services/storeDesigns.js";
@@ -199,6 +199,9 @@ router.post("/store-owner/settings", requireSession, requireStoreOwnerRole, body
   notificationEmail: z.string().max(254).optional(), deliveryAvailable: z.boolean().optional(),
   governorateId: z.union([objectId, z.literal("")]).optional(), cityId: z.union([objectId, z.literal("")]).optional(),
   customCityName: z.string().max(80).optional(), lat: z.string().max(24).optional(), lng: z.string().max(24).optional(),
+  primaryColor: z.string().regex(/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i).optional(), selectedCategories: z.array(objectId).max(50).optional(),
+  bankAccounts: z.array(z.strictObject({ _id: objectId.optional(), bankName: z.string().max(120), accountHolderName: z.string().max(120),
+    accountNumber: z.string().max(100), currency: z.enum(["YER", "SAR", "USD"]) })).max(20).optional(),
   phones: z.array(z.strictObject({ type: z.enum(["mobile", "phone"]), value: z.string().max(32) })).max(5).optional(),
   whatsapp: z.array(z.strictObject({ type: z.literal("whatsapp"), value: z.string().max(32) })).max(5).optional(),
   social: z.strictObject({ facebook: z.string().max(300), instagram: z.string().max(300), tiktok: z.string().max(300),
@@ -290,6 +293,10 @@ router.post("/seller-verification", requireSession, useAccountRole, requireRole(
 router.get("/commerce/promotions/welcome", requireSession, readWelcomePromotion);
 router.post("/commerce/promotions/welcome", requireSession, body(z.strictObject({ adId: objectId })), activateWelcomePromotion);
 router.get("/commerce/promotion-drafts", requireSession, readDraftActions);
+router.get("/commerce/digital-drafts", requireSession, (req, res) => readDraftActions(req, res, { types: ["wallet_service_catalog"] }));
+router.get("/commerce/digital-drafts/:id", requireSession, resourceId, (req, res) => resumeDraftAction(req, res, { type: "wallet_service_catalog" }));
+router.post("/commerce/digital-drafts", requireSession, body(z.strictObject({ id: objectId.optional(), serviceId: objectId, sectionId: objectId.optional(), data: z.record(z.string(), z.unknown()) })),
+  (req, _res, next) => { req.body = { ...req.body, type: "wallet_service_catalog", currentStep: 2 }; next(); }, saveDraftAction);
 router.post("/commerce/promotion-drafts", requireSession, body(z.strictObject({ id: objectId.optional(), adId: objectId, planId: objectId })),
   (req, _res, next) => { req.body = { ...req.body, type: "featured_ad_upgrade", currentStep: 2, data: {} }; next(); }, saveDraftAction);
 router.post("/commerce/promotion-drafts/:id/discard", requireSession, resourceId, deleteDraftAction);
@@ -308,6 +315,7 @@ router.post("/commerce/secure-orders/:id/conversation", requireSession, resource
 router.get("/commerce/secure-orders/:id/receipts/:filename", requireSession, resourceId, safe(readSecureReceipt));
 router.post("/commerce/secure-orders/:id/review", requireSession, resourceId, safe(requireSecureReviewOrder), ...submitReview);
 router.get("/commerce/digital-orders", requireSession, readDigitalOrders);
+router.get("/commerce/digital-orders/:id/receipts/:filename", requireSession, resourceId, safe(readDigitalReceipt));
 router.post("/commerce/digital-orders", requireSession, createDigitalOrder);
 router.post("/commerce/digital-orders/:id/accept-quote", requireSession, resourceId, acceptDigitalQuote);
 router.post("/commerce/digital-orders/:id/payment", requireSession, resourceId, ...digitalPaymentMiddleware, submitDigitalPayment);

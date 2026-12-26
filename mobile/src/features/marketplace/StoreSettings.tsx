@@ -5,7 +5,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { Alert, View } from 'react-native';
 import { api } from '../../api/api';
 import type { DirectoryType } from '../../api/marketplace';
-import { storeSocialNames, type StoreSettings, type StoreContact } from '../../api/store-owner';
+import { storeSocialNames, type StoreSettings, type StoreContact, type StoreBank } from '../../api/store-owner';
+import { label, records } from '../../api/commerce';
+import { designColor } from '../../api/store-design';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
@@ -69,6 +71,16 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
   const geo = ['public', api.origin, 'store-settings-location'];
   const areas = useQuery({ queryKey: [...geo, 'areas'], enabled: online !== false, queryFn: ({ signal }) => api.governorates(signal) });
   const cities = useQuery({ queryKey: [...geo, 'cities', form.governorateId], enabled: online !== false && !!form.governorateId, queryFn: ({ signal }) => api.cities(form.governorateId, signal) });
+  const registration = useQuery({ queryKey: ['public', api.origin, 'store-registration', type], enabled: online !== false, queryFn: ({ signal }) => api.storeRegistrationOptions(type, signal) });
+  const activity = registration.data?.activities.find((item) => item.activityKey === form.activityKey);
+  const allowed = Array.isArray(activity?.allowedCategorySlugs) ? activity.allowedCategorySlugs : [];
+  function flatten(items: Record<string, unknown>[]): Record<string, unknown>[] {
+    return items.flatMap((item) => [item, ...(Array.isArray(item.children) ? flatten(records(item.children)) : [])]);
+  }
+  const categories = flatten(registration.data?.categories ?? []);
+  function changeBank(index: number, changes: Partial<StoreBank>) {
+    setForm((old) => ({ ...old, bankAccounts: old.bankAccounts.map((bank, at) => at === index ? { ...bank, ...changes } : bank) }));
+  }
   const changes: Partial<StoreSettings> = Object.fromEntries(Object.entries(form).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key as keyof StoreSettings])));
   function contactChange(key: 'phones' | 'whatsapp', contacts: StoreContact[]) { setForm((current) => ({ ...current, [key]: contacts })); }
   async function media(key: 'logo' | 'cover', remove = false) {
@@ -95,6 +107,7 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
   }
   async function save() {
     if (active.current || online === false || !Object.keys(changes).length) return;
+    if (changes.primaryColor !== undefined && !designColor(changes.primaryColor)) { setFeedback('أدخل لونًا صحيحًا بصيغة ‎#RRGGBB.'); return; }
     active.current = true;
     setBusy(true);
     setFeedback('');
@@ -153,6 +166,28 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
       {(Object.keys(storeSocialNames) as (keyof typeof storeSocialNames)[]).map((key) => <AppInput key={key} label={storeSocialNames[key]}
         value={form.social[key]} keyboardType="url" autoCapitalize="none" maxLength={300} editable={!busy}
         onChangeText={(value) => setForm({ ...form, social: { ...form.social, [key]: value } })} />)}
+    </AppCard>
+    <AppCard>
+      <AppText variant="subtitle">الفئات واللون</AppText>
+      <AppInput label="اللون الأساسي للنشاط" value={form.primaryColor} maxLength={7} editable={!busy}
+        onChangeText={(primaryColor) => setForm({ ...form, primaryColor })} />
+      <AppOptionPicker label="إضافة فئة للنشاط" allowEmpty={false} disabled={busy || !activity}
+        options={categories.filter((item) => allowed.includes(item.slug) && !form.selectedCategories.includes(label(item._id))).map((item) => ({ id: label(item._id), name: label(item.name) }))}
+        change={(id) => setForm({ ...form, selectedCategories: [...form.selectedCategories, id] })} />
+      {form.selectedCategories.map((id) => <AppButton key={id} label={`إزالة ${label(categories.find((item) => item._id === id)?.name) || 'الفئة'}`}
+        tone="secondary" disabled={busy} onPress={() => setForm({ ...form, selectedCategories: form.selectedCategories.filter((value) => value !== id) })} />)}
+    </AppCard>
+    <AppCard>
+      <AppText variant="subtitle">الحسابات البنكية للنشاط</AppText>
+      {form.bankAccounts.map((bank, index) => <AppCard key={bank._id ?? `new-${index}`}>
+        {([['bankName', 'البنك'], ['accountHolderName', 'صاحب الحساب'], ['accountNumber', 'رقم الحساب']] as const).map(([key, title]) =>
+          <AppInput key={key} label={title} value={bank[key]} editable={!busy} maxLength={100} onChangeText={(value) => changeBank(index, { [key]: value })} />)}
+        <AppOptionPicker label="العملة" value={bank.currency} allowEmpty={false} disabled={busy}
+          options={['YER', 'SAR', 'USD'].map((id) => ({ id, name: id }))} change={(currency) => changeBank(index, { currency: currency as StoreBank['currency'] })} />
+        <AppButton label="حذف الحساب من الإعدادات" tone="secondary" disabled={busy} onPress={() => setForm({ ...form, bankAccounts: form.bankAccounts.filter((_, at) => at !== index) })} />
+      </AppCard>)}
+      <AppButton label="إضافة حساب بنكي" tone="secondary" disabled={busy || form.bankAccounts.length >= 20} onPress={() => setForm({ ...form,
+        bankAccounts: [...form.bankAccounts, { bankName: '', accountHolderName: '', accountNumber: '', currency: 'YER' }] })} />
     </AppCard>
     {(delivery || form.deliveryAvailable) && <AppButton label={form.deliveryAvailable ? 'التوصيل مفعّل' : 'التوصيل متوقف'}
       tone="secondary" disabled={busy} onPress={() => setForm({ ...form, deliveryAvailable: !form.deliveryAvailable })} />}

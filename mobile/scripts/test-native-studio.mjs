@@ -45,7 +45,7 @@ test('only the eligible owner can update a studio draft at its current revision'
       await db.collection('categories').deleteOne({ _id: category });
       await db.collection('storeprofiles').updateOne({ _id: store._id }, { $pull: { selectedCategories: category } });
       if (settingsChanged) {
-        const keys = ['description', 'governorateId', 'cityId', 'customCityName', 'lat', 'lng', 'phones', 'phone', 'whatsapp', 'social', 'logo', 'cover'];
+        const keys = ['description', 'governorateId', 'cityId', 'customCityName', 'lat', 'lng', 'phones', 'phone', 'whatsapp', 'social', 'logo', 'cover', 'bankAccounts', 'primaryColor'];
         const set = Object.fromEntries(keys.filter((key) => store[key] !== undefined).map((key) => [key, store[key]]));
         const unset = Object.fromEntries(keys.filter((key) => store[key] === undefined).map((key) => [key, '']));
         await db.collection('storeprofiles').updateOne({ _id: store._id }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
@@ -122,6 +122,11 @@ test('only the eligible owner can update a studio draft at its current revision'
   assert.equal(updated.description, 'وصف النشاط في اختبار Native');
   const reloaded = await api.ownerStoreSettings('store', owner.accessToken);
   for (const [key, value] of Object.entries(changes)) assert.deepEqual(reloaded[key], value);
+  const bank = { bankName: 'Fixture Bank', accountHolderName: 'Fixture Owner', accountNumber: '123456', currency: 'USD' };
+  const banking = await api.updateOwnerStoreSettings('store', { bankAccounts: [bank], primaryColor: '#123456', selectedCategories: [String(category)] }, owner.accessToken);
+  assert.equal(banking.bankAccounts[0].accountNumber, bank.accountNumber);
+  assert.ok(banking.bankAccounts[0]._id);
+  assert.equal((await api.ownerStoreSettings('store', owner.accessToken)).primaryColor, '#123456');
   const media = new FormData();
   media.append('logo', new Blob([jpeg], { type: 'image/jpeg' }), 'fixture-logo.jpg');
   uploadedLogo = (await api.updateOwnerStoreMedia('store', media, owner.accessToken)).logo;

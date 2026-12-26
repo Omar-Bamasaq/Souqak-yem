@@ -9,6 +9,7 @@ import {
   uploadBankLogo,
   uploadWalletServiceCategoryImage,
   uploadWalletServiceReceipt,
+  receiptsDir,
   processImage
 } from "../middleware/upload.js";
 import DigitalServiceCategory from "../models/DigitalServiceCategory.js";
@@ -568,6 +569,18 @@ export async function readDigitalOrders(req, res) {
   }
 }
 router.get("/mine/orders", auth, readDigitalOrders);
+
+export async function readDigitalReceipt(req, res) {
+  const filename = req.params.filename;
+  if (!/^[a-z\d][a-z\d._-]{0,190}\.(?:jpe?g|png|webp|pdf)$/i.test(filename ?? "") || filename.includes("..")) return res.sendStatus(404);
+  const receipt = `receipts/${filename}`;
+  if (!await WalletServiceOrder.exists({ _id: req.params.id, user: req.user.id,
+    $or: [{ paymentReceipt: receipt }, { "previousPaymentReceipts.path": receipt }] })) return res.sendStatus(404);
+  return res.sendFile(filename, { root: receiptsDir, acceptRanges: false,
+    headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } }, (error) => {
+    if (error && !res.headersSent) res.sendStatus(404);
+  });
+}
 
 router.get("/mine/orders/:id", auth, async (req, res) => {
   try {

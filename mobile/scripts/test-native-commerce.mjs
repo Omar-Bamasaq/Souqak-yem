@@ -106,10 +106,11 @@ test('digital catalog hides inactive services and orders are scoped to their own
       const filter = { $or: [{ _id: order }, { idempotencyKey: key }] };
       for (const row of await db.collection('walletserviceorders').find(filter).toArray()) {
         if (/^receipts\/[\w.-]+$/.test(row.paymentReceipt ?? '')) {
-          await rm(new URL(`../../backend/uploads/${row.paymentReceipt}`, import.meta.url), { force: true });
+          await rm(new URL(`../.expo/nat-003/server/uploads/${row.paymentReceipt}`, import.meta.url), { force: true });
         }
       }
       await db.collection('walletserviceorders').deleteMany(filter);
+      await db.collection('draftactions').deleteMany({ serviceId: service });
       await db.collection('walletservices').deleteMany({ _id: { $in: [service, inactive] } });
       await db.collection('digitalservicecategories').deleteOne({ _id: category });
       if (originalFees) await fees.replaceOne(feeSelector, originalFees, { upsert: true });
@@ -118,7 +119,7 @@ test('digital catalog hides inactive services and orders are scoped to their own
   });
   await fees.updateOne(feeSelector, { $set: { feeBandVersion: 2, feeBands: [{ currency: 'USD', minimumAmount: 0, maximumAmount: 20, feeAmount: 1 }] } }, { upsert: true });
   await db.collection('digitalservicecategories').insertOne({ _id: category, slug: `fixture-${category}`, name: 'Fixture', isActive: true, isArchived: false });
-  await db.collection('walletservices').insertMany([{ _id: service, categoryId: category, name: 'Active', isActive: true, pricingType: 'FIXED', unitPrice: 10, currency: 'USD', serviceVersion: 1 },
+  await db.collection('walletservices').insertMany([{ _id: service, categoryId: category, name: 'Active', isActive: true, pricingType: 'FIXED', unitPrice: 10, currency: 'USD', serviceVersion: 1, createdAt: new Date(Date.now() - 60_000) },
     { _id: inactive, categoryId: category, name: 'Inactive', isActive: false }]);
   await db.collection('walletserviceorders').insertOne({ _id: order, user: new ObjectId((await api.nativeMe(owner)).id), service, status: 'QUOTE_OFFERED', serviceName: 'Active' });
   assert.ok((await api.digitalCategories()).some(({ _id }) => _id === String(category)));
@@ -128,7 +129,12 @@ test('digital catalog hides inactive services and orders are scoped to their own
   assert.equal((await fetch(`${origin}/api/auth/native/commerce/digital-orders`)).status, 401);
   assert.ok((await api.digitalOrders(owner)).some(({ _id }) => _id === String(order)));
   assert.ok(!(await api.digitalOrders(member)).some(({ _id }) => _id === String(order)));
-  const body = { orderType: 'catalog', serviceId: String(service), quantity: 1, serviceVersion: 1, formSchemaVersion: 1, whatsappNumber: '777000123', idempotencyKey: key };
+  const draft = await api.saveDigitalDraft({ serviceId: String(service), data: { quantity: 1, serviceVersion: 1, formSchemaVersion: 1, whatsappNumber: '777000123', answers: {} } }, owner);
+  assert.ok((await api.digitalDrafts(owner)).some((row) => row._id === draft._id));
+  assert.equal((await api.resumeDigitalDraft(draft._id, owner)).data.serviceVersion, 1);
+  await assert.rejects(api.resumeDigitalDraft(draft._id, member), { status: 404 });
+  assert.equal((await api.digitalServiceVersion(String(service), 1)).name, 'Active');
+  const body = { orderType: 'catalog', serviceId: String(service), quantity: 1, serviceVersion: 1, formSchemaVersion: 1, whatsappNumber: '777000123', idempotencyKey: key, draftActionId: draft._id };
   const created = await api.createDigitalOrder(body, owner);
   assert.equal(created.status, 'AWAITING_PAYMENT');
   assert.equal((await api.createDigitalOrder(body, owner))._id, created._id);
@@ -139,6 +145,10 @@ test('digital catalog hides inactive services and orders are scoped to their own
   const receipt = new FormData();
   receipt.set('paymentReceipt', new Blob([image], { type: 'image/jpeg' }), 'receipt.jpg');
   await assert.rejects(api.digitalPayment(String(order), receipt, member), { status: 400 });
-  assert.equal((await api.digitalPayment(String(order), receipt, owner)).status, 'PAYMENT_REVIEW');
+  const submitted = await api.digitalPayment(String(order), receipt, owner);
+  assert.equal(submitted.status, 'PAYMENT_REVIEW');
+  const filename = submitted.paymentReceipt.split('/').at(-1);
+  assert.match((await api.digitalReceipt(String(order), filename, owner)).data, /^data:image\//);
+  await assert.rejects(api.digitalReceipt(String(order), filename, member), { status: 404 });
   await assert.rejects(api.digitalPayment(String(order), receipt, owner), { status: 400 });
 });
