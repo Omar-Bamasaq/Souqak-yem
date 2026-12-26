@@ -206,3 +206,50 @@ test('native brokerage observes the server switch and preserves the native token
   await assert.rejects(api.brokerageRead('campaigns?limit=99999', token), { status: 400 });
   assert.equal((await fetch(origin + '/api/brokerage/campaigns', { headers: { Authorization: 'Bearer ' + token } })).status, 403);
 });
+
+test('seller owns campaign writes and both parties complete a manual brokerage membership', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const seller = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
+  const broker = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const db = mongo.db();
+  const settings = await db.collection('systemsettings').findOne({});
+  const sellerId = new ObjectId((await api.nativeMe(seller)).id);
+  const brokerId = new ObjectId((await api.nativeMe(broker)).id);
+  const adId = new ObjectId();
+  const otherAdId = new ObjectId();
+  const originalSeller = await db.collection('users').findOne({ _id: sellerId });
+  let campaignId;
+  t.after(async () => {
+    try {
+      if (campaignId) await db.collection('brokeragememberships').deleteMany({ campaignId: new ObjectId(campaignId) });
+      await db.collection('brokeragecampaigns').deleteMany({ adId: { $in: [adId, otherAdId] } });
+      await db.collection('ads').deleteMany({ _id: { $in: [adId, otherAdId] } });
+      await db.collection('users').updateOne({ _id: sellerId }, { $set: { role: originalSeller.role } });
+      await db.collection('systemsettings').updateOne({ _id: settings._id }, settings.brokerageEnabled === undefined
+        ? { $unset: { brokerageEnabled: '' } } : { $set: { brokerageEnabled: settings.brokerageEnabled } });
+    } finally { await mongo.close(); }
+  });
+  await db.collection('systemsettings').updateOne({ _id: settings._id }, { $set: { brokerageEnabled: true } });
+  await db.collection('users').updateOne({ _id: sellerId }, { $set: { role: 'seller' } });
+  await db.collection('ads').insertMany([
+    { _id: adId, userId: sellerId, title: 'Fixture seller brokerage', status: 'approved' },
+    { _id: otherAdId, userId: brokerId, title: 'Fixture non-owned brokerage', status: 'approved' },
+  ]);
+  const form = { adId: String(adId), type: 'MANUAL_APPROVAL', rewardType: 'FIXED', rewardValue: 150, rewardCurrency: 'YER_ADEN' };
+  await assert.rejects(api.brokerageAction('campaigns', { ...form, adId: String(otherAdId) }, seller), { status: 404 });
+  await assert.rejects(api.brokerageAction('campaigns', form, broker), { status: 403 });
+  const campaign = await api.brokerageAction('campaigns', form, seller);
+  campaignId = campaign._id;
+  assert.ok((await api.brokerageRead('campaigns/my', seller)).some((row) => row._id === campaignId));
+  assert.equal((await api.brokerageAction('campaigns/' + campaignId, { rewardValue: 200 }, seller)).rewardValue, 200);
+  const membership = await api.brokerageAction('campaigns/' + campaignId + '/join', {}, broker);
+  assert.equal(membership.state, 'REQUEST_SENT');
+  const memberPath = 'campaigns/' + campaignId + '/memberships';
+  await assert.rejects(api.brokerageRead(memberPath, broker), { status: 403 });
+  assert.ok((await api.brokerageRead(memberPath, seller)).some((row) => row._id === membership._id));
+  await assert.rejects(api.brokerageAction('memberships/' + membership._id + '/approve', {}, broker), { status: 400 });
+  assert.equal((await api.brokerageAction('memberships/' + membership._id + '/approve', {}, seller)).state, 'ACTIVE');
+  assert.equal((await api.brokerageAction('memberships/' + membership._id + '/withdraw', {}, broker)).state, 'WITHDRAWN');
+  assert.equal((await api.brokerageAction('campaigns/' + campaignId + '/suspend', {}, seller)).state, 'SUSPENDED');
+});

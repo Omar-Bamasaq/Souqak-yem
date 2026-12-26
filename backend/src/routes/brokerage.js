@@ -58,6 +58,7 @@ router.use(checkBrokerageGlobal);
 export const nativeBrokerage = Router();
 nativeBrokerage.use(checkBrokerageGlobal);
 nativeBrokerage.use((req, res, next) => {
+  req.user.role = req.account.role === "admin" ? "seller" : req.account.role;
   const { page, limit, state, role } = req.query;
   if ((page !== undefined && (typeof page !== "string" || !/^[1-9]\d{0,3}$/.test(page))) ||
       (limit !== undefined && (typeof limit !== "string" || !/^(?:[1-9]|1\d|20)$/.test(limit))) ||
@@ -148,8 +149,10 @@ const createCampaignSchema = Joi.object({
   expiresAt: Joi.date().optional()
 });
 
-router.post("/campaigns", auth, requireRole(["seller"]), checkBrokerageEnabled, validateBody(createCampaignSchema), async (req, res) => {
+registerBrokerageRoute("post", "/campaigns", requireRole(["seller"]), checkBrokerageEnabled, validateBody(createCampaignSchema), async (req, res) => {
   try {
+    const ad = await Ad.exists({ _id: req.body.adId, userId: req.user.id, isDeleted: { $ne: true } });
+    if (!ad) return res.status(404).json({ error: "الإعلان غير موجود في حسابك." });
     const campaign = await BrokerageEngine.createCampaign(req.body.adId, req.user.id, req.body);
     res.status(201).json(campaign);
   } catch (err) {
@@ -187,7 +190,7 @@ registerBrokerageRoute("get", "/campaigns", async (req, res) => {
   }
 });
 
-router.get("/campaigns/my", auth, requireRole(["seller"]), async (req, res) => {
+registerBrokerageRoute("get", "/campaigns/my", requireRole(["seller"]), async (req, res) => {
   try {
     const campaigns = await BrokerageCampaign.find({ sellerId: req.user.id })
       .populate("adId", "title price images status sold")
@@ -214,7 +217,7 @@ router.get("/campaigns/:id", async (req, res) => {
   }
 });
 
-router.patch("/campaigns/:id/suspend", auth, requireRole(["seller", "admin"]), validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
+registerBrokerageRoute("patch", "/campaigns/:id/suspend", requireRole(["seller", "admin"]), validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
   try {
     const campaign = await BrokerageCampaign.findOne({ _id: req.params.id });
     if (!campaign) return res.status(404).json({ error: "Campaign not found" });
@@ -248,7 +251,7 @@ router.patch("/campaigns/:id/suspend", auth, requireRole(["seller", "admin"]), v
 });
 
 // Update existing brokerage campaign
-router.patch("/campaigns/:id", auth, requireRole(["seller"]), 
+registerBrokerageRoute("patch", "/campaigns/:id", requireRole(["seller"]),
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   validateBody(Joi.object({
     type: Joi.string().valid("AUTO_JOIN", "MANUAL_APPROVAL", "SINGLE_BROKER", "LIMITED").optional(),
@@ -360,7 +363,7 @@ registerBrokerageRoute("get", "/memberships/my", async (req, res) => {
   }
 });
 
-router.get("/campaigns/:id/memberships", auth, async (req, res) => {
+registerBrokerageRoute("get", "/campaigns/:id/memberships", async (req, res) => {
   try {
     console.log("[GET /campaigns/:id/memberships req.user:", { id: req.user.id, role: req.user.role });
     const campaign = await BrokerageCampaign.findById(req.params.id);
@@ -391,7 +394,7 @@ router.get("/campaigns/:id/memberships", auth, async (req, res) => {
   }
 });
 
-router.patch("/memberships/:id/approve", auth, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
+registerBrokerageRoute("patch", "/memberships/:id/approve", validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
   try {
     const membership = await BrokerageEngine.approveMembership(req.params.id, req.user.id);
     // Populate to get broker's user ID
@@ -416,7 +419,7 @@ router.patch("/memberships/:id/approve", auth, validateParams(Joi.object({ id: J
   }
 });
 
-router.patch("/memberships/:id/reject", auth, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), validateBody(Joi.object({ reason: Joi.string().optional() })), async (req, res) => {
+registerBrokerageRoute("patch", "/memberships/:id/reject", validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), validateBody(Joi.object({ reason: Joi.string().optional() })), async (req, res) => {
   try {
     const membership = await BrokerageEngine.rejectMembership(req.params.id, req.user.id, req.body.reason);
     // Populate to get broker's user ID

@@ -33,10 +33,10 @@ export default function BrokerageScreen() {
   if (status.isError) return <AppScreen><AppButton label="أعد التحقق من إتاحة الوساطة" onPress={() => void status.refetch()} /></AppScreen>;
   if (!status.data) return <AppScreen><AppText>الوساطة غير متاحة حاليًا.</AppText></AppScreen>;
   if (state.kind !== 'authenticated') return <AppScreen><AppButton label="سجّل الدخول إلى حسابك" onPress={() => router.push('/account')} /></AppScreen>;
-  return <BrokerageAccount key={state.user.id} userId={state.user.id} />;
+  return <BrokerageAccount key={state.user.id} userId={state.user.id} seller={state.user.canManageListingPublication === true} />;
 }
 
-function BrokerageAccount({ userId }: { userId: string }) {
+function BrokerageAccount({ userId, seller }: { userId: string; seller: boolean }) {
   const { session } = useAuth();
   const router = useRouter();
   const cache = useQueryClient();
@@ -66,6 +66,7 @@ function BrokerageAccount({ userId }: { userId: string }) {
 
   return <AppScreen>
     <AppText variant="title" accessibilityRole="header">الوساطة</AppText>
+    {seller && <AppButton label="إدارة حملاتي" tone="secondary" onPress={() => router.push('/market/brokerage-seller')} />}
     {(Object.keys(tabs) as Tab[]).map((section) => <AppButton key={section} label={tabs[section]} tone={tab === section ? 'primary' : 'secondary'}
       disabled={busy} onPress={() => { setTab(section); setPage(1); setError(''); }} />)}
     {query.isPending && <LoadingState />}

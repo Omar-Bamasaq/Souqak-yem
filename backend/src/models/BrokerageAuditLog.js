@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const AUDIT_ACTION_TYPES = [
   // Campaign
   "CAMPAIGN_CREATED",
+  "CAMPAIGN_UPDATED",
   "CAMPAIGN_ACTIVATED",
   "CAMPAIGN_SUSPENDED",
   "CAMPAIGN_DEAL_CONFIRMED",
