@@ -207,6 +207,20 @@ router.get("/users/search", auth, requireRole(["admin"]), async (req, res) => {
  */
 
 // Get admin messages for the current user
+const inboxScope = (id) => ({ $or: [{ targetType: "all" }, { recipients: id }] });
+export async function listNativeAdminMessages(req, res) {
+  const messages = await AdminMessage.find(inboxScope(req.user.id))
+    .select("title content isPinned createdAt readBy").sort({ isPinned: -1, createdAt: -1 }).lean();
+  return res.json(messages.map(({ readBy, ...message }) => ({ ...message,
+    isRead: readBy?.some((id) => String(id) === String(req.user.id)) ?? false })));
+}
+
+export async function markNativeAdminMessageRead(req, res) {
+  const result = await AdminMessage.updateOne({ _id: req.params.id, ...inboxScope(req.user.id) },
+    { $addToSet: { readBy: req.user.id } });
+  return result.matchedCount ? res.json({ ok: true }) : res.status(404).json({ error: "الرسالة غير متاحة." });
+}
+
 router.get("/my-messages", auth, async (req, res) => {
   try {
     const userId = req.user.id;

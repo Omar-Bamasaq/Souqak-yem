@@ -6,10 +6,11 @@ import { decodeLocations, decodeSearchAttributes, decodeSuggestions, searchFilte
 import { attachmentName, decodeConversation, decodeConversationId, decodeConversations, decodeMessage, decodeMessages } from './conversations.ts';
 import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from './notifications.ts';
 import { decodeExchangeRates } from './exchange-rates.ts';
-import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, decodeRenewalPlans, type OwnerQuickEdit } from './store-owner.ts';
+import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, decodeRenewalPlans, decodeStoreSettings,
+  type OwnerQuickEdit, type StoreSettings } from './store-owner.ts';
 import { decodeStoreOrder, decodeStoreOrders, type OrderTransition } from './store-orders.ts';
 import { decodeCartOrder, decodeStoreCart } from './store-cart.ts';
-import { decodeStudioDraft, type StudioDraft } from './store-design.ts';
+import { decodeStoreDesign, decodeStudioDraft, type StudioDraft } from './store-design.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
@@ -240,6 +241,18 @@ export function createApiClient({
       }, signal, false, { bearer, body }) : Promise.reject(new ApiError('missing')),
     conversations: (bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/conversations', decodeConversations, signal, false, { bearer }),
+    adminInbox: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/admin-inbox', (value) => {
+      if (!Array.isArray(value)) throw new Error('Invalid admin inbox');
+      return value.flatMap((raw) => {
+        const item = asRecord(raw);
+        return isPublicId(item?._id) && typeof item.title === 'string' && typeof item.content === 'string'
+          ? [{ id: item._id, title: item.title, content: item.content, read: item.isRead === true, pinned: item.isPinned === true }] : [];
+      });
+    }, signal, false, { bearer }),
+    readAdminMessage: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/admin-inbox/${id}/read`, (value) => {
+        if (asRecord(value)?.ok !== true) throw new Error('Invalid inbox acknowledgement');
+      }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
     conversation: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/conversations/${id}`, decodeConversation, signal, false, { bearer })
       : Promise.reject(new ApiError('missing')),
@@ -339,6 +352,10 @@ export function createApiClient({
       read(`/api/stores/me?storeType=${type}&view=summary`, decodeStore, signal, false, { bearer }),
     ownerStoreProfile: (type: DirectoryType, bearer: string, signal?: AbortSignal) =>
       read(`/api/stores/me?storeType=${type}&view=summary`, decodeOwnerStore, signal, false, { bearer }),
+    ownerStoreSettings: (type: DirectoryType, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/store-owner/settings?storeType=${type}`, decodeStoreSettings, signal, false, { bearer }),
+    updateOwnerStoreSettings: (type: DirectoryType, changes: Partial<StoreSettings>, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/store-owner/settings?storeType=${type}`, decodeStoreSettings, signal, false, { bearer, body: changes }),
     storeRenewalPlans: (type: DirectoryType, signal?: AbortSignal) =>
       read(`/api/plans?type=${type}`, decodeRenewalPlans, signal),
     storeCart: (bearer: string, signal?: AbortSignal) =>
@@ -355,6 +372,35 @@ export function createApiClient({
         if (typeof revision !== 'number' || revision !== expectedRevision + 1) throw new Error('Invalid release revision');
         return revision;
       }, signal, false, { bearer, body: { expectedRevision } }) : Promise.reject(new ApiError('missing')),
+    restoreStudioRelease: (id: string, releaseId: string, expectedRevision: number, bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) ? read(`/api/auth/native/store-studio/${id}/restore`, () => undefined,
+        signal, false, { bearer, body: { releaseId, expectedRevision } }) : Promise.reject(new ApiError('missing')),
+    previewStudio: (id: string, design: StudioDraft, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-studio/${id}/preview`, (value) => {
+        const data = asRecord(value);
+        const view = decodeStoreDesign(data?.design);
+        if (!view || !Array.isArray(data?.products)) throw new Error('Invalid studio preview');
+        return { view, products: data.products.map(decodeAd), collections: asRecord(data.collections) ?? {} };
+      }, signal, false, { bearer, body: { design } }) : Promise.reject(new ApiError('missing')),
+    studioMedia: (id: string, cursor: string | null, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/studio-assets/${id}/media${isPublicId(cursor) ? '?before=' + cursor : ''}`, (value) => {
+        const page = asRecord(value);
+        if (!Array.isArray(page?.items)) throw new Error('Invalid studio media');
+        return { next: isPublicId(page.next) ? page.next : null, items: page.items.flatMap((raw) => {
+          const item = asRecord(raw);
+          return isPublicId(item?.id) ? [{ id: item.id, name: typeof item.name === 'string' ? item.name : '' }] : [];
+        }) };
+      }, signal, false, { bearer }) : Promise.reject(new ApiError('missing')),
+    uploadStudioMedia: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/studio-assets/${id}/media`, (value) => {
+        const asset = asRecord(value)?.id;
+        if (!isPublicId(asset)) throw new Error('Invalid studio upload');
+        return asset;
+      }, signal, false, { bearer, formData }) : Promise.reject(new ApiError('missing')),
+    studioImage: (id: string, asset: string, variant: string, bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) && isPublicId(asset) && ['thumb', 'med', 'full'].includes(variant)
+        ? read(`/api/auth/native/studio-assets/store-design-preview/${id}/${asset}/${variant}`, (value) => String(value),
+          signal, false, { bearer, readBody: readAttachmentImage }) : Promise.reject(new ApiError('missing')),
     checkoutStoreCart: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/store-cart/checkout/${id}`, decodeCartOrder, signal, false, { bearer, formData })
       : Promise.reject(new ApiError('missing')),

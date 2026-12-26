@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
@@ -7,6 +7,7 @@ import { createApiClient } from '../src/api/client.ts';
 const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
+const sharp = require('sharp');
 
 test('only the eligible owner can update a studio draft at its current revision', async (t) => {
   const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
@@ -19,14 +20,26 @@ test('only the eligible owner can update a studio draft at its current revision'
   const plan = new ObjectId();
   const designs = db.collection('storedesigns');
   const previous = await designs.findOne({ _id: store._id });
-  let release;
+  let settingsChanged = false;
+  const releases = [];
+  let asset;
   t.after(async () => {
     try {
       if (previous) await designs.replaceOne({ _id: store._id }, previous, { upsert: true });
       else await designs.deleteOne({ _id: store._id });
-      if (release) await db.collection('storedesignreleases').deleteOne({ _id: release });
+      await db.collection('storedesignreleases').deleteMany({ _id: { $in: releases } });
+      if (asset) {
+        const media = await db.collection('storedesignmedias').findOneAndDelete({ _id: new ObjectId(asset), storeId: store._id });
+        for (const name of Object.values(media?.variants ?? {})) {
+          if (/^public-[a-f\d-]+(?:\.(?:med|thumb))?\.webp$/i.test(name)) {
+            await rm(new URL(`../../backend/private_uploads/store-design/${store._id}/${name}`, import.meta.url), { force: true });
+          }
+        }
+      }
       await db.collection('storesubscriptions').updateOne({ _id: subscription._id }, { $set: { planId: subscription.planId } });
       await db.collection('plans').deleteOne({ _id: plan });
+      if (settingsChanged) await db.collection('storeprofiles').updateOne({ _id: store._id }, store.description === undefined
+        ? { $unset: { description: '' } } : { $set: { description: store.description } });
     } finally { await mongo.close(); }
   });
   await db.collection('plans').insertOne({ _id: plan, type: 'store', features: { customization: true, advancedCustomization: true } });
@@ -39,8 +52,32 @@ test('only the eligible owner can update a studio draft at its current revision'
   assert.equal(saved.revision, initial.revision + 1);
   assert.equal((await api.studioDraft(id, owner.accessToken)).draft.sections.at(-1).enabled, false);
   await assert.rejects(api.saveStudioDraft(id, initial.revision, initial.draft, owner.accessToken), (error) => error.status === 409);
-  release = `${id}:native-publish-${saved.revision}`;
+  releases.push(`${id}:native-publish-${saved.revision}`);
   assert.equal(await api.publishStudioDraft(id, saved.revision, owner.accessToken), saved.revision + 1);
   assert.equal(await api.publishStudioDraft(id, saved.revision, owner.accessToken), saved.revision + 1);
-  assert.equal(await db.collection('storedesignreleases').countDocuments({ _id: release }), 1);
+  assert.equal(await db.collection('storedesignreleases').countDocuments({ _id: releases[0] }), 1);
+  const form = new FormData();
+  const jpeg = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#70528b' } }).jpeg().toBuffer();
+  form.append('image', new Blob([jpeg], { type: 'image/jpeg' }), 'test-studio.jpg');
+  asset = await api.uploadStudioMedia(id, form, owner.accessToken);
+  assert.ok((await api.studioMedia(id, null, owner.accessToken)).items.some((item) => item.id === asset));
+  assert.match(await api.studioImage(id, asset, 'thumb', owner.accessToken), /^data:image\/webp;base64,/);
+  await assert.rejects(api.studioImage(id, asset, 'thumb', member.accessToken), (error) => error.status === 404);
+  const next = await api.studioDraft(id, owner.accessToken);
+  next.draft.sections.push({ id: 'native-test-image', type: 'image', enabled: true, props: { image: asset } });
+  const preview = await api.previewStudio(id, next.draft, owner.accessToken);
+  assert.equal(preview.view.sections.find((item) => item.id === 'native-test-image')?.props.image,
+    `store-design-preview/${id}/${asset}/med`);
+  const edited = await api.saveStudioDraft(id, next.revision, next.draft, owner.accessToken);
+  releases.push(`${id}:native-publish-${edited.revision}`);
+  const published = await api.publishStudioDraft(id, edited.revision, owner.accessToken);
+  releases.push(`${id}:native-restore-${published}`);
+  await api.restoreStudioRelease(id, 'native-publish-' + saved.revision, published, owner.accessToken);
+  assert.equal((await api.studioDraft(id, owner.accessToken)).releases[0].id, 'native-restore-' + published);
+  await assert.rejects(api.updateOwnerStoreSettings('store', { description: 'تعديل غير مصرح' }, member.accessToken),
+    (error) => error.status === 404);
+  settingsChanged = true;
+  const updated = await api.updateOwnerStoreSettings('store', { description: 'وصف النشاط في اختبار Native' }, owner.accessToken);
+  assert.equal(updated.description, 'وصف النشاط في اختبار Native');
+  assert.equal((await api.ownerStoreSettings('store', owner.accessToken)).description, updated.description);
 });

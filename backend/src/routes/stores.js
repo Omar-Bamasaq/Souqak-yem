@@ -612,18 +612,20 @@ router.get("/directory", async (req, res) => {
   }
 });
 
-router.get("/me", auth, async (req, res) => {
+export async function readOwnerStoreProfile(req, res, settingsOnly = false) {
   try {
     const storeType = getStoreTypeFromRequest(req);
     if (!storeType) return res.status(400).json({ error: "Invalid store type" });
     const summaryOnly = req.query?.view === "summary";
     const storeQuery = StoreProfile.findOne(ownerStoreFilter(req.user.id, storeType));
-    if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason selectedCategories")
+    if (settingsOnly === true) storeQuery.select("_id description location phone email deliveryAvailable +notificationEmail");
+    else if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason selectedCategories")
       .populate("selectedCategories", "name slug");
     else storeQuery.select("+notificationEmail +bankAccounts").populate("selectedCategories", "name slug");
     const store = await storeQuery.lean();
 
     if (!store) return res.json(null);
+    if (settingsOnly === true) return res.set("Cache-Control", "private, no-store").json(store);
 
     const subscription = await StoreSubscription.findOne({ storeId: store._id })
       .populate("planId", "name type durationInDays price currency features limits")
@@ -670,7 +672,9 @@ router.get("/me", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.get("/me", auth, readOwnerStoreProfile);
 
 export async function readStoreOwnerOverview(req, res) {
   try {
@@ -1803,12 +1807,14 @@ router.post("/", auth, requireRole(["user", "seller", "buyer"]), draftActionWrit
   }
 });
 
-router.patch("/me", auth, uploadImages.fields([
+const storeSettingsUpload = uploadImages.fields([
   { name: "logo", maxCount: 1 },
   { name: "cover", maxCount: 1 },
   { name: "heroImage", maxCount: 1 },
   { name: "storyImages", maxCount: 3 }
-]), registerStoreRequestUploadCleanup, async (req, res) => {
+]);
+
+export async function updateStoreSettings(req, res) {
   try {
     const storeType = getStoreTypeFromRequest(req);
     if (!storeType) return res.status(400).json({ error: "Invalid store type" });
@@ -2114,7 +2120,9 @@ router.patch("/me", auth, uploadImages.fields([
     console.error("Store update error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.patch("/me", auth, storeSettingsUpload, registerStoreRequestUploadCleanup, updateStoreSettings);
 
 router.get("/mine/requests", auth, async (req, res) => {
   try {

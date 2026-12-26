@@ -54,8 +54,15 @@ export function ResultsScreen() {
   const featured = params.featured === '1';
   const smart = params.mode === 'search';
   const filters = searchFilters(params);
+  const clearLabels: Record<string, string> = {
+    minPrice: 'الحد الأدنى للسعر', maxPrice: 'الحد الأعلى للسعر', governorateId: 'المحافظة',
+    cityId: 'المدينة', subCategoryId: 'الفئة الفرعية', adType: 'نوع الإعلان', currency: 'العملة',
+    conditions: 'الحالة', verifiedOnly: 'التوثيق', sort: 'الترتيب',
+  };
+  const activeFilters = Object.entries(filters);
+  const title = typeof params.title === 'string' ? params.title.slice(0, 80) : undefined;
   const label = featured ? 'الإعلانات المميزة' : search ? `نتائج «${search}»`
-    : typeof params.title === 'string' && category ? params.title.slice(0, 80) : 'إعلانات السوق';
+    : title && category ? title : 'إعلانات السوق';
   return <MarketplaceFeed category={category} search={search} featured={featured} filters={filters} smart={smart}
     onCorrection={(suggestion) => router.setParams({ search: suggestion })}
     heading={<>
@@ -63,6 +70,23 @@ export function ResultsScreen() {
       {(smart || category) && <AppButton label="تعديل البحث والفلاتر" tone="secondary" icon="options-outline"
         onPress={() => router.push({ pathname: '/market/search-filters',
           params: { edit: '1', search, category, featured: featured ? '1' : '', ...filters } })} />}
+      {activeFilters.length > 0 && <View style={styles.catalog}>
+        {activeFilters.map(([name, value]) =>
+          <AppButton key={name} label={`إزالة ${clearLabels[name] ?? 'خاصية الفئة'}${name === 'minPrice' || name === 'maxPrice' || name.startsWith('attr_') ? ' · ' + value : ''}`}
+            tone="secondary" icon="close-outline" onPress={() => {
+              const remaining = { ...filters };
+              delete remaining[name];
+              if (name === 'governorateId') delete remaining.cityId;
+              if (name === 'subCategoryId') {
+                for (const key of Object.keys(remaining)) if (key.startsWith('attr_')) delete remaining[key];
+              }
+              router.replace({ pathname: '/market/results', params: {
+                ...(search ? { search } : {}), ...(category ? { category } : {}),
+                ...(title ? { title } : {}),
+                ...(smart ? { mode: 'search' } : {}), ...(featured ? { featured: '1' } : {}), ...remaining,
+              } });
+            }} />)}
+      </View>}
     </>} />;
 }
 

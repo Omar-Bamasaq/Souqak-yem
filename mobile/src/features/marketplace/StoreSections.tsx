@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../auth/AuthProvider';
 import { AccessibilityInfo, AppState, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
 import { asRecord } from '../../api/contracts';
@@ -14,6 +16,7 @@ import { publicImage } from './presentation';
 
 type Store = ReturnType<typeof decodeStoreDetail>;
 type Target = 'products' | 'story' | 'contact';
+export const StudioPreviewContext = createContext(false);
 type Props = {
   root: Store; sections: StoreSection[]; fresh: boolean; now: number; discounts: boolean;
   chooseCategory: (id: string) => void; navigate: (target: Target) => void;
@@ -22,12 +25,29 @@ type Props = {
 
 function DesignImage({ storeId, image, label }: { storeId: string; image: unknown; label?: unknown }) {
   const candidate = designText(image, 600);
+  const preview = useContext(StudioPreviewContext);
+  const privateAsset = /^store-design-preview\/([a-f\d]{24})\/([a-f\d]{24})\/(thumb|med|full)$/i.exec(candidate);
+  if (preview && privateAsset?.[1] === storeId) {
+    return <StudioPrivateImage storeId={storeId} asset={privateAsset[2]} variant={privateAsset[3]} label={label} />;
+  }
   const match = /^\/?(?:uploads\/)?store-design-media\/([a-f\d]{24})\/([a-f\d]{24})\/(thumb|med|full)$/i.exec(candidate);
   const uri = match && api.origin && match[1] === storeId
     ? `${api.origin}/uploads/store-design-media/${match[1]}/${match[2]}/${match[3]}`
     : publicImage(api.origin, candidate, 'full');
   return uri ? <Image source={{ uri }} style={styles.image} resizeMode="cover"
     accessible={!!designText(label, 160)} accessibilityLabel={designText(label, 160)} /> : null;
+}
+
+export function StudioPrivateImage({ storeId, asset, variant, label }: {
+  storeId: string; asset: string; variant: string; label?: unknown;
+}) {
+  const { state, session } = useAuth();
+  const user = state.kind === 'authenticated' ? state.user.id : null;
+  const image = useQuery({ queryKey: ['private', 'native', user, 'studio-media', storeId, asset, variant],
+    enabled: !!user, gcTime: 0, retry: false,
+    queryFn: ({ signal }) => session.read((token) => api.studioImage(storeId, asset, variant, token, signal)) });
+  return image.data ? <Image source={{ uri: image.data }} style={styles.image} resizeMode="cover"
+    accessible={!!label} accessibilityLabel={designText(label, 160)} /> : null;
 }
 
 function Banner({ storeId, slide, navigate }: {

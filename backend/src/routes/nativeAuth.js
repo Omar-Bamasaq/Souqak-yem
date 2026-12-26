@@ -6,7 +6,9 @@ import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
-import { publishStoreDesign, readStoreDesign, saveStoreDesign, StoreDesignError } from "../services/storeDesigns.js";
+import { listNativeAdminMessages, markNativeAdminMessageRead } from "./adminMessages.js";
+import { previewStoreDesign, publishStoreDesign, readStoreDesign, saveStoreDesign, StoreDesignError } from "../services/storeDesigns.js";
+import { createStoreDesignRouters } from "./storeDesigns.js";
 import { storeDesignContract } from "../utils/storeDesignContract.js";
 import { addStoreCartItem, checkoutStoreCart, storeCheckoutReceiptUpload, listOwnerStoreOrders, markOwnerStoreOrderNotificationsRead, readOwnerStoreOrder,
   readOwnerStoreOrderReceipt, readStoreCart, removeStoreCartItem, updateOwnerStoreOrderStatus, updateStoreCartItem } from "./storeCommerce.js";
@@ -33,7 +35,7 @@ import {
 import { blockUser, listBlockedUsers, unblockUser } from "./blocks.js";
 import { sellerFollowStatus, toggleSellerFollow } from "./followsUsers.js";
 import { reportSeller, sellerReportLimit } from "./sellers.js";
-import { readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRenewalUpload } from "./stores.js";
+import { readOwnerStoreProfile, readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRenewalUpload, updateStoreSettings } from "./stores.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -72,7 +74,7 @@ router.use((req, res, next) => {
       req.headers["sec-fetch-site"] !== undefined || req.headers["x-souqak-store-pwa-id"] !== undefined) {
     return fail(res, 403, "NATIVE_REQUEST_REQUIRED");
   }
-  const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$/i.test(req.path);
+  const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$|^\/studio-assets\/[a-f\d]{24}\/media$/i.test(req.path);
   if (req.method === "POST" && !req.is("application/json") && !(multipartPath && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -81,7 +83,7 @@ router.use((req, res, next) => {
 const accountJSON = json({ limit: "4kb" });
 const studioJSON = json({ limit: "96kb" });
 router.use(limit(90, 60_000), (req, res, next) =>
-  (req.method === "POST" && /^\/store-studio\/[a-f\d]{24}\/draft$/i.test(req.path)
+  (req.method === "POST" && /^\/store-studio\/[a-f\d]{24}\/(?:draft|preview)$/i.test(req.path)
     ? studioJSON : accountJSON)(req, res, next));
 
 const loginLimit = limit(20, 15 * 60_000);
@@ -161,6 +163,12 @@ const requireStoreOwnerRole = (req, res, next) => ["user", "seller", "buyer", "a
   ? next() : fail(res, 403, "FORBIDDEN");
 router.get("/store-owner/overview", requireSession, requireStoreOwnerRole, readStoreOwnerOverview);
 router.get("/store-owner/products", requireSession, requireStoreOwnerRole, readStoreOwnerProducts);
+router.get("/store-owner/settings", requireSession, requireStoreOwnerRole, (req, res) => readOwnerStoreProfile(req, res, true));
+router.post("/store-owner/settings", requireSession, requireStoreOwnerRole, body(z.strictObject({
+  description: z.string().max(2000).optional(), location: z.string().max(200).optional(),
+  phone: z.string().max(32).optional(), email: z.string().max(254).optional(),
+  notificationEmail: z.string().max(254).optional(), deliveryAvailable: z.boolean().optional(),
+})), updateStoreSettings);
 router.post("/store-owner/renew", requireSession, storeRenewalUpload, requestStoreRenewal);
 const favoriteAdId = (req, res, next) => /^[a-f\d]{24}$/i.test(req.params.adId)
   ? next() : fail(res, 400, "INVALID_INPUT");
@@ -187,6 +195,26 @@ router.post("/store-studio/:id/publish", requireSession, resourceId,
   studioRequest((req) => publishStoreDesign(req.params.id, req.user.id, {
     expectedRevision: req.body.expectedRevision, key: `native-publish-${req.body.expectedRevision}`,
   })));
+router.post("/store-studio/:id/preview", requireSession, resourceId,
+  body(z.strictObject({ design: storeDesignContract })),
+  studioRequest((req) => previewStoreDesign(req.params.id, req.user.id, req.body.design)));
+router.post("/store-studio/:id/restore", requireSession, resourceId,
+  body(z.strictObject({ expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1),
+    releaseId: z.string().regex(/^[a-zA-Z0-9_-]{8,80}$/) })),
+  studioRequest((req) => publishStoreDesign(req.params.id, req.user.id, {
+    expectedRevision: req.body.expectedRevision, restoreId: req.body.releaseId,
+    key: `native-restore-${req.body.expectedRevision}`,
+  })));
+const studioAssets = createStoreDesignRouters({ authenticate: requireSession });
+router.use("/studio-assets", (req, res, next) => {
+  if ((req.method === "GET" || req.method === "POST") && /^\/[a-f\d]{24}\/media$/i.test(req.path)) {
+    return studioAssets.owner(req, res, next);
+  }
+  if (req.method === "GET" && /^\/store-design-preview\/[a-f\d]{24}\/[a-f\d]{24}\/(thumb|med|full)$/i.test(req.path)) {
+    return studioAssets.files(req, res, next);
+  }
+  return fail(res, 404, "NOT_FOUND");
+});
 router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, validateAdReport, reportAd);
 router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, validateAdComment, postNativeAdComment);
 router.post("/ads/:id/contact-click", requireSession, resourceId,
@@ -200,6 +228,8 @@ router.post("/conversations/:id/messages", requireSession, resourceId, conversat
   body(z.strictObject({ text: z.string().trim().max(1600).optional() })), sendConversationMessage);
 router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
 const emptyBody = body(z.strictObject({}));
+router.get("/admin-inbox", requireSession, safe(listNativeAdminMessages));
+router.post("/admin-inbox/:id/read", requireSession, resourceId, emptyBody, safe(markNativeAdminMessageRead));
 const cartQuantity = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 router.get("/store-cart", requireSession, requireStoreOwnerRole, readStoreCart);
 router.post("/store-cart/checkout/:orderId", requireSession, requireStoreOwnerRole,

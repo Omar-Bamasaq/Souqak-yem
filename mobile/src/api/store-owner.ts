@@ -6,6 +6,16 @@ export type OwnerQuickEdit = {
   price?: number; isAvailable?: boolean; inventoryEnabled?: true; stockQuantity?: number;
   discountEnabled?: boolean; discountType?: 'fixed' | 'percentage'; discountValue?: number;
 };
+export type StoreSettings = {
+  description: string; location: string; phone: string; email: string; notificationEmail: string; deliveryAvailable: boolean;
+};
+export function decodeStoreSettings(value: unknown): StoreSettings {
+  const store = asRecord(value);
+  if (!isPublicId(store?._id)) throw new Error('Invalid store settings');
+  const text = (key: string) => typeof store[key] === 'string' ? store[key] : '';
+  return { description: text('description'), location: text('location'), phone: text('phone'), email: text('email'),
+    notificationEmail: text('notificationEmail'), deliveryAvailable: store.deliveryAvailable === true };
+}
 
 const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 

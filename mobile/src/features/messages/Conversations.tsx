@@ -50,7 +50,10 @@ function ConversationList({ userId }: { userId: string }) {
   return <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
     <FlatList data={query.data ?? []} keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
       refreshing={query.isRefetching} onRefresh={() => { if (online !== false) void query.refetch(); }}
-      ListHeaderComponent={<AppText variant="title" accessibilityRole="header">المحادثات</AppText>}
+      ListHeaderComponent={<View style={{ gap: space.sm }}>
+        <AppText variant="title" accessibilityRole="header">المحادثات</AppText>
+        <AppButton label="رسائل الإدارة" tone="secondary" onPress={() => router.push('/market/admin-inbox')} />
+      </View>}
       ListEmptyComponent={online === false || query.isError
         ? <ErrorState title="تعذّر تحميل المحادثات" description="تحقق من الاتصال ثم أعد المحاولة."
           onRetry={online === false ? undefined : () => void query.refetch()} />

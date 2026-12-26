@@ -93,14 +93,19 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
   const measure = (id: string, y: number) => { anchors.current[id] = y; };
   const sectionProps = { root, fresh: fresh && now - updatedAt <= freshness, now, discounts, chooseCategory: setCategory, navigate };
 
+  const template = root.design?.templateId;
+  const singleColumn = template === 'pulse';
   return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-    <FlatList ref={list} data={products} keyExtractor={(item) => item.id} numColumns={2} columnWrapperStyle={styles.columns}
+    <FlatList key={singleColumn ? 'single' : 'grid'} ref={list} data={products} keyExtractor={(item) => item.id}
+      numColumns={singleColumn ? 1 : 2} columnWrapperStyle={singleColumn ? undefined : styles.columns}
       contentContainerStyle={styles.content} refreshing={catalog.isRefetching}
       onRefresh={() => { if (online !== false) { refreshStore(); void catalog.refetch(); } }}
       onEndReached={() => { if (catalog.hasNextPage && !catalog.isFetching && !storeFailed && online !== false) void catalog.fetchNextPage(); }}
       ListHeaderComponent={<View style={styles.header}>
         <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/stores')} />
-        <View style={styles.cover}><MarketImage image={root.cover || store.image} full /></View>
+        <View style={[styles.cover, template === 'editorial' && styles.editorialCover, template === 'hearth' && styles.hearthCover]}>
+          <MarketImage image={root.cover || store.image} full />
+        </View>
         <AppText variant="title" accessibilityRole="header">{store.name}</AppText>
         {root.cartEnabled && <AppButton label="سلة المتجر" icon="cart-outline" tone="secondary"
           onPress={() => router.push('/market/store-cart')} />}
@@ -139,7 +144,7 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         {catalog.isFetchingNextPage ? <LoadingState /> : null}
         <StoreSections {...sectionProps} sections={after} measure={() => undefined} />
       </View>}
-      renderItem={({ item }) => <View style={styles.item}><AdCard ad={item} fresh={fresh} />
+      renderItem={({ item }) => <View style={singleColumn ? undefined : styles.item}><AdCard ad={item} fresh={fresh} horizontal={singleColumn} />
         {root.cartEnabled && fresh && item.available === true && item.stock !== 0 &&
           item.adType === 'sell' && !item.onContact && item.price !== null && <AddStoreCartItem id={item.id} />}
       </View>} />
@@ -149,6 +154,7 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
 const styles = StyleSheet.create({
   screen: { flex: 1 }, content: { padding: space.lg, gap: space.md },
   header: { gap: space.md }, cover: { aspectRatio: 2, borderRadius: radius.card, overflow: 'hidden' },
+  editorialCover: { aspectRatio: 1.45, borderRadius: 0 }, hearthCover: { borderRadius: radius.hero },
   columns: { gap: space.md }, item: { flex: 1, maxWidth: '49%' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

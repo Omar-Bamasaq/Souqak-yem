@@ -24,7 +24,12 @@ export function decodeStudioDraft(value: unknown) {
       if (!section || !type || typeof section.id !== 'string' || !asRecord(section.props)) throw new Error('Invalid studio section');
       return { id: section.id, type, enabled: section.enabled !== false, props: asRecord(section.props)! };
     }) };
-  return { draft: raw, revision: draftRevision };
+  const releases = Array.isArray(data?.releases) ? data.releases.flatMap((entry) => {
+    const release = asRecord(entry);
+    return typeof release?.releaseId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(release.releaseId)
+      ? [{ id: release.releaseId, date: typeof release.createdAt === 'string' ? release.createdAt : '' }] : [];
+  }) : undefined;
+  return { draft: raw, revision: draftRevision, releases };
 }
 
 export function decodeStoreDesign(input: unknown) {
