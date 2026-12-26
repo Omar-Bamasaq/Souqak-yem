@@ -3,17 +3,20 @@ import { readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 
 test('seller verification retries return one private request and subscriptions stay account scoped', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const seller = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
   const other = (await api.nativeLogin({ identifier: 'Nat-Family', mode: 'identifier', password })).accessToken;
   const user = new ObjectId((await api.nativeMe(seller)).id);
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const db = mongo.db();
   const requests = db.collection('verificationrequests');
   const users = db.collection('users');
@@ -24,7 +27,7 @@ test('seller verification retries return one private request and subscriptions s
   t.after(async () => {
     try {
       for (const row of await requests.find(selector).toArray()) {
-        if (/^ids\/[\w.-]+$/.test(row.idFrontImage ?? '')) await rm(new URL(`../.expo/nat-003/server/uploads/${row.idFrontImage}`, import.meta.url), { force: true });
+        if (/^ids\/[\w.-]+$/.test(row.idFrontImage ?? '')) await rm(new URL(`server/uploads/${row.idFrontImage}`, profile.local), { force: true });
       }
       await requests.deleteMany(selector);
       await db.collection('purchaserequests').deleteOne({ _id: purchase });

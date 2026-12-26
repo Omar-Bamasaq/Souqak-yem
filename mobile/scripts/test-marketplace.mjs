@@ -1,11 +1,14 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { decodeAds, decodeAuctions, decodeCampaigns, decodeVerified } from '../src/api/marketplace.ts';
 import { collapsePages, publicImage } from '../src/features/marketplace/presentation.ts';
 
-const origin = 'http://127.0.0.1:5000';
-const uri = 'mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true';
+import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
+
+const { origin, mongo: uri, transport } = currentLocalTestProfile();
+const api = createApiClient({ development: true, transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient } = require('mongoose').mongo;
 async function get(path) {
@@ -75,4 +78,21 @@ test('marketplace reads concrete Express and MongoDB data without modifying comm
   } finally {
     await db.collection('purchaserequests').updateOne({ _id: campaign._id }, { $set: { 'campaign.startsAt': old } });
   }
+});
+
+test('Native search reads category counts, locations and filtered results', async () => {
+  const categories = await api.categories();
+  const phones = categories.find(({ slug }) => slug === 'nat005-phones');
+  assert.ok(phones?.adCount > 0);
+  assert.ok(Array.isArray(await api.categoryChildren(phones.id)));
+  const area = (await api.governorates()).find(({ name }) => name === 'عدن');
+  assert.ok(area);
+  const cities = await api.cities(area.id);
+  assert.ok(cities.some(({ name }) => name === 'كريتر'));
+  const ads = await api.ads({ category: phones.id, filters: { governorateId: area.id, sort: 'price_asc' } });
+  assert.ok(ads.items.length);
+  assert.ok(ads.items.every(({ location }) => location.includes('عدن')));
+  const empty = await api.ads({ smart: true, search: 'zznatui002nomatches' });
+  assert.equal(empty.items.length, 0);
+  assert.ok(Array.isArray(await api.searchSuggestions('جوال')));
 });

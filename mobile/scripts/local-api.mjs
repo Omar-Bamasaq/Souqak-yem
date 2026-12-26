@@ -7,18 +7,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { localSecrets, seedAuthFixtures } from './local-auth-fixtures.mjs';
 import { seedMarketplace } from './local-market-fixtures.mjs';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const mobile = path.resolve(path.dirname(script), '..');
 const repo = path.dirname(mobile);
 const backend = path.join(repo, 'backend');
-const local = path.join(mobile, '.expo', 'nat-003');
+const profile = currentLocalTestProfile();
+const local = fileURLToPath(profile.local);
 const work = path.join(local, 'server');
 const host = '127.0.0.1';
-const apiPort = 5000;
-const mongoPort = 27103;
-const uri = `mongodb://${host}:${mongoPort}/souqak_nat_004b`;
-const replicaUri = `${uri}?directConnection=true`;
+const { apiPort, mongoPort, mongo: replicaUri } = profile;
 const require = createRequire(path.join(backend, 'package.json'));
 
 function assertNoEnvironmentFiles() {
@@ -83,6 +82,9 @@ async function supervise() {
   const shutdown = () => { server?.kill(); mongo.kill(); };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  process.on('message', (message) => {
+    if (message === 'stop-local-test') shutdown();
+  });
   try {
     let connected = false;
     for (let attempt = 0; attempt < 30 && !connected; attempt++) {
@@ -143,7 +145,8 @@ async function supervise() {
     server = spawn(process.execPath, [script, '--server'], {
       cwd: work,
       env: {
-        ...system, NODE_ENV: 'development', HOST: host, PORT: String(apiPort), MONGODB_URI: replicaUri,
+        ...system, SOUQAK_LOCAL_TEST_PROFILE: process.env.SOUQAK_LOCAL_TEST_PROFILE ?? '',
+        SOUQAK_LOCAL_TEST_RUN: process.env.SOUQAK_LOCAL_TEST_RUN ?? '', NODE_ENV: 'development', HOST: host, PORT: String(apiPort), MONGODB_URI: replicaUri,
         JWT_SECRET: secrets.access, JWT_REFRESH_SECRET: secrets.refresh,
         PHONE_VERIFICATION_HMAC_SECRET: secrets.refresh,
         FRONTEND_ORIGIN: 'http://localhost:8081', FRONTEND_URL: 'http://localhost:8081',
@@ -151,6 +154,7 @@ async function supervise() {
       },
       stdio: 'inherit', windowsHide: true,
     });
+    process.send?.('local-test-server-spawned');
     const signal = await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.once('exit', (code) => resolve(code ?? 0));
@@ -158,6 +162,7 @@ async function supervise() {
     process.exitCode = signal;
   } finally {
     shutdown();
+    if (process.connected) process.disconnect();
   }
 }
 

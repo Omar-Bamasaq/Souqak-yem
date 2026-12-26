@@ -4,15 +4,18 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const local = new URL('../.expo/nat-003/', import.meta.url);
+const profile = currentLocalTestProfile();
+
+const local = profile.local;
 const { password } = JSON.parse(readFileSync(new URL('auth-local.json', local)));
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient } = require('mongoose').mongo;
 const bcrypt = require('bcryptjs');
 const csrf = 'synthetic-lifecycle-csrf';
 const call = (path, body, token, web = false, method = body ? 'POST' : 'GET') =>
-  fetch('http://127.0.0.1:5000/api/' + path, {
+  fetch((profile.origin + '/api/') + path, {
     method, redirect: 'error', signal: AbortSignal.timeout(8000),
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -29,7 +32,7 @@ const check = async (response, expected) => {
 };
 
 test('account lifecycle on isolated Express and MongoDB', async (t) => {
-  const mongo = new MongoClient('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = new MongoClient(profile.mongo);
   await mongo.connect();
   t.after(() => mongo.close());
   const db = mongo.db();

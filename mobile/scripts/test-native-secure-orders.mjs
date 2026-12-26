@@ -3,8 +3,11 @@ import { readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 
@@ -26,7 +29,7 @@ function fixturePdf() {
 }
 
 test('secure orders enforce participants, protect receipts and claim each transition once', async (t) => {
-  const { password, access } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password, access } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   async function login(identifier, mode) {
     return (await api.nativeLogin({ identifier, mode, password })).accessToken;
   }
@@ -36,7 +39,7 @@ test('secure orders enforce participants, protect receipts and claim each transi
   const sellerId = new ObjectId((await api.nativeMe(seller)).id);
   const ad = new ObjectId();
   const admin = new ObjectId();
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const db = mongo.db();
   const orders = db.collection('orders');
   const wallets = db.collection('wallets');
@@ -49,7 +52,7 @@ test('secure orders enforce participants, protect receipts and claim each transi
         await db.collection('reviews').deleteMany({ orderId: order._id });
         await db.collection('transactions').deleteMany({ order: order._id });
         for (const { receiptImage } of order.paymentDetails?.payments ?? []) {
-          if (/^receipts\/[\w.-]+$/.test(receiptImage)) await rm(new URL(`../.expo/nat-003/server/uploads/${receiptImage}`, import.meta.url), { force: true });
+          if (/^receipts\/[\w.-]+$/.test(receiptImage)) await rm(new URL(`server/uploads/${receiptImage}`, profile.local), { force: true });
         }
       }
       await orders.deleteMany({ ad });
@@ -103,7 +106,7 @@ test('secure orders enforce participants, protect receipts and claim each transi
   const sellerBalance = async () => (await wallets.findOne({ user: sellerId }))?.balances.find((entry) => entry.currency === 'USD');
   const beforeApproval = await sellerBalance();
   const csrf = 'isolated-secure-order-csrf-fixture';
-  const approve = (token, orderId = id) => fetch(`http://127.0.0.1:5000/api/admin/escrow/orders/${orderId}/confirm-payment`, { method: 'PATCH',
+  const approve = (token, orderId = id) => fetch(`${profile.origin}/api/admin/escrow/orders/${orderId}/confirm-payment`, { method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, Cookie: `csrfToken=${csrf}`, 'X-CSRF-Token': csrf } });
   const sign = (account) => require('jsonwebtoken').sign({ id: String(account) }, access, { algorithm: 'HS256', expiresIn: '5m' });
   assert.equal((await approve(sign(sellerId))).status, 403);
