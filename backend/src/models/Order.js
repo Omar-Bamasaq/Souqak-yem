@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const orderSchema = new mongoose.Schema(
   {
     buyer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    secureRequestFingerprint: { type: String, select: false },
     seller: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     orderType: { type: String, enum: ["secure", "store"], default: "secure", index: true },
     storeProfileId: { type: mongoose.Schema.Types.ObjectId, ref: "StoreProfile", default: null, index: true },

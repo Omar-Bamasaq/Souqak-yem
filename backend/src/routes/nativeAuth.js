@@ -10,6 +10,9 @@ import { auctionBidPipeline } from "./auctions.js";
 import { readWalletBalance, readWalletTransactions, readWithdrawals, requestWithdrawal, withdrawalMiddleware } from "./wallets.js";
 import { createUserBankAccount, listUserBankAccounts } from "./userBankAccounts.js";
 import { findWalletWithdrawal, isWithdrawalKey } from "../services/walletWithdrawal.js";
+import { readBuyerOrders, readSellerOrders, readSecureOrder, openSecureOrderConversation, readSecureReceipt, requireSecureReviewOrder, secureOrderCreate, secureOrderApprove, secureOrderReject,
+  secureOrderPay, secureOrderShip, secureOrderDelivery, secureOrderDispute } from "./orders.js";
+import { submitReview } from "./reviews.js";
 import { readReferralSummary, readReferralCommissions } from "./referrals.js";
 import { createQuoteRequest, listOwnQuoteOffers, listOwnQuotes, quoteUpload, readQuoteRequest, reportQuoteRequest,
   selectQuoteOffer, submitQuoteOffer, updateQuoteStatus } from "./quoteRequests.js";
@@ -85,7 +88,8 @@ router.use((req, res, next) => {
   }
   const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$|^\/studio-assets\/[a-f\d]{24}\/media$/i.test(req.path);
   const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
-  const commerceUpload = digitalPayment || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals";
+  const secureOrderUpload = /^\/commerce\/secure-orders\/[a-f\d]{24}\/(pay|ship|review)$/i.test(req.path);
+  const commerceUpload = digitalPayment || secureOrderUpload || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals";
   if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -241,10 +245,24 @@ router.post("/commerce/wallet/withdrawals/result", requireSession, safe(async (r
 }));
 router.get("/commerce/wallet/bank-accounts", requireSession, listUserBankAccounts);
 router.post("/commerce/wallet/bank-accounts", requireSession, createUserBankAccount);
-router.post("/commerce/wallet/withdrawals", requireSession, (req, _res, next) => {
+const useAccountRole = (req, _res, next) => {
   req.user.role = req.account.role;
   next();
-}, ...withdrawalMiddleware, (req, res) => requestWithdrawal(req, res, { requireKey: true }));
+};
+router.post("/commerce/wallet/withdrawals", requireSession, useAccountRole, ...withdrawalMiddleware, (req, res) => requestWithdrawal(req, res, { requireKey: true }));
+router.get("/commerce/secure-orders/buyer", requireSession, readBuyerOrders);
+router.get("/commerce/secure-orders/seller", requireSession, readSellerOrders);
+router.get("/commerce/secure-orders/:id", requireSession, resourceId, readSecureOrder);
+router.post("/commerce/secure-orders", requireSession, useAccountRole, ...secureOrderCreate);
+router.post("/commerce/secure-orders/:id/approve", requireSession, useAccountRole, ...secureOrderApprove);
+router.post("/commerce/secure-orders/:id/reject", requireSession, useAccountRole, ...secureOrderReject);
+router.post("/commerce/secure-orders/:id/pay", requireSession, useAccountRole, ...secureOrderPay);
+router.post("/commerce/secure-orders/:id/ship", requireSession, useAccountRole, ...secureOrderShip);
+router.post("/commerce/secure-orders/:id/confirm-delivery", requireSession, useAccountRole, ...secureOrderDelivery);
+router.post("/commerce/secure-orders/:id/dispute", requireSession, ...secureOrderDispute);
+router.post("/commerce/secure-orders/:id/conversation", requireSession, resourceId, safe(openSecureOrderConversation));
+router.get("/commerce/secure-orders/:id/receipts/:filename", requireSession, resourceId, safe(readSecureReceipt));
+router.post("/commerce/secure-orders/:id/review", requireSession, resourceId, safe(requireSecureReviewOrder), ...submitReview);
 router.get("/commerce/digital-orders", requireSession, readDigitalOrders);
 router.post("/commerce/digital-orders", requireSession, createDigitalOrder);
 router.post("/commerce/digital-orders/:id/accept-quote", requireSession, resourceId, acceptDigitalQuote);

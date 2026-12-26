@@ -26,7 +26,7 @@ if (!fs.existsSync(avatarsDir)) {
   fs.mkdirSync(avatarsDir, { recursive: true });
 }
 
-const receiptsDir = path.join(uploadDir, "receipts");
+export const receiptsDir = path.join(uploadDir, "receipts");
 if (!fs.existsSync(receiptsDir)) {
   fs.mkdirSync(receiptsDir, { recursive: true });
 }

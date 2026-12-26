@@ -192,6 +192,23 @@ export function createApiClient({
       read('/api/auth/native/commerce/wallet/withdrawals', record, signal, false, { bearer, formData }),
     withdrawalResult: (idempotencyKey: string, bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/commerce/wallet/withdrawals/result', record, signal, false, { bearer, body: { idempotencyKey } }),
+    secureOrders: (side: 'buyer' | 'seller', bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/commerce/secure-orders/${side}`, records, signal, false, { bearer }),
+    secureOrder: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/commerce/secure-orders/${id}`, record, signal, false, { bearer }) : Promise.reject(new ApiError('missing')),
+    createSecureOrder: (body: object, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/secure-orders', record, signal, false, { bearer, body }),
+    secureOrderConversation: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/commerce/secure-orders/${id}/conversation`, decodeConversationId, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
+    secureReceipt: (id: string, filename: string, bearer: string, signal?: AbortSignal) => isPublicId(id) && attachmentName(filename) === filename
+      ? read(`/api/auth/native/commerce/secure-orders/${id}/receipts/${encodeURIComponent(filename)}`, (value) => {
+        if (typeof value !== 'string') throw new Error('Invalid secure receipt');
+        return value;
+      }, signal, false, { bearer, readBody: readAttachmentImage }) : Promise.reject(new ApiError('missing')),
+    actOnSecureOrder: (id: string, action: 'approve' | 'reject' | 'pay' | 'ship' | 'confirm-delivery' | 'dispute' | 'review',
+      body: object | FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/commerce/secure-orders/${id}/${action}`, record, signal, false,
+        body instanceof FormData ? { bearer, formData: body } : { bearer, body }) : Promise.reject(new ApiError('missing')),
     digitalCategories: (signal?: AbortSignal) => read('/api/wallet-services/categories', records, signal),
     digitalCatalog: (signal?: AbortSignal) => read('/api/wallet-services', (value) => records(record(value).services), signal),
     digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),

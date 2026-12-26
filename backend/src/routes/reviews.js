@@ -41,9 +41,7 @@ async function updateUserRating(userId) {
 }
 
 // 1. Post a review for a seller (supports both Order and Ad context)
-router.post(
-  "/:targetId",
-  auth,
+export const submitReview = [
   rateLimit({ windowMs: 60_000, max: 5 }),
   uploadImages.array("images", 3),
   validateParams(Joi.object({ targetId: Joi.string().length(24).hex().required() })),
@@ -167,7 +165,8 @@ router.post(
       });
     }
   }
-);
+];
+router.post("/:targetId", auth, ...submitReview);
 
 // 2. Get reviews for a seller
 router.get("/seller/:id", async (req, res) => {

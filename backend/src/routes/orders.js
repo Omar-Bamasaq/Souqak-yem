@@ -1,13 +1,16 @@
 import { Router } from "express";
-import path from "path";
+import { createHash } from "node:crypto";
+import { unlink } from "node:fs/promises";
+import mongoose from "mongoose";
 import auth from "../middleware/auth.js";
 import { requireRole } from "../middleware/roles.js";
 import Order from "../models/Order.js";
 import Dispute from "../models/Dispute.js";
+import Review from "../models/Review.js";
 import Ad from "../models/Ad.js";
 import Joi from "joi";
 import { validateBody, validateParams } from "../middleware/validate.js";
-import { uploadReceipt, processImage } from "../middleware/upload.js";
+import { receiptsDir, uploadReceipt } from "../middleware/upload.js";
 import { releaseBalance, withFinancialTransaction } from "../services/walletService.js";
 import { createAdminNotification, createNotification } from "../services/notificationService.js";
 import User from "../models/User.js";
@@ -15,6 +18,8 @@ import { buildPaymentProofTransition, buildReplacementPaymentDetails } from "../
 import { sendAdminEmail } from "../utils/sendEmail.js";
 import ReferralEngine from "../engines/ReferralEngine.js";
 import { calculateBuyerServiceFee, calculateSellerCommission } from "../config/commission.js";
+import { openAdConversation } from "./conversations.js";
+import { isSafePrivateFilename } from "../lib/safePrivateFilename.js";
 
 const router = Router();
 
@@ -22,10 +27,12 @@ function marketplaceOrderFilter(id) {
   return { _id: id, orderType: { $ne: "store" }, storeProfileId: null };
 }
 
+const hash = (value) => createHash("sha256").update(value).digest("hex");
+const removeUnusedReceipts = (files, used) => Promise.all(files.filter((file) => !used.has(file.filename)).map((file) =>
+  unlink(file.path).catch((error) => { if (error.code !== "ENOENT") console.error("Secure receipt cleanup failed:", error); })));
+
 // 1. إنشاء طلب شراء آمن (Buyer)
-router.post(
-  "/",
-  auth,
+export const secureOrderCreate = [
   requireRole(["buyer", "user"]),
   validateBody(Joi.object({
     adId: Joi.string().length(24).hex().required(),
@@ -35,11 +42,24 @@ router.post(
     shippingPayer: Joi.string().valid("buyer", "seller", "none").default("buyer"),
     notes: Joi.string().allow(""),
     currency: Joi.string().valid("YER", "YER_ADEN", "YER_SANAA", "SAR", "USD").default("YER"),
-    agreedTerms: Joi.boolean().valid(true).required()
+    agreedTerms: Joi.boolean().valid(true).required(),
+    idempotencyKey: Joi.string().pattern(/^[A-Za-z0-9._:-]{8,128}$/)
   })),
   async (req, res) => {
     try {
-      const { adId, finalPrice, shippingFee, shippingCurrency, shippingPayer, notes, agreedTerms, currency } = req.body;
+      const { adId, finalPrice, shippingFee, shippingCurrency, shippingPayer, notes, agreedTerms, currency, idempotencyKey } = req.body;
+      if (req.nativeAccount && !idempotencyKey) return res.status(400).json({ error: "مفتاح منع تكرار طلب الشراء مطلوب." });
+      const orderId = idempotencyKey ? new mongoose.Types.ObjectId(hash(`secure-order:${req.user.id}:${idempotencyKey}`).slice(0, 24)) : undefined;
+      const fingerprint = orderId ? hash(JSON.stringify([adId, finalPrice, shippingFee, shippingCurrency, shippingPayer, notes, agreedTerms, currency])) : undefined;
+      const findReplay = () => Order.findOne({ ...marketplaceOrderFilter(orderId), buyer: req.user.id }).select("+secureRequestFingerprint").lean();
+      const replay = (previous) => {
+        const { secureRequestFingerprint, ...result } = previous;
+        return secureRequestFingerprint === fingerprint ? res.json(result) : res.status(409).json({ error: "استُخدم مفتاح منع التكرار لطلب مختلف." });
+      };
+      if (orderId) {
+        const previous = await findReplay();
+        if (previous) return replay(previous);
+      }
       
       // جلب بيانات الإعلان من قاعدة البيانات حصراً
       const ad = await Ad.findById(adId).lean();
@@ -82,7 +102,10 @@ router.post(
       
       const platformFee = buyerServiceFee + sellerCommission;
 
-      const order = await Order.create({
+      let order;
+      try {
+        order = await Order.create({
+        ...(orderId ? { _id: orderId, secureRequestFingerprint: fingerprint } : {}),
         buyer: req.user.id,
         seller: ad.userId,
         ad: ad._id,
@@ -99,7 +122,14 @@ router.post(
         sellerAmount,
         agreedTerms,
         notes
-      });
+        });
+      } catch (error) {
+        if (orderId && error.code === 11000) {
+          const previous = await findReplay();
+          if (previous) return replay(previous);
+        }
+        throw error;
+      }
 
       // إشعار للبائع
       try {
@@ -128,7 +158,9 @@ router.post(
         // لا نريد تعطيل الطلب إذا فشل الإشعار فقط
       }
 
-      res.status(201).json(order);
+      if (!orderId) return res.status(201).json(order);
+      const { secureRequestFingerprint, ...result } = order.toObject();
+      res.status(201).json(result);
     } catch (err) {
       console.error("Create order error details:", {
         message: err.message,
@@ -139,12 +171,11 @@ router.post(
       res.status(500).json({ error: "حدث خطأ في الخادم أثناء إنشاء الطلب." });
     }
   }
-);
+];
+router.post("/", auth, ...secureOrderCreate);
 
 // 2. موافقة البائع على الطلب (Seller)
-router.patch(
-  "/:id/approve",
-  auth,
+export const secureOrderApprove = [
   requireRole(["seller", "user"]),
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   async (req, res) => {
@@ -154,8 +185,9 @@ router.patch(
       if (order.seller.toString() !== req.user.id) return res.status(403).json({ error: "غير مسموح لك بهذا الإجراء." });
       if (order.status !== "PENDING_SELLER_APPROVAL") return res.status(400).json({ error: "حالة الطلب لا تسمح بالموافقة." });
 
-      order.status = "AWAITING_PAYMENT";
-      await order.save();
+      const updated = await Order.findOneAndUpdate({ ...marketplaceOrderFilter(order._id), seller: req.user.id, status: "PENDING_SELLER_APPROVAL" },
+        { $set: { status: "AWAITING_PAYMENT" } }, { new: true });
+      if (!updated) return res.status(409).json({ error: "تغيرت حالة الطلب." });
 
       // إشعار للمشتري
       await createNotification(req.app, {
@@ -166,17 +198,16 @@ router.patch(
         data: { orderId: order._id }
       });
 
-      res.json(order);
+      res.json(updated);
     } catch (err) {
       res.status(500).json({ error: "حدث خطأ في الخادم." });
     }
   }
-);
+];
+router.patch("/:id/approve", auth, ...secureOrderApprove);
 
 // 2.1 رفض البائع للطلب (Seller)
-router.patch(
-  "/:id/reject",
-  auth,
+export const secureOrderReject = [
   requireRole(["seller", "user"]),
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   validateBody(Joi.object({ reason: Joi.string().allow("").optional() })),
@@ -187,9 +218,9 @@ router.patch(
       if (order.seller.toString() !== req.user.id) return res.status(403).json({ error: "غير مسموح لك بهذا الإجراء." });
       if (order.status !== "PENDING_SELLER_APPROVAL") return res.status(400).json({ error: "حالة الطلب لا تسمح بالرفض." });
 
-      order.status = "CANCELLED";
-      order.notes = (order.notes || "") + `\nسبب الرفض: ${req.body.reason || "لم يذكر"}`;
-      await order.save();
+      const updated = await Order.findOneAndUpdate({ ...marketplaceOrderFilter(order._id), seller: req.user.id, status: "PENDING_SELLER_APPROVAL" },
+        { $set: { status: "CANCELLED", notes: (order.notes || "") + `\nسبب الرفض: ${req.body.reason || "لم يذكر"}` } }, { new: true });
+      if (!updated) return res.status(409).json({ error: "تغيرت حالة الطلب." });
 
       // إشعار للمشتري
       try {
@@ -204,31 +235,27 @@ router.patch(
         console.error("Notification to buyer failed:", notifErr);
       }
 
-      res.json(order);
+      res.json(updated);
     } catch (err) {
       console.error("Reject order error:", err);
       res.status(500).json({ error: "حدث خطأ في الخادم." });
     }
   }
-);
+];
+router.patch("/:id/reject", auth, ...secureOrderReject);
 
 // 3. المشتري يرسل بيانات الدفع (Buyer)
-router.patch(
-  "/:id/pay",
-  auth,
+export const secureOrderPay = [
   requireRole(["buyer", "user"]),
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   uploadReceipt,
   async (req, res) => {
+    const used = new Set();
+    const receiptFiles = req.files || [];
     try {
-      console.log("Order Pay Request - ID:", req.params.id);
       const { bankName, transactionNumber } = req.body;
-      const receiptFiles = req.files || [];
 
-      console.log("Pay Request Body:", { bankName, transactionNumber });
-      console.log("Pay Request Files count:", receiptFiles.length);
-
-      if (!bankName || !transactionNumber) {
+      if (typeof bankName !== "string" || !bankName.trim() || !transactionNumber) {
         return res.status(400).json({ error: "يرجى إدخال اسم البنك ورقم الحوالة." });
       }
 
@@ -244,18 +271,10 @@ router.patch(
 
       const tNumbers = Array.isArray(transactionNumber) ? transactionNumber : [transactionNumber];
       
-      const processedFiles = await Promise.all(
-        receiptFiles.map(async (file, idx) => {
-          const processedPath = await processImage(file.path, "receipts");
-          const processedName = path.basename(processedPath);
-          const tNum = String(tNumbers[idx] || tNumbers[0] || "").trim();
-          console.log(`Processed file ${idx}:`, file.filename, "->", processedName, "tx:", tNum);
-          return {
-            transactionNumber: tNum,
-            receiptImage: `receipts/${processedName}`
-          };
-        })
-      );
+      const processedFiles = receiptFiles.map((file, idx) => ({
+        transactionNumber: String(tNumbers[idx] || tNumbers[0] || "").trim(),
+        receiptImage: `receipts/${file.filename}`
+      }));
       const newPayments = processedFiles.filter(p => p.transactionNumber !== "");
 
       if (newPayments.length === 0) {
@@ -263,19 +282,18 @@ router.patch(
         return res.status(400).json({ error: "يجب رفع سند دفع واحد على الأقل مع رقم العملية." });
       }
 
-      console.log("New Payments to add:", newPayments);
-
       const paymentDetails = buildReplacementPaymentDetails(bankName, newPayments, order.paymentDetails?.payments || []);
       const transition = buildPaymentProofTransition(order._id, req.user.id, paymentDetails);
+      for (const payment of newPayments) used.add(payment.receiptImage.slice("receipts/".length));
       const updatedOrder = await Order.findOneAndUpdate(
         transition.filter,
         transition.update,
         { new: true }
       );
       if (!updatedOrder) {
+        used.clear();
         return res.status(400).json({ error: "حالة الطلب لا تسمح بإرسال بيانات الدفع." });
       }
-      console.log("Order payment details saved successfully");
 
       // إنشاء إشعار لحظي للأدمن
       try {
@@ -361,43 +379,43 @@ router.patch(
         message: err.message,
         stack: process.env.NODE_ENV === 'development' ? err.stack : undefined
       });
+    } finally {
+      await removeUnusedReceipts(receiptFiles, used);
     }
   }
-);
+];
+router.patch("/:id/pay", auth, ...secureOrderPay);
 
 // 4. البائع يشحن المنتج (Seller)
-router.patch(
-  "/:id/ship",
-  auth,
+export const secureOrderShip = [
   requireRole(["seller", "user"]),
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   uploadReceipt, // Reuse existing receipt upload middleware (saves to uploads/receipts)
-  validateBody(Joi.object({
-    company: Joi.string().required(),
-    trackingNumber: Joi.string().required()
-  })),
   async (req, res) => {
+    const used = new Set();
+    const files = req.files || [];
     try {
+      const { error, value } = Joi.object({ company: Joi.string().required(), trackingNumber: Joi.string().required() })
+        .validate(req.body, { abortEarly: false, stripUnknown: true });
+      if (error || !value) return res.status(400).json({ error: "يرجى إدخال شركة الشحن ورقم التتبع." });
       const order = await Order.findOne(marketplaceOrderFilter(req.params.id));
       if (!order) return res.status(404).json({ error: "الطلب غير موجود." });
       if (order.seller.toString() !== req.user.id) return res.status(403).json({ error: "غير مسموح لك بهذا الإجراء." });
       if (order.status !== "PAID_CONFIRMED") return res.status(400).json({ error: "يجب انتظار تأكيد الدفع من الإدارة قبل الشحن." });
 
       const shippingDetails = {
-        company: req.body.company,
-        trackingNumber: req.body.trackingNumber,
+        company: value.company,
+        trackingNumber: value.trackingNumber,
         shippedAt: new Date()
       };
 
-      if (req.files && req.files.length > 0) {
-        const processedPath = await processImage(req.files[0].path, "receipts");
-        const processedName = path.basename(processedPath);
-        shippingDetails.shippingReceipt = `receipts/${processedName}`;
+      if (files.length) {
+        shippingDetails.shippingReceipt = `receipts/${files[0].filename}`;
+        used.add(files[0].filename);
       }
-
-      order.shippingDetails = shippingDetails;
-      order.status = "SHIPPED";
-      await order.save();
+      const updated = await Order.findOneAndUpdate({ ...marketplaceOrderFilter(order._id), seller: req.user.id, status: "PAID_CONFIRMED" },
+        { $set: { shippingDetails, status: "SHIPPED" } }, { new: true });
+      if (!updated) { used.clear(); return res.status(409).json({ error: "تغيرت حالة الطلب." }); }
 
       // إشعار للمشتري
       try {
@@ -412,18 +430,19 @@ router.patch(
         console.error("Notification to buyer failed:", notifErr);
       }
 
-      res.json(order);
+      res.json(updated);
     } catch (err) {
       console.error("Ship order error:", err);
       res.status(500).json({ error: "حدث خطأ في الخادم أثناء تحديث حالة الشحن." });
+    } finally {
+      await removeUnusedReceipts(files, used);
     }
   }
-);
+];
+router.patch("/:id/ship", auth, ...secureOrderShip);
 
 // 5. المشتري يؤكد الاستلام (Buyer)
-router.patch(
-  "/:id/confirm-delivery",
-  auth,
+export const secureOrderDelivery = [
   requireRole(["buyer", "user"]),
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   async (req, res) => {
@@ -513,12 +532,11 @@ router.patch(
       });
     }
   }
-);
+];
+router.patch("/:id/confirm-delivery", auth, ...secureOrderDelivery);
 
 // 6. فتح نزاع (Buyer or Seller)
-router.post(
-  "/:id/dispute",
-  auth,
+export const secureOrderDispute = [
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   validateBody(Joi.object({
     reason: Joi.string().required(),
@@ -540,14 +558,15 @@ router.post(
           return res.status(400).json({ error: "يمكن فتح النزاع بعد تأكيد الدفع وقبل تأكيد الاستلام فقط." });
       }
 
-      const dispute = await Dispute.create({
-        order: order._id,
-        openedBy: req.user.id,
-        ...req.body
+      const dispute = await withFinancialTransaction(async (session) => {
+        const claimed = await Order.findOneAndUpdate({ ...marketplaceOrderFilter(order._id),
+          $or: [{ buyer: req.user.id }, { seller: req.user.id }], status: { $in: ["PAID_CONFIRMED", "SHIPPED"] } },
+        { $set: { status: "DISPUTED" } }, { session, new: true });
+        if (!claimed) return null;
+        const [created] = await Dispute.create([{ order: order._id, openedBy: req.user.id, ...req.body }], { session });
+        return created;
       });
-
-      order.status = "DISPUTED";
-      await order.save();
+      if (!dispute) return res.status(409).json({ error: "تغيرت حالة الطلب." });
 
       // إشعار لحظي للأدمن
       try {
@@ -568,7 +587,7 @@ router.post(
       try {
         const initiator = await User.findById(req.user.id).select("name email phone").lean();
         
-        await sendEmail({
+        await sendAdminEmail({
           subject: `⚠️ نزاع جديد - طلب #${order._id.toString().slice(-6).toUpperCase()}`,
           html: `
             <div dir="rtl" style="font-family: 'Tajawal', sans-serif; padding: 20px; background-color: #fef2f2; color: #991b1b;">
@@ -620,10 +639,11 @@ router.post(
         res.status(500).json({ error: "حدث خطأ في الخادم." });
     }
   }
-);
+];
+router.post("/:id/dispute", auth, ...secureOrderDispute);
 
 // جلب طلبات المشتري
-router.get("/buyer", auth, async (req, res) => {
+export async function readBuyerOrders(req, res) {
   try {
     const orders = await Order.find({
       buyer: req.user.id,
@@ -639,10 +659,11 @@ router.get("/buyer", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.get("/buyer", auth, readBuyerOrders);
 
 // جلب طلبات البائع
-router.get("/seller", auth, async (req, res) => {
+export async function readSellerOrders(req, res) {
   try {
     const orders = await Order.find({
       seller: req.user.id,
@@ -658,10 +679,11 @@ router.get("/seller", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.get("/seller", auth, readSellerOrders);
 
 // جلب تفاصيل طلب واحد
-router.get("/:id", auth, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
+export async function readSecureOrder(req, res) {
   try {
     const order = await Order.findOne(marketplaceOrderFilter(req.params.id))
       .populate("ad", "title images price description")
@@ -672,14 +694,45 @@ router.get("/:id", auth, validateParams(Joi.object({ id: Joi.string().length(24)
     if (!order) return res.status(404).json({ error: "الطلب غير موجود." });
     
     // التحقق من أن المستخدم طرف في الطلب أو مسؤول
-    if (order.buyer._id.toString() !== req.user.id && order.seller._id.toString() !== req.user.id && req.user.role !== "admin") {
+    if (String(order.buyer?._id) !== req.user.id && String(order.seller?._id) !== req.user.id && req.user.role !== "admin") {
       return res.status(403).json({ error: "غير مسموح لك بعرض هذا الطلب." });
     }
     
+    if (req.nativeAccount) order.reviewed = Boolean(await Review.exists({ orderId: order._id }));
     res.json(order);
   } catch {
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.get("/:id", auth, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), readSecureOrder);
+
+export async function openSecureOrderConversation(req, res) {
+  const order = await Order.findOne({ ...marketplaceOrderFilter(req.params.id), $or: [{ buyer: req.user.id }, { seller: req.user.id }] }).select("ad buyer seller").lean();
+  if (!order?.ad) return res.status(404).json({ error: "الطلب غير موجود." });
+  req.body = { adId: String(order.ad), participantId: String(String(order.buyer) === req.user.id ? order.seller : order.buyer) };
+  return openAdConversation(req, res);
+}
+
+export async function requireSecureReviewOrder(req, res, next) {
+  const order = await Order.exists({ ...marketplaceOrderFilter(req.params.id), buyer: req.user.id, status: { $in: ["DELIVERED", "COMPLETED"] } });
+  if (!order) return res.status(404).json({ error: "لا يوجد طلب شراء مكتمل لهذا الحساب." });
+  req.params.targetId = req.params.id;
+  next();
+}
+
+export async function readSecureReceipt(req, res) {
+  const filename = req.params.filename;
+  if (!isSafePrivateFilename(filename) || !/\.(?:jpe?g|png|webp)$/i.test(filename)) return res.sendStatus(404);
+  const stored = `receipts/${filename}`;
+  const order = await Order.exists({ ...marketplaceOrderFilter(req.params.id), $and: [
+    { $or: [{ buyer: req.user.id }, { seller: req.user.id }] },
+    { $or: [{ "paymentDetails.payments.receiptImage": stored }, { "shippingDetails.shippingReceipt": stored }] },
+  ] });
+  if (!order) return res.sendStatus(404);
+  return res.sendFile(filename, { root: receiptsDir, acceptRanges: false,
+    headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } }, (error) => {
+    if (error && !res.headersSent) res.sendStatus(404);
+  });
+}
 
 export default router;

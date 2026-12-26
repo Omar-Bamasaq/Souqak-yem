@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "../api/axios.js";
 import { uploadsUrl } from "../lib/uploads.js";
@@ -14,6 +14,7 @@ export default function SecurePurchaseModal({ isOpen, onClose, ad }) {
   const [agreedTerms, setAgreedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const attempt = useRef(null);
   const api = useApi();
   const navigate = useNavigate();
 
@@ -33,6 +34,7 @@ export default function SecurePurchaseModal({ isOpen, onClose, ad }) {
   const totalAmount = Number(finalPrice) + (shippingPayer === "buyer" ? Number(shippingFee) : 0) + buyerProtectionFee;
 
   const handleSubmit = async () => {
+    if (attempt.current?.sending) return;
     if (!agreedTerms) {
       window.dispatchEvent(new CustomEvent("admin:toast", { 
         detail: { message: "يجب الموافقة على الشروط للمتابعة", type: "error" } 
@@ -42,7 +44,7 @@ export default function SecurePurchaseModal({ isOpen, onClose, ad }) {
 
     try {
       setLoading(true);
-      const res = await api.post("/orders", {
+      const body = {
         adId: ad._id,
         finalPrice: Number(finalPrice),
         shippingFee: shippingPayer === "buyer" ? Number(shippingFee) : 0,
@@ -51,7 +53,14 @@ export default function SecurePurchaseModal({ isOpen, onClose, ad }) {
         notes,
         agreedTerms,
         currency
-      });
+      };
+      const signature = JSON.stringify(body);
+      if (attempt.current?.signature !== signature) {
+        attempt.current = { signature, key: globalThis.crypto.randomUUID() };
+      }
+      attempt.current.sending = true;
+      const res = await api.post("/orders", { ...body, idempotencyKey: attempt.current.key });
+      attempt.current = null;
       
       setSuccess(true);
       window.dispatchEvent(new CustomEvent("admin:toast", { 
@@ -67,6 +76,7 @@ export default function SecurePurchaseModal({ isOpen, onClose, ad }) {
         detail: { message: err.response?.data?.error || "حدث خطأ أثناء إرسال الطلب", type: "error" } 
       }));
     } finally {
+      if (attempt.current) attempt.current.sending = false;
       setLoading(false);
     }
   };

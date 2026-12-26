@@ -20,6 +20,8 @@ import { AdGallery } from './AdGallery';
 import { AdReport } from './AdReport';
 import { ListingSocial } from './ListingSocial';
 import { ListingContacts } from './ListingContacts';
+import { SecurePurchase } from './SecureOrders';
+import { useAuth } from '../../auth/AuthProvider';
 import { CurrencyCalculator } from './CurrencyCalculator';
 import { AuctionDetails } from './AuctionDetails';
 import { FavoriteButton } from './Favorites';
@@ -158,6 +160,7 @@ export function AuctionsScreen() {
 
 export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
   const router = useRouter();
+  const { state } = useAuth();
   const { id: key } = useLocalSearchParams<{ id?: string }>();
   const value = typeof key === 'string' ? key : '';
   const { online } = useDataState();
@@ -226,6 +229,10 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
         </AppText>}
         {fresh && result.data.negotiable && <AppText color={colors.selected}>السعر قابل للتفاوض</AppText>}
         {fresh && <ListingContacts ad={result.data} />}
+        {fresh && result.data.adType === 'sell' && !result.data.storeProduct && !result.data.sold && result.data.sellerId &&
+          !(state.kind === 'authenticated' && state.user.id === result.data.sellerId) &&
+          !['الوظائف', 'الخدمات', 'طلب شراء', 'العقارات', 'المركبات'].includes(result.data.categories[0]?.name.trim() ?? '') &&
+          <SecurePurchase key={value} ad={result.data} />}
         {result.data.specifications.length > 0 && <>
           <AppText variant="subtitle">المواصفات</AppText>
           {result.data.specifications.map((item, index) => <View key={item.label + index}

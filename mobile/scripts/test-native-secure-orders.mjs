@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { createApiClient } from '../src/api/client.ts';
+
+const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
+const require = createRequire(new URL('../../backend/package.json', import.meta.url));
+const { MongoClient, ObjectId } = require('mongoose').mongo;
+
+test('secure orders enforce participants, protect receipts and claim each transition once', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  async function login(identifier, mode) {
+    return (await api.nativeLogin({ identifier, mode, password })).accessToken;
+  }
+  const buyer = await login('Nat-Member', 'identifier');
+  const seller = await login('nat004a-owner@example.invalid', 'email');
+  const outsider = await login('Nat-Family', 'identifier');
+  const sellerId = new ObjectId((await api.nativeMe(seller)).id);
+  const ad = new ObjectId();
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const db = mongo.db();
+  const orders = db.collection('orders');
+  const wallets = db.collection('wallets');
+  const original = await wallets.findOne({ user: sellerId });
+  t.after(async () => {
+    try {
+      for (const order of await orders.find({ ad }).toArray()) {
+        await db.collection('disputes').deleteMany({ order: order._id });
+        await db.collection('reviews').deleteMany({ orderId: order._id });
+        await db.collection('transactions').deleteMany({ order: order._id });
+        for (const { receiptImage } of order.paymentDetails?.payments ?? []) {
+          if (/^receipts\/[\w.-]+$/.test(receiptImage)) await rm(new URL(`../.expo/nat-003/server/uploads/${receiptImage}`, import.meta.url), { force: true });
+        }
+      }
+      await orders.deleteMany({ ad });
+      await db.collection('conversations').deleteMany({ adId: ad });
+      await db.collection('ads').deleteOne({ _id: ad });
+      if (original) await wallets.replaceOne({ user: sellerId }, original, { upsert: true });
+      else await wallets.deleteOne({ user: sellerId });
+    } finally { await mongo.close(); }
+  });
+  await db.collection('ads').insertOne({ _id: ad, title: 'Secure purchase fixture', status: 'approved', price: 50, currency: 'USD', userId: sellerId });
+  const request = { adId: String(ad), finalPrice: 50, currency: 'USD', shippingCurrency: 'USD', agreedTerms: true };
+  await assert.rejects(api.createSecureOrder(request, buyer), { status: 400 });
+  const body = { ...request, idempotencyKey: `fixture-${ad}` };
+  const [created, repeated] = await Promise.all([api.createSecureOrder(body, buyer), api.createSecureOrder(body, buyer)]);
+  assert.equal(created._id, repeated._id);
+  assert.equal(await orders.countDocuments({ ad }), 1);
+  const id = created._id;
+  const act = (action, payload, token) => api.actOnSecureOrder(id, action, payload, token);
+  await assert.rejects(api.createSecureOrder({ ...body, finalPrice: 51 }, buyer), { status: 409 });
+  await assert.rejects(api.secureOrder(id, outsider), { status: 403 });
+  await assert.rejects(api.secureOrderConversation(id, outsider), { status: 404 });
+  assert.equal(await api.secureOrderConversation(id, buyer), await api.secureOrderConversation(id, seller));
+  await assert.rejects(act('approve', {}, buyer), { status: 403 });
+  assert.equal((await act('approve', {}, seller)).status, 'AWAITING_PAYMENT');
+  await assert.rejects(act('reject', { reason: 'late' }, seller), { status: 400 });
+  const image = await require('sharp')({ create: { width: 48, height: 48, channels: 3, background: 'blue' } }).jpeg().toBuffer();
+  const payment = new FormData();
+  payment.append('bankName', 'Isolated fixture bank');
+  payment.append('transactionNumber', 'fixture-payment');
+  payment.append('paymentReceipt', new Blob([image], { type: 'image/jpeg' }), 'receipt.jpg');
+  const paid = await act('pay', payment, buyer);
+  assert.equal(paid.status, 'AWAITING_PAYMENT_CONFIRMATION');
+  const filename = paid.paymentDetails.payments[0].receiptImage.split('/').pop();
+  assert.match(await api.secureReceipt(id, filename, buyer), /^data:image\/jpeg;base64,/);
+  await assert.rejects(api.secureReceipt(id, filename, outsider), { status: 404 });
+  await assert.rejects(act('pay', payment, buyer), { status: 400 });
+  const shipping = new FormData();
+  shipping.append('company', 'Fixture');
+  shipping.append('trackingNumber', 'fixture-tracking');
+  await assert.rejects(act('ship', shipping, seller), { status: 400 });
+
+  // Establish the result of the existing admin payment review in the isolated replica.
+  await orders.updateOne({ _id: new ObjectId(id) }, { $set: { status: 'PAID_CONFIRMED' } });
+  await wallets.updateOne({ user: sellerId }, { $set: { balances: [{ currency: 'USD', pendingBalance: paid.sellerAmount, availableBalance: 0 }] } }, { upsert: true });
+  assert.equal((await act('ship', shipping, seller)).status, 'SHIPPED');
+  const delivery = await Promise.allSettled([act('confirm-delivery', {}, buyer), act('confirm-delivery', {}, buyer)]);
+  assert.equal(delivery.filter((entry) => entry.status === 'fulfilled').length, 1);
+  assert.ok(['DELIVERED', 'COMPLETED'].includes((await api.secureOrder(id, buyer)).status));
+  const balance = (await wallets.findOne({ user: sellerId })).balances[0];
+  assert.equal(balance.availableBalance, paid.sellerAmount);
+  assert.equal(balance.pendingBalance, 0);
+  const review = new FormData();
+  for (const [field, value] of Object.entries({ reliability: '5', communication: '4', deliverySpeed: '5', comment: 'Isolated secure order review' })) review.set(field, value);
+  await assert.rejects(act('review', review, seller), { status: 404 });
+  await act('review', review, buyer);
+  assert.equal((await api.secureOrder(id, buyer)).reviewed, true);
+  assert.ok((await api.secureOrders('seller', seller)).some(({ _id }) => _id === id));
+
+  const other = await api.createSecureOrder({ ...body, idempotencyKey: `fixture-dispute-${ad}` }, buyer);
+  await orders.updateOne({ _id: new ObjectId(other._id) }, { $set: { status: 'PAID_CONFIRMED' } });
+  const openDispute = (token) => api.actOnSecureOrder(other._id, 'dispute', { reason: 'Fixture dispute' }, token);
+  const disputes = await Promise.allSettled([openDispute(buyer), openDispute(seller)]);
+  assert.equal(disputes.filter((entry) => entry.status === 'fulfilled').length, 1);
+  assert.equal(await db.collection('disputes').countDocuments({ order: new ObjectId(other._id) }), 1);
+  assert.equal((await api.secureOrder(other._id, seller)).status, 'DISPUTED');
+});
