@@ -13,10 +13,11 @@ export default class AuditEngine {
     metadata = {},
     ipAddress = null,
     userAgent = null,
-    idempotencyKey = null
+    idempotencyKey = null,
+    session = null
   ) {
     try {
-      const auditEntry = await BrokerageAuditLog.create({
+      const auditEntry = new BrokerageAuditLog({
         actorId,
         actorType,
         entityType,
@@ -29,7 +30,7 @@ export default class AuditEngine {
         idempotencyKey: idempotencyKey || uuidv4(),
         metadata
       });
-      return auditEntry;
+      return await auditEntry.save({ session });
     } catch (err) {
       console.error("Failed to log audit entry:", err);
       throw err;

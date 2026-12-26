@@ -211,11 +211,14 @@ test('seller owns campaign writes and both parties complete a manual brokerage m
   const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
   const seller = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const broker = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
+  const buyer = (await api.nativeLogin({ identifier: 'Nat-Family', mode: 'identifier', password })).accessToken;
   const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
   const db = mongo.db();
   const settings = await db.collection('systemsettings').findOne({});
   const sellerId = new ObjectId((await api.nativeMe(seller)).id);
   const brokerId = new ObjectId((await api.nativeMe(broker)).id);
+  const buyerId = (await api.nativeMe(buyer)).id;
+  const originalBroker = await db.collection('brokerprofiles').findOne({ userId: brokerId });
   const adId = new ObjectId();
   const otherAdId = new ObjectId();
   const originalSeller = await db.collection('users').findOne({ _id: sellerId });
@@ -223,6 +226,10 @@ test('seller owns campaign writes and both parties complete a manual brokerage m
   t.after(async () => {
     try {
       if (campaignId) await db.collection('brokeragememberships').deleteMany({ campaignId: new ObjectId(campaignId) });
+      await db.collection('brokeragedeals').deleteMany({ adId });
+      await db.collection('brokerageevidences').deleteMany({ adId });
+      if (originalBroker) await db.collection('brokerprofiles').replaceOne({ _id: originalBroker._id }, originalBroker);
+      else await db.collection('brokerprofiles').deleteOne({ userId: brokerId });
       await db.collection('brokeragecampaigns').deleteMany({ adId: { $in: [adId, otherAdId] } });
       await db.collection('ads').deleteMany({ _id: { $in: [adId, otherAdId] } });
       await db.collection('users').updateOne({ _id: sellerId }, { $set: { role: originalSeller.role } });
@@ -252,4 +259,23 @@ test('seller owns campaign writes and both parties complete a manual brokerage m
   assert.equal((await api.brokerageAction('memberships/' + membership._id + '/approve', {}, seller)).state, 'ACTIVE');
   assert.equal((await api.brokerageAction('memberships/' + membership._id + '/withdraw', {}, broker)).state, 'WITHDRAWN');
   assert.equal((await api.brokerageAction('campaigns/' + campaignId + '/suspend', {}, seller)).state, 'SUSPENDED');
+  await api.brokerageAction('campaigns/' + campaignId + '/suspend', {}, seller);
+  const joined = await api.brokerageAction('campaigns/' + campaignId + '/join', {}, broker);
+  await api.brokerageAction('memberships/' + joined._id + '/approve', {}, seller);
+  await db.collection('brokeragememberships').updateOne({ _id: new ObjectId(joined._id) }, { $set: { createdAt: new Date(Date.now() - 24 * 3600_000) } });
+  const evidence = await api.brokerageAction('evidence', { adId: String(adId), type: 'REFERRAL_CODE_ENTERED', referralCode: joined.referralCode }, buyer);
+  assert.equal(evidence.state, 'VERIFIED');
+  await assert.rejects(api.brokerageRead('memberships/' + joined._id + '/evidence', buyer), { status: 403 });
+  const deal = await api.brokerageAction('deals', { adId: String(adId), buyerId, brokerProfileId: joined.brokerProfileId, finalAdPrice: 2000, primaryEvidenceId: evidence._id }, seller);
+  const base = 'deals/' + deal._id;
+  await assert.rejects(api.brokerageAction(base + '/confirm-broker', {}, buyer), { status: 400 });
+  await assert.rejects(api.brokerageAction(base + '/confirm-buyer', {}, buyer), { status: 400 });
+  assert.equal((await api.brokerageAction(base + '/confirm-broker', {}, broker)).state, 'PENDING_BUYER_CONFIRM');
+  await assert.rejects(api.brokerageAction(base + '/confirm-buyer', {}, seller), { status: 400 });
+  const before = await db.collection('brokerprofiles').findOne({ userId: brokerId });
+  const confirmations = await Promise.all(Array.from({ length: 3 }, () => api.brokerageAction(base + '/confirm-buyer', {}, buyer)));
+  assert.ok(confirmations.every(({ state }) => state === 'CONFIRMED'));
+  const profile = await db.collection('brokerprofiles').findOne({ userId: brokerId });
+  assert.equal(profile.successfulDealCount, before.successfulDealCount + 1);
+  assert.equal(await db.collection('brokerageauditlogs').countDocuments({ entityId: new ObjectId(deal._id), action: 'DEAL_CONFIRMED' }), 1);
 });

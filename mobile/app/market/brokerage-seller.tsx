@@ -36,6 +36,9 @@ function SellerCampaigns({ userId }: { userId: string }) {
   const [selected, setSelected] = useState('');
   const [page, setPage] = useState(1);
   const [reason, setReason] = useState('');
+  const [evidenceFor, setEvidenceFor] = useState('');
+  const [finalPrice, setFinalPrice] = useState('');
+  const [currency, setCurrency] = useState('YER_ADEN');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
@@ -45,6 +48,8 @@ function SellerCampaigns({ userId }: { userId: string }) {
     queryFn: ({ signal }) => session.read((token) => api.brokerageRead(`campaigns/${selected}/memberships?page=${page}`, token, signal)) });
   const rows = Array.isArray(campaigns.data) ? campaigns.data : [];
   const memberships = Array.isArray(members.data) ? members.data : [];
+  const evidence = useQuery({ queryKey: [...scope, 'evidence', evidenceFor], enabled: evidenceFor !== '',
+    queryFn: ({ signal }) => session.read((token) => api.brokerageRead(`memberships/${evidenceFor}/evidence`, token, signal)) });
 
   function change(key: keyof typeof blank, value: string) {
     setForm((current) => current && ({ ...current, [key]: value }));
@@ -107,13 +112,28 @@ function SellerCampaigns({ userId }: { userId: string }) {
         <AppText>{states.find((item) => item.id === row.state)?.name ?? text(row.state)}</AppText>
         <AppButton label="تعديل" tone="secondary" disabled={busy} onPress={() => setForm({ ...blank, id, type: text(row.type), rewardType: text(row.rewardType), rewardValue: text(row.rewardValue), rewardCurrency: text(row.rewardCurrency), expiresAt: text(row.expiresAt).slice(0, 10), maxBrokerCount: text(row.maxBrokerCount), state: text(row.state) })} />
         {row.state === 'ACTIVE' && <AppButton label="تعليق الحملة" tone="secondary" disabled={busy} onPress={() => void send(`campaigns/${id}/suspend`, {})} />}
-        <AppButton label="إدارة العضويات" tone="secondary" disabled={busy} onPress={() => { setSelected(id); setPage(1); setReason(''); }} />
+        <AppButton label="إدارة العضويات" tone="secondary" disabled={busy} onPress={() => { setSelected(id); setPage(1); setReason(''); setEvidenceFor(''); }} />
         {selected === id && <>
           {members.isPending && <LoadingState />}
           {members.isError && <AppButton label="أعد تحميل العضويات" onPress={() => void members.refetch()} />}
           {members.isSuccess && memberships.length === 0 && <AppText>لا توجد عضويات في هذه الصفحة.</AppText>}
           {memberships.map((member) => <AppCard key={text(member._id)}>
             <AppText>{text(nested(nested(member.brokerProfileId).userId).name) || 'وسيط'} · {text(member.state)}</AppText>
+            <AppButton label="عرض الأدلة" tone="secondary" disabled={busy} onPress={() => { setEvidenceFor(text(member._id)); setFinalPrice(''); }} />
+            {evidenceFor === member._id && <>
+              {evidence.isPending && <LoadingState />}
+              {evidence.isError && <AppButton label="أعد تحميل الأدلة" onPress={() => void evidence.refetch()} />}
+              {Array.isArray(evidence.data) && evidence.data.length === 0 && <AppText>لا توجد أدلة.</AppText>}
+              {Array.isArray(evidence.data) && evidence.data.length > 0 && <>
+                <AppInput label="السعر النهائي" keyboardType="decimal-pad" value={finalPrice} onChangeText={setFinalPrice} editable={!busy} />
+                <AppInput label="عملة السعر" value={currency} onChangeText={setCurrency} editable={!busy} />
+                {evidence.data.map((item) => <AppCard key={text(item._id)}>
+                  <AppText>{text(nested(item.buyerId).name) || 'المشتري'} · {text(item.state)}</AppText>
+                  {item.state === 'VERIFIED' && ['ACTIVE', 'AUTO_ACTIVE'].includes(text(member.state)) && <AppButton label="إنشاء صفقة بهذا الدليل" disabled={busy || !finalPrice.trim() || !Number.isFinite(Number(finalPrice)) || Number(finalPrice) < 0 || !currency.trim()}
+                    onPress={() => void send('deals', { adId: text(nested(row.adId)._id), brokerProfileId: text(nested(member.brokerProfileId)._id), buyerId: text(nested(item.buyerId)._id), finalAdPrice: Number(finalPrice), finalAdCurrency: currency.trim(), primaryEvidenceId: text(item._id) })} />}
+                </AppCard>)}
+              </>}
+            </>}
             {member.state === 'REQUEST_SENT' && <>
               <AppButton label="قبول" disabled={busy} onPress={() => void send(`memberships/${text(member._id)}/approve`, {})} />
               <AppInput label="سبب الرفض (اختياري)" value={reason} onChangeText={setReason} editable={!busy} />

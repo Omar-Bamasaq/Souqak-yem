@@ -274,7 +274,7 @@ export default class BrokerageEngine {
 
     // Find membership by referral code (if present in metadata)
     if (metadata.referralCode) {
-      membership = await BrokerageMembership.findOne({ referralCode: metadata.referralCode });
+      membership = await BrokerageMembership.findOne({ referralCode: metadata.referralCode, campaignId: campaign._id, state: { $in: ["ACTIVE", "AUTO_ACTIVE"] } });
     }
 
     if (!membership) return null;
@@ -313,7 +313,7 @@ export default class BrokerageEngine {
   }
 
   static async createDeal(adId, sellerId, brokerId, buyerId, finalAdPrice, finalAdCurrency, primaryEvidenceId = null) {
-    const campaign = await BrokerageCampaign.findOne({ adId, state: "ACTIVE" });
+    const campaign = await BrokerageCampaign.findOne({ adId, sellerId, state: "ACTIVE" });
     if (!campaign) throw new Error("Active campaign not found for this ad");
 
     const membership = await BrokerageMembership.findOne({
@@ -322,6 +322,9 @@ export default class BrokerageEngine {
       state: { $in: ["ACTIVE", "AUTO_ACTIVE"] }
     });
     if (!membership) throw new Error("Broker not a member of this campaign");
+    if (primaryEvidenceId && !(await BrokerageEvidence.exists({ _id: primaryEvidenceId, adId, buyerId, membershipId: membership._id, state: "VERIFIED" }))) {
+      throw new Error("Evidence does not match this deal");
+    }
 
     // Check if deal already exists for this ad
     const existingDeal = await BrokerageDeal.findOne({ adId });
@@ -363,65 +366,49 @@ export default class BrokerageEngine {
   }
 
   static async confirmDealAsBroker(dealId, brokerUserId) {
-    const deal = await BrokerageDeal.findById(dealId).populate("brokerProfileId");
-    if (!deal) throw new Error("Deal not found");
-    if (String(deal.brokerProfileId.userId) !== String(brokerUserId)) {
-      throw new Error("Not authorized to confirm this deal");
-    }
+    return BrokerageDeal.db.transaction(async session => {
+      const deal = await BrokerageDeal.findById(dealId).session(session).populate("brokerProfileId");
+      if (!deal) throw new Error("Deal not found");
+      if (String(deal.brokerProfileId?.userId) !== String(brokerUserId)) {
+        throw new Error("Not authorized to confirm this deal");
+      }
+      if (deal.brokerConfirmedAt) return { deal, changed: false };
 
-    DealStateMachine.transition(deal, "PENDING_BUYER_CONFIRM");
-    deal.brokerConfirmedAt = new Date();
-    await deal.save();
-
-    await AuditEngine.log(
-      brokerUserId,
-      "USER",
-      "BrokerageDeal",
-      deal._id,
-      "DEAL_PENDING_BUYER_CONFIRM",
-      { state: "PENDING_BROKER_CONFIRM" },
-      { state: "PENDING_BUYER_CONFIRM" }
-    );
-
-    return deal;
+      DealStateMachine.transition(deal, "PENDING_BUYER_CONFIRM");
+      deal.brokerConfirmedAt = new Date();
+      await deal.save({ session });
+      await AuditEngine.log(brokerUserId, "USER", "BrokerageDeal", deal._id, "DEAL_PENDING_BUYER_CONFIRM",
+        { state: "PENDING_BROKER_CONFIRM" }, { state: deal.state }, {}, null, null, null, session);
+      return { deal, changed: true };
+    });
   }
 
   static async confirmDealAsBuyer(dealId, buyerUserId) {
-    const deal = await BrokerageDeal.findById(dealId).populate("membershipId adId brokerProfileId");
-    if (!deal) throw new Error("Deal not found");
-    if (String(deal.buyerId) !== String(buyerUserId)) {
-      throw new Error("Not authorized to confirm this deal");
-    }
+    const result = await BrokerageDeal.db.transaction(async session => {
+      const deal = await BrokerageDeal.findById(dealId).session(session).populate("membershipId");
+      if (!deal) throw new Error("Deal not found");
+      if (String(deal.buyerId) !== String(buyerUserId)) throw new Error("Not authorized to confirm this deal");
+      if (deal.buyerConfirmedAt) return { deal, changed: false };
 
-    DealStateMachine.transition(deal, "CONFIRMED");
-    deal.buyerConfirmedAt = new Date();
-    await deal.save();
+      const previousState = deal.state;
+      DealStateMachine.transition(deal, "CONFIRMED");
+      deal.buyerConfirmedAt = new Date();
+      const campaign = await BrokerageCampaign.findById(deal.membershipId?.campaignId).session(session);
+      if (!campaign) throw new Error("Campaign not found");
+      CampaignStateMachine.transition(campaign, "DEAL_CONFIRMED");
 
-    // Update campaign state
-    const campaign = await BrokerageCampaign.findById(deal.membershipId.campaignId);
-    CampaignStateMachine.transition(campaign, "DEAL_CONFIRMED");
-    await campaign.save();
-
-    // Update broker profile
-    const brokerProfile = await BrokerProfile.findById(deal.brokerProfileId._id);
-    brokerProfile.successfulDealCount += 1;
-    brokerProfile.lastActiveAt = new Date();
-    await brokerProfile.save();
-
-    // Update reputation
-    await ReputationEngine.calculateReputation(brokerProfile.userId);
-
-    await AuditEngine.log(
-      buyerUserId,
-      "USER",
-      "BrokerageDeal",
-      deal._id,
-      "DEAL_CONFIRMED",
-      { state: "PENDING_BUYER_CONFIRM" },
-      { state: "CONFIRMED" }
-    );
-
-    return deal;
+      await deal.save({ session });
+      await campaign.save({ session });
+      const broker = await BrokerProfile.findByIdAndUpdate(deal.brokerProfileId, {
+        $inc: { successfulDealCount: 1 }, $set: { lastActiveAt: new Date() }
+      }, { session });
+      if (!broker) throw new Error("Broker profile not found");
+      await AuditEngine.log(buyerUserId, "USER", "BrokerageDeal", deal._id, "DEAL_CONFIRMED",
+        { state: previousState }, { state: deal.state }, {}, null, null, null, session);
+      return { deal, changed: true, brokerUserId: broker.userId };
+    });
+    if (result.changed) await ReputationEngine.calculateReputation(result.brokerUserId).catch(error => console.error("Broker reputation refresh failed:", error));
+    return result;
   }
 
   static _getEvidenceRank(evidenceType) {

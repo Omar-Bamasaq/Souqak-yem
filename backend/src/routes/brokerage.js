@@ -469,9 +469,10 @@ const createEvidenceSchema = Joi.object({
   notes: Joi.string().max(500).optional()
 });
 
-router.post("/evidence", auth, checkBrokerageEnabled, validateBody(createEvidenceSchema), async (req, res) => {
+registerBrokerageRoute("post", "/evidence", checkBrokerageEnabled, validateBody(createEvidenceSchema), async (req, res) => {
   try {
-    const { adId, type, referralCode, metadata, notes } = req.body;
+    const { adId, type, referralCode, metadata } = req.body;
+    if (req.account && (type !== "REFERRAL_CODE_ENTERED" || !referralCode || metadata)) return res.status(400).json({ error: "Invalid Native referral evidence" });
     const evidence = await BrokerageEngine.trackEvidence(
       adId, 
       req.user.id, 
@@ -488,7 +489,7 @@ router.post("/evidence", auth, checkBrokerageEnabled, validateBody(createEvidenc
   }
 });
 
-router.get("/memberships/:id/evidence", auth, async (req, res) => {
+registerBrokerageRoute("get", "/memberships/:id/evidence", async (req, res) => {
   try {
     const membership = await BrokerageMembership.findById(req.params.id);
     if (!membership) return res.status(404).json({ error: "Membership not found" });
@@ -530,7 +531,7 @@ const createDealSchema = Joi.object({
   primaryEvidenceId: Joi.string().length(24).hex().optional()
 });
 
-router.post("/deals", auth, requireRole(["seller"]), checkBrokerageEnabled, validateBody(createDealSchema), async (req, res) => {
+registerBrokerageRoute("post", "/deals", requireRole(["seller"]), checkBrokerageEnabled, validateBody(createDealSchema), async (req, res) => {
   try {
     const deal = await BrokerageEngine.createDeal(
       req.body.adId,
@@ -646,9 +647,10 @@ router.get("/deals/:id", auth, async (req, res) => {
   }
 });
 
-router.patch("/deals/:id/confirm-broker", auth, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
+registerBrokerageRoute("patch", "/deals/:id/confirm-broker", validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
   try {
-    const deal = await BrokerageEngine.confirmDealAsBroker(req.params.id, req.user.id);
+    const { deal, changed } = await BrokerageEngine.confirmDealAsBroker(req.params.id, req.user.id);
+    if (!changed) return res.json(deal);
     // Populate to get buyer and ad info
     const populatedDeal = await BrokerageDeal.findById(deal._id)
       .populate("adId");
@@ -670,9 +672,10 @@ router.patch("/deals/:id/confirm-broker", auth, validateParams(Joi.object({ id: 
   }
 });
 
-router.patch("/deals/:id/confirm-buyer", auth, validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
+registerBrokerageRoute("patch", "/deals/:id/confirm-buyer", validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })), async (req, res) => {
   try {
-    const deal = await BrokerageEngine.confirmDealAsBuyer(req.params.id, req.user.id);
+    const { deal, changed } = await BrokerageEngine.confirmDealAsBuyer(req.params.id, req.user.id);
+    if (!changed) return res.json(deal);
     // Populate to get all parties and ad info
     const populatedDeal = await BrokerageDeal.findById(deal._id)
       .populate("brokerProfileId")
