@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
 import type { decodeNotification } from '../../api/notifications';
 import { useAuth } from '../../auth/AuthProvider';
+import { Badge } from '../../components/Badge';
 import { AppButton } from '../../components/AppButton';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
@@ -116,6 +117,7 @@ function NotificationList({ userId }: { userId: string }) {
         : query.isPending ? <LoadingState /> : <AppText>لا توجد إشعارات.</AppText>}
       renderItem={({ item }) => <View style={[styles.row, { backgroundColor: item.read ? colors.surface : colors.tint }]}>
         <Pressable accessibilityRole="button" onPress={() => void open(item)} style={styles.copy}>
+          {!item.read && <Badge label="غير مقروء" />}
           <AppText variant="label">{item.title}</AppText>
           <AppText>{item.body}</AppText>
           {item.created && <AppText variant="caption" color={colors.muted}>{new Date(item.created).toLocaleString('ar')}</AppText>}
@@ -123,7 +125,10 @@ function NotificationList({ userId }: { userId: string }) {
         {!item.read && <AppButton label="تحديد كمقروء" tone="secondary" disabled={busy || online === false}
           onPress={() => void act('read', item.id)} />}
         <AppButton label="حذف الإشعار" tone="secondary" disabled={busy || online === false}
-          onPress={() => void act('delete', item.id)} />
+          onPress={() => Alert.alert('حذف الإشعار؟', item.title, [
+            { text: 'إلغاء', style: 'cancel' },
+            { text: 'حذف', style: 'destructive', onPress: () => void act('delete', item.id) },
+          ])} />
       </View>} />
   </SafeAreaView>;
 }

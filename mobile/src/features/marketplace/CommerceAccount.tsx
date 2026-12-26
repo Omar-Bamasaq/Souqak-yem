@@ -36,6 +36,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
     queryFn: ({ signal }) => session.read((bearer) => referrals ? api.referralCommissions(page, bearer, signal) : api.walletHistory(bearer, signal)) });
   const overview = referrals ? summary : wallet;
   const [showInvitees, setShowInvitees] = useState(false);
+  const [walletView, setWalletView] = useState<'history' | 'withdrawals'>('history');
   const invitees = useQuery({ queryKey: [...key, 'invitees'], enabled: enabled && referrals && showInvitees,
     queryFn: ({ signal }) => session.read((token) => api.referralRelationships(token, signal)) });
   const withdrawals = useQuery({ queryKey: [...key, 'withdrawals'], enabled: enabled && !referrals,
@@ -45,7 +46,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
   const shareable = /^https:\/\/souqak-yem\.com\/r\/[A-Za-z0-9_-]+$/.test(url);
   return <AppScreen standalone>
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">{referrals ? 'سفراء سوقك' : 'المحفظة'}</AppText>
+    <AppText variant="title" accessibilityRole="header">{referrals ? 'سفراء سوقك' : 'المحفظة'}</AppText>
     {!userId ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض بيانات حسابك.</AppText> : <>
       {overview.isPending ? <LoadingState /> : overview.isError ? <ErrorState title="تعذر التحميل" description="حاول مرة أخرى." onRetry={() => void overview.refetch()} /> : null}
       {referrals && summary.data ? <AppCard>
@@ -65,20 +66,32 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
           <AppText>{label(row.createdAt).slice(0, 10)} · {label(row.status) === 'ACTIVE' ? 'نشط' : label(row.status)}</AppText>
         </AppCard>) : <AppText>لا توجد إحالات مسجلة.</AppText> : null}
       </> : null}
+      {!referrals && <AppText variant="subtitle" accessibilityRole="header">الأرصدة حسب العملة</AppText>}
       {wallet.data?.map((balance) => <AppCard key={label(balance.currency)}>
         <AppText variant="subtitle">{label(balance.currency)}</AppText>
         <AppText>المتاح {amount(balance.availableBalance)}</AppText>
         <AppText>المعلق {amount(balance.pendingBalance)}</AppText>
       </AppCard>)}
       {!referrals ? <>
-        <AppButton label="طلب سحب" onPress={() => { setWithdrawalOpen(true); setWithdrawalSent(false); }} />
+        <AppButton label="طلب سحب" onPress={() => { setWithdrawalOpen(true); setWithdrawalSent(false); setWalletView('withdrawals'); }} />
         {withdrawalSent ? <AppText accessibilityRole="alert">تم تسجيل طلب السحب.</AppText> : null}
-        <AppText variant="subtitle">طلبات السحب</AppText>
-        {withdrawals.isError ? <ErrorState title="تعذر تحميل طلبات السحب" description="حاول مرة أخرى." onRetry={() => void withdrawals.refetch()} /> : null}
-        {withdrawals.data?.map((row) => <AppCard key={label(row._id)}>
-          <AppText>{amount(row.amount)} {label(row.currency)} · {status[label(row.status)] ?? label(row.status)}</AppText>
-          <AppText>{label(row.createdAt).slice(0, 10)} {label(row.adminNotes)}</AppText>
-        </AppCard>)}
+        <AppCard>
+          <AppText variant="subtitle" accessibilityRole="header">سجل المحفظة</AppText>
+          <AppButton label="سجل العمليات" tone={walletView === 'history' ? 'primary' : 'secondary'}
+            onPress={() => setWalletView('history')} />
+          <AppButton label="طلبات السحب" tone={walletView === 'withdrawals' ? 'primary' : 'secondary'}
+            onPress={() => setWalletView('withdrawals')} />
+        </AppCard>
+        {walletView === 'withdrawals' && <>
+          {withdrawals.isPending && <LoadingState />}
+          {withdrawals.isError && <ErrorState title="تعذر تحميل طلبات السحب" description="حاول مرة أخرى."
+            onRetry={() => void withdrawals.refetch()} />}
+          {withdrawals.isSuccess && !withdrawals.data.length && <AppText>لا توجد طلبات سحب.</AppText>}
+          {withdrawals.data?.map((row) => <AppCard key={label(row._id)}>
+            <AppText>{amount(row.amount)} {label(row.currency)} · {status[label(row.status)] ?? label(row.status)}</AppText>
+            <AppText>{label(row.createdAt).slice(0, 10)} {label(row.adminNotes)}</AppText>
+          </AppCard>)}
+        </>}
         {withdrawalOpen && userId ? <AppModal open title="طلب سحب" onClose={() => setWithdrawalOpen(false)}>
           <WalletWithdrawal userId={userId} balances={wallet.data ?? []} completed={() => {
             setWithdrawalOpen(false); setWithdrawalSent(true);
@@ -86,13 +99,15 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
           }} />
         </AppModal> : null}
       </> : null}
-      <AppText variant="subtitle">{referrals ? 'سجل العمولات' : 'سجل العمليات'}</AppText>
+      {(referrals || walletView === 'history') && <>
+      <AppText variant="subtitle" accessibilityRole="header">{referrals ? 'سجل العمولات' : 'سجل العمليات'}</AppText>
       {history.isPending ? <LoadingState /> : history.isError ? <ErrorState title="تعذر تحميل السجل" description="حاول مرة أخرى." onRetry={() => void history.refetch()} /> : history.data?.length === 0 ? <AppText>لا توجد عمليات في هذه الصفحة.</AppText> : null}
       {history.data?.map((row) => <AppCard key={label(row._id)}>
         <AppText>{amount(referrals ? row.commissionAmount : row.amount)} {label(row.currency)}</AppText>
         <AppText>{label(row.description) || label(row.platformRevenueType) || label(row.type)}</AppText>
         <AppText>{status[label(row.status)] ?? label(row.status)} · {label(row.createdAt).slice(0, 10)}</AppText>
       </AppCard>)}
+      </>}
       {referrals && page > 1 ? <AppButton label="السابق" tone="secondary" onPress={() => setPage(page - 1)} /> : null}
       {referrals && history.data?.length === 20 ? <AppButton label="التالي" tone="secondary" onPress={() => setPage(page + 1)} /> : null}
     </>}

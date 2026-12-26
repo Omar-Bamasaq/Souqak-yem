@@ -43,21 +43,34 @@ function ConversationList({ userId }: { userId: string }) {
   const { colors } = useAppTheme();
   const { online } = useDataState();
   const focused = useScreenFocused();
+  const [search, setSearch] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const query = useQuery({
     queryKey: listKey(userId), enabled: focused && online !== false, refetchInterval: focused && !liveMessages ? 15_000 : false,
     queryFn: ({ signal }) => session.read((token) => api.conversations(token, signal)),
   });
+  const term = search.trim().toLocaleLowerCase('ar');
+  const visible = (query.data ?? []).filter((item) => (!unreadOnly || item.unread > 0)
+    && (!term || [item.title, item.listing, item.preview].some((text) => text?.toLocaleLowerCase('ar').includes(term))));
   return <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
-    <FlatList data={query.data ?? []} keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
+    <FlatList data={visible} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
       refreshing={query.isRefetching} onRefresh={() => { if (online !== false) void query.refetch(); }}
       ListHeaderComponent={<View style={{ gap: space.sm }}>
         <AppText variant="title" accessibilityRole="header">المحادثات</AppText>
+        <AppInput label="البحث في المحادثات" placeholder="اسم الطرف أو الإعلان" value={search}
+          onChangeText={setSearch} icon="search-outline" maxLength={100} />
+        <AppButton label={unreadOnly ? 'عرض جميع المحادثات' : 'عرض غير المقروءة'} icon="mail-unread-outline"
+          tone={unreadOnly ? 'primary' : 'secondary'} onPress={() => setUnreadOnly((current) => !current)} />
         <AppButton label="رسائل الإدارة" tone="secondary" onPress={() => router.push('/market/admin-inbox')} />
+        <AppButton label="الدعم الفني" tone="secondary" onPress={() => router.push('/support')} />
       </View>}
       ListEmptyComponent={online === false || query.isError
         ? <ErrorState title="تعذّر تحميل المحادثات" description="تحقق من الاتصال ثم أعد المحاولة."
           onRetry={online === false ? undefined : () => void query.refetch()} />
-        : query.isPending ? <LoadingState /> : <AppText>لا توجد محادثات.</AppText>}
+        : query.isPending ? <LoadingState /> : query.data?.length ? <View style={{ gap: space.sm }}>
+          <AppText>لا توجد محادثات مطابقة.</AppText>
+          <AppButton label="مسح البحث والفلاتر" tone="secondary" onPress={() => { setSearch(''); setUnreadOnly(false); }} />
+        </View> : <AppText>لا توجد محادثات.</AppText>}
       renderItem={({ item }) => <Pressable accessibilityRole="link"
         style={[styles.bubble, { backgroundColor: colors.surface }]}
         onPress={() => router.push({ pathname: '/market/conversation/[id]', params: { id: item.id, title: item.title } })}>
