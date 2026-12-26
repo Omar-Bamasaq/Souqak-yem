@@ -6,6 +6,7 @@ import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
+import { auctionBidPipeline } from "./auctions.js";
 import { listNativeAdminMessages, markNativeAdminMessageRead } from "./adminMessages.js";
 import { previewStoreDesign, publishStoreDesign, readStoreDesign, saveStoreDesign, StoreDesignError } from "../services/storeDesigns.js";
 import { createStoreDesignRouters } from "./storeDesigns.js";
@@ -149,7 +150,7 @@ const requireSession = safe(async (req, res, next) => {
     return fail(res, 401, "SESSION_REVOKED");
   }
   const user = await User.findById(claims.id)
-    .select("name email phone phoneVerifiedAt role isDisabled isDeleted mustResetPassword temporaryPassword").lean();
+    .select("name email phone phoneVerifiedAt role isDisabled isDeleted mustResetPassword temporaryPassword verificationStatus verificationExpiryDate").lean();
   if (!user || user.isDisabled || user.isDeleted) return fail(res, 403, "ACCOUNT_UNAVAILABLE");
   if (user.mustResetPassword || user.temporaryPassword) return fail(res, 403, "PASSWORD_RESET_REQUIRED");
   req.user = { id: claims.id };
@@ -217,6 +218,7 @@ router.use("/studio-assets", (req, res, next) => {
 });
 router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, validateAdReport, reportAd);
 router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, validateAdComment, postNativeAdComment);
+router.post("/auctions/:id/bids", requireSession, ...auctionBidPipeline);
 router.post("/ads/:id/contact-click", requireSession, resourceId,
   body(z.strictObject({ type: z.enum(["phone", "whatsapp"]) })), trackNativeAdContact);
 router.get("/conversations", requireSession, listConversations);

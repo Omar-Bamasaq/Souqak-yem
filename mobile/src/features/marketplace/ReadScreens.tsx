@@ -21,6 +21,7 @@ import { AdReport } from './AdReport';
 import { ListingSocial } from './ListingSocial';
 import { ListingContacts } from './ListingContacts';
 import { CurrencyCalculator } from './CurrencyCalculator';
+import { AuctionDetails } from './AuctionDetails';
 import { FavoriteButton } from './Favorites';
 import { OpenListingConversation } from '../messages/Conversations';
 import { MarketplaceFeed } from './HomeScreen';
@@ -165,6 +166,7 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
   const { colors } = useAppTheme();
   const query = useQuery({
     queryKey: [...readKey, kind, value], enabled: focused && online !== false, staleTime: 30_000,
+    refetchInterval: kind === 'auction' && focused && online !== false ? 15_000 : false,
     queryFn: async ({ signal }) => {
       if (kind === 'ad') return { kind, data: await api.ad(value, signal) } as const;
       return { kind, data: await api.auction(value, signal) } as const;
@@ -186,8 +188,7 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
       ? result.data.onContact ? 'السعر عند التواصل' : marketMoney(result.data.price, result.data.currency)
       : marketMoney(result.data.amount, result.data.currency);
     body = <>
-      {result.kind === 'ad' ? <AdGallery key={value} images={data.images} title={data.title} />
-        : <View style={styles.detailPhoto}><MarketImage image={data.images[0]} full /></View>}
+      <AdGallery key={value} images={data.images} title={data.title} />
       {fresh && money ? <AppText variant="subtitle" color={colors.selected}>{money}</AppText> : null}
       {data.location ? <AppText color={colors.muted}>{data.location}</AppText> : null}
       {result.kind === 'auction' && fresh && <AppText color={colors.warning}>
@@ -195,6 +196,7 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
           ? `ينتهي خلال ${auctionTime(result.data.endAt, now)}` : 'موعد المزاد لم يبدأ بعد'}
       </AppText>}
       {data.description ? <AppText>{data.description}</AppText> : null}
+      {result.kind === 'auction' && <AuctionDetails key={value} auction={result.data} fresh={fresh} now={now} refresh={query.refetch} />}
       {result.kind === 'ad' && <>
         {fresh && !result.data.onContact && result.data.price !== null && result.data.currency &&
           <CurrencyCalculator key={`${value}:${result.data.price}:${result.data.currency}`}
@@ -278,7 +280,6 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1, minWidth: 0 },
   back: { width: size.touch, height: size.touch, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center' },
-  detailPhoto: { width: '100%', aspectRatio: 1.45, borderRadius: radius.card, overflow: 'hidden' },
   sellerPhoto: { width: size.touch, height: size.touch, borderRadius: radius.round, overflow: 'hidden' },
   catalog: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   catalogItem: { flexBasis: '47%', flexGrow: 1 },

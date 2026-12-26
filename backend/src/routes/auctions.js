@@ -188,7 +188,7 @@ function cleanupPrivateAuctionDocument(req, res, next) {
 
 function requireCurrentVerification(message) {
   return (req, res, next) => {
-    if (!isUserVerificationCurrent(req.user)) {
+    if (!isUserVerificationCurrent(req.nativeAccount ? req.account : req.user)) {
       return res.status(403).json({
         error: message,
         code: "AUCTION_VERIFICATION_REQUIRED"
@@ -1280,9 +1280,7 @@ router.post(
   }
 );
 
-router.post(
-  "/:id/bids",
-  auth,
+export const auctionBidPipeline = [
   requireCurrentVerification("يجب أن يكون حسابك موثقًا وساري التوثيق للمزايدة."),
   bidRateLimit,
   auctionIdParams,
@@ -1301,6 +1299,8 @@ router.post(
       sendError(res, error);
     }
   }
-);
+];
+
+router.post("/:id/bids", auth, ...auctionBidPipeline);
 
 export default router;

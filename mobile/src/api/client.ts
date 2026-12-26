@@ -190,6 +190,10 @@ export function createApiClient({
       read('/api/auctions?status=live&sort=endingSoon&page=1&pageSize=50', decodeAuctions, signal),
     auction: (id: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auctions/${id}`, decodeAuctionDetail, signal) : Promise.reject(new ApiError('missing')),
+    placeAuctionBid: (id: string, amount: string, idempotencyKey: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/auctions/${id}/bids`, (value) => {
+        if (!asRecord(value)) throw new Error('Invalid bid acknowledgement');
+      }, signal, false, { bearer, body: { amount, idempotencyKey } }) : Promise.reject(new ApiError('missing')),
     campaigns: (position: CampaignPosition, signal?: AbortSignal) =>
       read(`/api/purchase-requests/campaigns?position=${position}`, decodeCampaigns, signal),
     categories: (signal?: AbortSignal) => read('/api/categories/main', decodeCategories, signal),

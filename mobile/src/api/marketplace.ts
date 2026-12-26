@@ -268,7 +268,22 @@ export function decodeAuctions(value: unknown) {
   return list(asRecord(value)?.items, decodeAuction, 50);
 }
 export function decodeAuctionDetail(value: unknown) {
-  return decodeAuction(asRecord(value)?.auction);
+  const data = asRecord(value);
+  const raw = asRecord(data?.auction);
+  const auction = decodeAuction(raw);
+  const money = (value: unknown) => typeof value === 'string' && /^\d{1,18}(\.\d{1,8})?$/.test(value) ? value : number(value);
+  return { ...auction, startsAt: date(raw?.startAt), starting: money(raw?.startingPrice), increment: money(raw?.minimumIncrement),
+    minimumBid: money(raw?.minimumBidAmount), bidCount: number(raw?.bidCount),
+    category: named(raw?.category), seller: named(raw?.seller), condition: str(raw?.itemCondition, 2000),
+    defects: str(raw?.defectsNotes, 2000), delivery: str(raw?.deliveryDetails, 2000),
+    winner: named({ name: asRecord(raw?.winner)?.label }),
+    bids: Array.isArray(data?.bids) ? data.bids.slice(0, 50).flatMap((item) => {
+      const bid = asRecord(item);
+      const sequence = number(bid?.sequence);
+      const amount = money(bid?.amount);
+      return sequence !== null && amount !== null
+        ? [{ sequence, amount, label: str(bid?.bidderLabel), at: date(bid?.createdAt) }] : [];
+    }) : [] };
 }
 
 export function decodeCampaigns(value: unknown) {
