@@ -18,5 +18,9 @@
   {
     "name": "dark-search",
     "ok": true
+  },
+  {
+    "name": "governorate-and-city",
+    "ok": true
   }
 ]

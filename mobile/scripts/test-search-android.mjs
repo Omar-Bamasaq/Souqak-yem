@@ -70,6 +70,23 @@ try {
    await capture(scheme+'-category-results');
   });
  }
+ await check('governorate-and-city',async()=>{
+  await route('search');
+  if (!xml().includes('إخفاء الفلاتر')) tap('الفلاتر');
+  tap('المحافظة');
+  tap('عدن');
+  await wait(900);
+  tap('المدينة');
+  tap('كريتر');
+  tap('عرض النتائج');
+  await wait(1400);
+  assert.match(xml(),/إزالة المحافظة/);
+  assert.match(xml(),/إزالة المدينة/);
+  await capture('dark-location-results');
+  tap('إزالة المحافظة');
+  await wait(900);
+  assert.doesNotMatch(xml(),/إزالة المدينة/);
+ });
  await check('search-empty-and-sort',async()=>{
   await route('search');
   tap('عبارة البحث','android.widget.EditText');
