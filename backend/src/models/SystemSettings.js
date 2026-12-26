@@ -114,8 +114,8 @@ SystemSettingsSchema.index(
   { unique: true, partialFilterExpression: { singletonKey: { $type: "string" } } }
 );
 
-SystemSettingsSchema.statics.getSettings = async function() {
-  const existing = await this.findOne({});
+SystemSettingsSchema.statics.getSettings = async function(session) {
+  const existing = await this.findOne({}).session(session ?? null);
   if (existing) return existing;
 
   throw new Error("System settings have not been initialized; run the approved prelaunch settings initializer.");

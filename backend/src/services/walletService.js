@@ -222,12 +222,12 @@ export const releaseBalance = async (
 /**
  * خصم رصيد متاح عند طلب السحب
  */
-export const deductAvailableBalance = async (userId, amount, description, currency = "YER") => {
+export const deductAvailableBalance = async (userId, amount, description, currency = "YER", { session: existingSession, withdrawalId } = {}) => {
   try {
     const numAmount = Number(amount);
     if (isNaN(numAmount) || numAmount <= 0) throw new Error("المبلغ غير صالح");
 
-    return await withFinancialTransaction(async (session) => {
+    return await inFinancialTransaction(existingSession, async (session) => {
       const wallet = await getWalletInSession(userId, session);
       const balance = wallet.balances.find((item) => item.currency === currency);
       if (!balance || balance.availableBalance < numAmount) {
@@ -242,6 +242,7 @@ export const deductAvailableBalance = async (userId, amount, description, curren
         amount: -numAmount,
         currency,
         balanceType: "available",
+        ...(withdrawalId ? { withdrawalId } : {}),
         description: description || "عملية سحب رصيد",
         status: "PENDING"
       }], { session });

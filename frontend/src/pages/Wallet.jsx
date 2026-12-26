@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useApi } from "../api/axios.js";
 import { useGovernorates } from "../hooks/useGovernorates.js";
 import LoadingSpinner from "../components/LoadingSpinner.jsx";
@@ -27,6 +27,7 @@ export default function Wallet() {
 
   // Withdrawal State
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const withdrawalAttempt = useRef(null);
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawCurrency, setWithdrawCurrency] = useState("");
   const [receiptType, setReceiptType] = useState("bank_account"); // 'bank_account' or 'exchange_transfer'
@@ -151,6 +152,7 @@ export default function Wallet() {
   };
 
   const handleWithdraw = async () => {
+    if (withdrawalAttempt.current?.sending) return;
     if (!withdrawAmount || !withdrawCurrency) {
       return alert("يرجى إدخال المبلغ والعملة");
     }
@@ -200,8 +202,10 @@ export default function Wallet() {
       formData.append("identityImage", identityImage);
     }
     
+    const signature = JSON.stringify([...formData].filter(([key]) => key !== "identityImage"));
+    const retry = withdrawalAttempt.current?.signature === signature && withdrawalAttempt.current?.image === identityImage;
     const balanceObj = wallet.balances.find(b => b.currency === withdrawCurrency);
-    if (!balanceObj || Number(withdrawAmount) > balanceObj.availableBalance) {
+    if (!retry && (!balanceObj || Number(withdrawAmount) > balanceObj.availableBalance)) {
       return alert("المبلغ يتجاوز الرصيد المتاح لهذه العملة");
     }
     
@@ -211,18 +215,26 @@ export default function Wallet() {
     }
 
     try {
+      if (!retry) {
+        withdrawalAttempt.current = { key: globalThis.crypto.randomUUID(), signature, image: identityImage };
+      }
+      formData.append("idempotencyKey", withdrawalAttempt.current.key);
+      withdrawalAttempt.current.sending = true;
       setSubmitting(true);
       await api.post("/wallets/withdraw", formData, {
         headers: { "Content-Type": "multipart/form-data" }
       });
+      withdrawalAttempt.current = null;
       alert("تم إرسال طلب السحب بنجاح. سيتم التحقق منه خلال 24 ساعة.");
       setShowWithdrawModal(false);
       setWithdrawAmount("");
       setIdentityImage(null);
       loadData();
     } catch (err) {
+      if (err.response?.status === 400) withdrawalAttempt.current = null;
       alert(err.response?.data?.error || "حدث خطأ أثناء السحب");
     } finally {
+      if (withdrawalAttempt.current) withdrawalAttempt.current.sending = false;
       setSubmitting(false);
     }
   };

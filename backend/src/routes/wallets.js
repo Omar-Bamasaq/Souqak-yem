@@ -1,33 +1,18 @@
 import { Router } from "express";
-import path from "path";
+import { unlink } from "node:fs/promises";
 import auth from "../middleware/auth.js";
 import { requireRole } from "../middleware/roles.js";
-import { getOrCreateWallet, deductAvailableBalance, refundAvailableBalance } from "../services/walletService.js";
-import { reserveReferralCommissions } from "../services/referralService.js";
-import ReferralCommission from "../models/ReferralCommission.js";
-import ReferralProfile from "../models/ReferralProfile.js";
+import { getOrCreateWallet } from "../services/walletService.js";
+import { submitWalletWithdrawal } from "../services/walletWithdrawal.js";
 import Transaction from "../models/Transaction.js";
 import Withdrawal from "../models/Withdrawal.js";
-import SystemSettings from "../models/SystemSettings.js";
-import { getExchangeRate } from "../utils/exchangeRates.js";
-import Joi from "joi";
-import { validateBody } from "../middleware/validate.js";
 import { createAdminNotification, createNotification } from "../services/notificationService.js";
-import { uploadIdDoc, processImage } from "../middleware/upload.js";
+import { uploadIdDoc } from "../middleware/upload.js";
 import User from "../models/User.js";
 import { sendAdminEmail } from "../utils/sendEmail.js";
 
 const router = Router();
 
-const MINIMUM_WITHDRAWAL_BY_CURRENCY = {
-  YER: 1000,
-  YER_ADEN: 1000,
-  YER_SANAA: 1000,
-  SAR: 2.5,
-  USD: 1
-};
-
-// عرض المحفظة (الرصيد)
 export async function readWalletBalance(req, res) {
   try {
     const wallet = await getOrCreateWallet(req.user.id);
@@ -53,111 +38,33 @@ export async function readWalletTransactions(req, res) {
 router.get("/transactions", auth, readWalletTransactions);
 
 // طلب سحب رصيد (Seller)
-router.post(
-  "/withdraw",
-  auth,
-  requireRole(["seller", "user"]),
-  uploadIdDoc.single("identityImage"),
-  async (req, res) => {
+export const withdrawalMiddleware = [requireRole(["seller", "user"]), uploadIdDoc.single("identityImage")];
+
+export async function requestWithdrawal(req, res, { requireKey = false } = {}) {
+    let keepUpload = false;
     try {
-      const { amount, currency, receiptType, bankName, accountName, accountNumber, accountCurrency, governorateId, cityId, phoneNumber } = req.body;
-      
-      // Manual validation because multer body parsing happens in the middleware
-      if (!amount || !currency || !receiptType || !bankName || !accountName || !phoneNumber) {
-        return res.status(400).json({ error: "يرجى إكمال كافة البيانات المطلوبة بما في ذلك رقم الهاتف." });
-      }
+      const { amount, currency, phoneNumber, receiptType } = req.body ?? {};
+      const key = req.get("Idempotency-Key") ?? req.body?.idempotencyKey;
+      if (requireKey && !key) return res.status(400).json({ error: "مفتاح منع تكرار السحب مطلوب." });
+      const result = await submitWalletWithdrawal(req.user.id, req.body ?? {}, key, req.file);
+      keepUpload = result.keepUpload;
+      if (result.error) return res.status(result.status ?? 400).json({ error: result.error });
+      const { withdrawal, repeated } = result;
+      const numAmount = withdrawal.amount;
+      const reply = () => {
+        const { requestFingerprint, ...publicWithdrawal } = withdrawal.toObject();
+        return res.status(repeated ? 200 : 201).json({ ...publicWithdrawal, requestedAmount: amount,
+          fee: withdrawal.feeAmount, finalAmount: withdrawal.finalAmount });
+      };
+      if (repeated) return reply();
 
-      const settings = await SystemSettings.getSettings();
-      const numAmount = Number(amount);
-      if (isNaN(numAmount) || numAmount <= 0) {
-        return res.status(400).json({ error: "المبلغ المطلوب غير صالح." });
-      }
-
-      const minimumWithdrawal = MINIMUM_WITHDRAWAL_BY_CURRENCY[currency];
-      if (minimumWithdrawal === undefined) {
-        return res.status(400).json({ error: "عملة السحب غير مدعومة." });
-      }
-      if (numAmount < minimumWithdrawal) {
-        return res.status(400).json({
-          error: `الحد الأدنى للسحب هو ${minimumWithdrawal.toLocaleString()} ${currency}.`
-        });
-      }
-      
-      // Calculate USD equivalent
-      const rate = getExchangeRate(settings.exchangeRates, currency, settings.exchangeRatePairs);
-      const amountInUsd = numAmount / rate;
-      
-      // Identity check
-      if (amountInUsd >= settings.withdrawalIdentityThresholdUsd && !req.file) {
-        return res.status(400).json({ error: `بسبب قيمة المبلغ (${numAmount} ${currency})، نحتاج التحقق من هويتك لإتمام عملية السحب. يرجى إرفاق صورة الهوية.` });
-      }
-
-      const wallet = await getOrCreateWallet(req.user.id);
-      
-      const balanceObj = wallet.balances.find(b => b.currency === currency);
-      const frozen = await ReferralCommission.aggregate([{ $match: { referrerUserId: req.user.id, currency, status: "FROZEN" } }, { $group: { _id: null, total: { $sum: "$commissionAmount" } } }]);
-      const frozenAmount = frozen[0]?.total || 0;
-      const profile = await ReferralProfile.findOne({ userId: req.user.id }).lean();
-      const recoveryAmount = profile?.recoveryBalances?.find(item => item.currency === currency)?.amount || 0;
-      if (!balanceObj || balanceObj.availableBalance - frozenAmount - recoveryAmount < numAmount) {
-          return res.status(400).json({ error: "رصيدك المتاح لهذه العملة غير كافٍ." });
-      }
-
-      // التحقق من تكرار الطلب في وقت قصير (منع التلاعب أو الخطأ)
-      const existingWithdrawal = await Withdrawal.findOne({
-        user: req.user.id,
-        amount: numAmount,
-        currency,
-        status: "PENDING",
-        createdAt: { $gt: new Date(Date.now() - 60000) } // خلال آخر دقيقة
-      });
-      if (existingWithdrawal) {
-        return res.status(400).json({ error: "يوجد طلب سحب مماثل قيد المراجعة حالياً، يرجى الانتظار دقيقة قبل المحاولة مرة أخرى." });
-      }
-
-      // خصم الرصيد وتسجيل العملية كمعلقة (عن طريق خدمة المحفظة)
-      await deductAvailableBalance(req.user.id, numAmount, `طلب سحب (${receiptType === 'bank_account' ? 'حساب' : 'حوالة'}) إلى ${bankName}`, currency);
-
-      let identityImagePath = undefined;
-      if (req.file) {
-        const processed = await processImage(req.file.path, "ids");
-        identityImagePath = `ids/${path.basename(processed)}`;
-      }
-
-      const withdrawal = await Withdrawal.create({
-        user: req.user.id,
-        amount: numAmount,
-        currency,
-        phoneNumber,
-        feeAmount: 0,
-        finalAmount: numAmount,
-        bankDetails: { 
-          receiptType, 
-          bankName, 
-          accountName, 
-          accountNumber, 
-          accountCurrency, 
-          governorateId: (governorateId && governorateId !== "null" && governorateId !== "") ? governorateId : undefined, 
-          cityId: (cityId && cityId !== "null" && cityId !== "") ? cityId : undefined,
-          identityImage: identityImagePath
-        }
-      });
-      try {
-        await reserveReferralCommissions(req.user.id, numAmount, currency, withdrawal._id);
-      } catch (reserveError) {
-        await Withdrawal.deleteOne({ _id: withdrawal._id, status: "PENDING" });
-        await refundAvailableBalance(req.user.id, numAmount, "إلغاء حجز السحب غير المكتمل", currency);
-        throw reserveError;
-      }
-
-      // إشعار للمستخدم
       await createNotification(req.app, {
         userId: req.user.id,
         title: "طلب سحب رصيد",
         body: `تم استلام طلب السحب الخاص بك بمبلغ ${numAmount.toLocaleString()} ${currency}. سيتم التحقق منه خلال 24 ساعة.`,
         type: "wallet",
         data: { withdrawalId: withdrawal._id }
-      });
+      }).catch((error) => console.error("Withdrawal notification failed:", error));
 
       // إشعار لحظي للأدمن
       try {
@@ -219,21 +126,20 @@ router.post(
         console.error("Admin withdrawal email failed:", emailErr);
       }
 
-      res.status(201).json({
-        ...withdrawal.toObject(),
-        requestedAmount: amount,
-        fee: withdrawal.feeAmount,
-        finalAmount: withdrawal.finalAmount
-      });
+      return reply();
     } catch (err) {
+      if (err.hasErrorLabel?.("UnknownTransactionCommitResult")) keepUpload = true;
       console.error("Withdraw error:", err);
-      res.status(500).json({ error: err.message || "حدث خطأ في الخادم." });
+      return res.status(500).json({ error: "تعذر إكمال طلب السحب." });
+    } finally {
+      if (!keepUpload && req.file?.path) await unlink(req.file.path).catch((error) => {
+        if (error.code !== "ENOENT") console.error("Withdrawal upload cleanup failed:", error);
+      });
     }
-  }
-);
+}
+router.post("/withdraw", auth, ...withdrawalMiddleware, requestWithdrawal);
 
-// عرض قائمة السحوبات الخاصة بالمستخدم
-router.get("/withdrawals", auth, async (req, res) => {
+export async function readWithdrawals(req, res) {
   try {
     const withdrawals = await Withdrawal.find({ user: req.user.id, isDeleted: { $ne: true } })
       .sort({ createdAt: -1 })
@@ -242,6 +148,7 @@ router.get("/withdrawals", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.get("/withdrawals", auth, readWithdrawals);
 
 export default router;

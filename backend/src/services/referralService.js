@@ -153,8 +153,8 @@ export async function reverseReferralCommission(commissionId, reason) {
   });
 }
 
-export async function reserveReferralCommissions(userId, amount, currency, withdrawalId) {
-  return withFinancialTransaction(async (session) => {
+export async function reserveReferralCommissions(userId, amount, currency, withdrawalId, existingSession) {
+  const reserve = async (session) => {
     const items = await ReferralCommission.find({ referrerUserId: userId, currency, status: "AVAILABLE" }).sort({ createdAt: 1 }).session(session);
     let remaining = Number(amount);
     const reserved = [];
@@ -170,13 +170,16 @@ export async function reserveReferralCommissions(userId, amount, currency, withd
         remaining -= updated.commissionAmount;
       }
     }
-    await Transaction.updateMany(
-      { user: userId, type: "WITHDRAWAL", status: "PENDING", amount: -Number(amount), withdrawalId: { $exists: false } },
-      { $set: { withdrawalId } },
-      { session }
-    );
+    if (!existingSession) {
+      await Transaction.updateMany(
+        { user: userId, type: "WITHDRAWAL", status: "PENDING", amount: -Number(amount), withdrawalId: { $exists: false } },
+        { $set: { withdrawalId } },
+        { session }
+      );
+    }
     return reserved;
-  });
+  };
+  return existingSession ? reserve(existingSession) : withFinancialTransaction(reserve);
 }
 
 export async function settleReferralWithdrawal(withdrawalId, completed) {

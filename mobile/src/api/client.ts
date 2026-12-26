@@ -184,6 +184,14 @@ export function createApiClient({
     submitBooking: (formData: FormData, bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/bookings', (data) => decodeBookings([asRecord(data)?.item])[0], signal, false, { bearer, formData }),
     wallet: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet', decodeWallet, signal, false, { bearer }),
+    withdrawals: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet/withdrawals', records, signal, false, { bearer }),
+    withdrawalAccounts: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet/bank-accounts', records, signal, false, { bearer }),
+    createWithdrawalAccount: (body: Record<string, string>, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/wallet/bank-accounts', record, signal, false, { bearer, body }),
+    withdraw: (formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/wallet/withdrawals', record, signal, false, { bearer, formData }),
+    withdrawalResult: (idempotencyKey: string, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/wallet/withdrawals/result', record, signal, false, { bearer, body: { idempotencyKey } }),
     digitalCategories: (signal?: AbortSignal) => read('/api/wallet-services/categories', records, signal),
     digitalCatalog: (signal?: AbortSignal) => read('/api/wallet-services', (value) => records(record(value).services), signal),
     digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),

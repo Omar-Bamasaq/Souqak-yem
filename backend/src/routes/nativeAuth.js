@@ -7,7 +7,9 @@ import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
 import { auctionBidPipeline } from "./auctions.js";
-import { readWalletBalance, readWalletTransactions } from "./wallets.js";
+import { readWalletBalance, readWalletTransactions, readWithdrawals, requestWithdrawal, withdrawalMiddleware } from "./wallets.js";
+import { createUserBankAccount, listUserBankAccounts } from "./userBankAccounts.js";
+import { findWalletWithdrawal, isWithdrawalKey } from "../services/walletWithdrawal.js";
 import { readReferralSummary, readReferralCommissions } from "./referrals.js";
 import { createQuoteRequest, listOwnQuoteOffers, listOwnQuotes, quoteUpload, readQuoteRequest, reportQuoteRequest,
   selectQuoteOffer, submitQuoteOffer, updateQuoteStatus } from "./quoteRequests.js";
@@ -83,7 +85,7 @@ router.use((req, res, next) => {
   }
   const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$|^\/studio-assets\/[a-f\d]{24}\/media$/i.test(req.path);
   const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
-  const commerceUpload = digitalPayment || req.path === "/commerce/quotes";
+  const commerceUpload = digitalPayment || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals";
   if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -229,6 +231,20 @@ router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, val
 router.post("/auctions/:id/bids", requireSession, ...auctionBidPipeline);
 router.get("/bookings/mine", requireSession, listOwnBookingServices);
 router.get("/commerce/wallet", requireSession, readWalletBalance);
+router.get("/commerce/wallet/withdrawals", requireSession, readWithdrawals);
+router.post("/commerce/wallet/withdrawals/result", requireSession, safe(async (req, res) => {
+  const key = req.body?.idempotencyKey;
+  if (!isWithdrawalKey(key)) return res.status(400).json({ error: "مفتاح السحب غير صالح." });
+  const result = await findWalletWithdrawal(req.user.id, key);
+  if (!result) return res.status(404).json({ error: "لم تُسجل نتيجة لهذا الطلب بعد." });
+  return res.json(result);
+}));
+router.get("/commerce/wallet/bank-accounts", requireSession, listUserBankAccounts);
+router.post("/commerce/wallet/bank-accounts", requireSession, createUserBankAccount);
+router.post("/commerce/wallet/withdrawals", requireSession, (req, _res, next) => {
+  req.user.role = req.account.role;
+  next();
+}, ...withdrawalMiddleware, (req, res) => requestWithdrawal(req, res, { requireKey: true }));
 router.get("/commerce/digital-orders", requireSession, readDigitalOrders);
 router.post("/commerce/digital-orders", requireSession, createDigitalOrder);
 router.post("/commerce/digital-orders/:id/accept-quote", requireSession, resourceId, acceptDigitalQuote);

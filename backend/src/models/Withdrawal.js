@@ -4,6 +4,7 @@ import { softDeletePlugin } from "../lib/softDelete.js";
 const withdrawalSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    requestFingerprint: { type: String, select: false },
     amount: { type: Number, required: true }, // المبلغ المطلوب سحبه
     feeAmount: { type: Number, default: 0 }, // عمولة السحب (1%)
     finalAmount: { type: Number, default: 0 }, // المبلغ الصافي بعد خصم العمولة

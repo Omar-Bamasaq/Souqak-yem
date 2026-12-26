@@ -8,10 +8,12 @@ import { asRecord } from '../../api/contracts';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
+import { AppModal } from '../../components/AppModal';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
+import { WalletWithdrawal } from './WalletWithdrawal';
 
 const status: Record<string, string> = { PENDING: 'قيد الانتظار', COMPLETED: 'مكتملة', FAILED: 'فشلت', AVAILABLE: 'متاحة', FROZEN: 'مجمّدة', PAID: 'مدفوعة', REVERSED: 'مستردة', TOTAL: 'الإجمالي' };
 
@@ -21,6 +23,8 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
   const { online } = useDataState();
   const [page, setPage] = useState(1);
   const [shareError, setShareError] = useState(false);
+  const [withdrawalOpen, setWithdrawalOpen] = useState(false);
+  const [withdrawalSent, setWithdrawalSent] = useState(false);
   const userId = state.kind === 'authenticated' ? state.user.id : null;
   const key = ['private', 'native', userId, referrals ? 'referrals' : 'wallet'];
   const enabled = online !== false && !!userId;
@@ -31,6 +35,8 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
   const history = useQuery({ queryKey: [...key, 'history', page], enabled,
     queryFn: ({ signal }) => session.read((bearer) => referrals ? api.referralCommissions(page, bearer, signal) : api.walletHistory(bearer, signal)) });
   const overview = referrals ? summary : wallet;
+  const withdrawals = useQuery({ queryKey: [...key, 'withdrawals'], enabled: enabled && !referrals,
+    queryFn: ({ signal }) => session.read((bearer) => api.withdrawals(bearer, signal)) });
   const code = label(asRecord(summary.data?.profile)?.referralCode);
   const url = label(summary.data?.referralLink);
   const shareable = /^https:\/\/souqak-yem\.com\/r\/[A-Za-z0-9_-]+$/.test(url);
@@ -54,6 +60,22 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
         <AppText>المتاح {amount(balance.availableBalance)}</AppText>
         <AppText>المعلق {amount(balance.pendingBalance)}</AppText>
       </AppCard>)}
+      {!referrals ? <>
+        <AppButton label="طلب سحب" onPress={() => { setWithdrawalOpen(true); setWithdrawalSent(false); }} />
+        {withdrawalSent ? <AppText accessibilityRole="alert">تم تسجيل طلب السحب.</AppText> : null}
+        <AppText variant="subtitle">طلبات السحب</AppText>
+        {withdrawals.isError ? <ErrorState title="تعذر تحميل طلبات السحب" description="حاول مرة أخرى." onRetry={() => void withdrawals.refetch()} /> : null}
+        {withdrawals.data?.map((row) => <AppCard key={label(row._id)}>
+          <AppText>{amount(row.amount)} {label(row.currency)} · {status[label(row.status)] ?? label(row.status)}</AppText>
+          <AppText>{label(row.createdAt).slice(0, 10)} {label(row.adminNotes)}</AppText>
+        </AppCard>)}
+        {withdrawalOpen && userId ? <AppModal open title="طلب سحب" onClose={() => setWithdrawalOpen(false)}>
+          <WalletWithdrawal userId={userId} balances={wallet.data ?? []} completed={() => {
+            setWithdrawalOpen(false); setWithdrawalSent(true);
+            void Promise.all([wallet.refetch(), withdrawals.refetch(), history.refetch()]);
+          }} />
+        </AppModal> : null}
+      </> : null}
       <AppText variant="subtitle">{referrals ? 'سجل العمولات' : 'سجل العمليات'}</AppText>
       {history.isPending ? <LoadingState /> : history.isError ? <ErrorState title="تعذر تحميل السجل" description="حاول مرة أخرى." onRetry={() => void history.refetch()} /> : history.data?.length === 0 ? <AppText>لا توجد عمليات في هذه الصفحة.</AppText> : null}
       {history.data?.map((row) => <AppCard key={label(row._id)}>

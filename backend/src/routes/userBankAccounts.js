@@ -5,17 +5,18 @@ import auth from "../middleware/auth.js";
 const router = Router();
 
 // جلب كافة حسابات المستخدم البنكية
-router.get("/", auth, async (req, res) => {
+export async function listUserBankAccounts(req, res) {
   try {
     const accounts = await UserBankAccount.find({ user: req.user.id }).sort({ createdAt: -1 });
     res.json(accounts);
   } catch (err) {
     res.status(500).json({ error: "حدث خطأ في جلب الحسابات البنكية" });
   }
-});
+}
+router.get("/", auth, listUserBankAccounts);
 
 // إضافة حساب بنكي جديد
-router.post("/", auth, async (req, res) => {
+export async function createUserBankAccount(req, res) {
   try {
     const { bankName, accountName, accountNumber, accountCurrency } = req.body;
     if (!bankName || !accountName || !accountNumber || !accountCurrency) {
@@ -32,7 +33,8 @@ router.post("/", auth, async (req, res) => {
   } catch (err) {
     res.status(400).json({ error: "فشل إضافة الحساب البنكي" });
   }
-});
+}
+router.post("/", auth, createUserBankAccount);
 
 // حذف حساب بنكي
 router.delete("/:id", auth, async (req, res) => {
