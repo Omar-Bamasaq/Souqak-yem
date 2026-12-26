@@ -51,7 +51,10 @@ export function AdGallery({ images, title }: { images: string[]; title: string }
     {images.length ? <Pressable testID="ad-gallery-cover" accessibilityRole="button"
       accessibilityLabel={`عرض صور ${title}`} onPress={() => open(0)} style={styles.cover}>
       <MarketImage image={images[0]} full contain />
-      {images.length > 1 && <AppText variant="caption" color="#fff" style={styles.count}>{images.length} صور</AppText>}
+      <View style={styles.count}>
+        <AppIcon name="expand-outline" size={17} color="#fff" />
+        <AppText variant="caption" color="#fff">{images.length.toLocaleString('ar')} صور</AppText>
+      </View>
     </Pressable> : <View style={styles.empty}>
       <AppIcon name="image-outline" size={48} color={colors.muted} />
       <AppText variant="caption" color={colors.muted}>لا توجد صور</AppText>
@@ -94,11 +97,11 @@ export function AdGallery({ images, title }: { images: string[]; title: string }
 
 const styles = StyleSheet.create({
   gallery: { borderRadius: radius.card, borderWidth: 1, overflow: 'hidden' },
-  cover: { height: 300 },
-  count: { position: 'absolute', bottom: space.md, end: space.md, padding: space.sm,
+  cover: { aspectRatio: 1.35, minHeight: 220, maxHeight: 360 },
+  count: { flexDirection: 'row', alignItems: 'center', gap: space.xs, position: 'absolute', bottom: space.md, end: space.md, padding: space.sm,
     borderRadius: radius.card, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   empty: { height: 300, alignItems: 'center', justifyContent: 'center', gap: space.sm },
-  thumbnails: { gap: space.sm, padding: space.md },
+  thumbnails: { direction: 'rtl', gap: space.sm, padding: space.md },
   thumbnail: { width: 112, height: 80, borderRadius: radius.card, overflow: 'hidden' },
   viewer: { flex: 1, backgroundColor: '#000' },
   viewerContent: { flex: 1, justifyContent: 'center' },

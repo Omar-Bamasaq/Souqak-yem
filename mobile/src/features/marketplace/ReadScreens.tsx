@@ -9,6 +9,7 @@ import { isPublicId } from '../../api/marketplace';
 import { searchFilters } from '../../api/search';
 import { AppIcon } from '../../components/AppIcon';
 import { AppButton } from '../../components/AppButton';
+import { Badge } from '../../components/Badge';
 import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
@@ -32,6 +33,7 @@ import { FavoriteButton } from './Favorites';
 import { OpenListingConversation } from '../messages/Conversations';
 import { MarketplaceFeed } from './HomeScreen';
 import { categoryIconBySlug, categoryIcons } from './site-icons';
+import { canDisplayCondition } from './listing-condition';
 import { auctionTime, marketMoney } from './presentation';
 import { freshness, useClock, useMarketplaceSections, useVerifiedDirectory } from './queries';
 
@@ -243,6 +245,12 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
   const similar = useQuery({ queryKey: [...readKey, 'similar', value],
     enabled: result?.kind === 'ad' && focused && fresh && !adExpired, staleTime: 30_000,
     queryFn: ({ signal }) => api.similarAds(value, signal) });
+  const sellerId = result?.kind === 'ad' ? result.data.sellerId : null;
+  const sellerReviews = useQuery({
+    queryKey: ['public', api.origin, 'seller-reviews', sellerId],
+    enabled: focused && fresh && !adExpired && !!sellerId && result?.kind === 'ad' && !result.data.storeProduct,
+    staleTime: 30_000, queryFn: ({ signal }) => api.sellerReviews(sellerId!, signal),
+  });
   let title = 'التفاصيل';
   let body: ReactNode = <Fail retry={() => void query.refetch()} />;
   if (query.isPending && online !== false) body = <LoadingState />;
@@ -254,65 +262,46 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
       : marketMoney(result.data.amount, result.data.currency);
     body = <>
       <AdGallery key={value} images={data.images} title={data.title} />
-      {fresh && money ? <AppText variant="subtitle" color={colors.selected}>{money}</AppText> : null}
-      {data.location ? <AppText color={colors.muted}>{data.location}</AppText> : null}
+      {result.kind === 'auction' && fresh && money ? <AppText variant="subtitle" color={colors.selected}>{money}</AppText> : null}
+      {result.kind === 'auction' && data.location ? <AppText color={colors.muted}>{data.location}</AppText> : null}
       {result.kind === 'auction' && fresh && <AppText color={colors.warning}>
         {result.data.endAt <= now ? 'انتهى المزاد' : result.data.status === 'live'
           ? `ينتهي خلال ${auctionTime(result.data.endAt, now)}` : 'موعد المزاد لم يبدأ بعد'}
       </AppText>}
-      {data.description ? <AppText>{data.description}</AppText> : null}
+      {result.kind === 'auction' && data.description ? <AppText>{data.description}</AppText> : null}
       {result.kind === 'auction' && <AuctionDetails key={value} auction={result.data} fresh={fresh} now={now} refresh={query.refetch} />}
       {result.kind === 'ad' && <>
-        {fresh && !result.data.onContact && result.data.price !== null && result.data.currency &&
-          <CurrencyCalculator key={`${value}:${result.data.price}:${result.data.currency}`}
-            price={result.data.price} currency={result.data.currency} />}
-        {result.data.categories.map((category, index, trail) => <AppButton key={category.id} label={category.name}
-          tone="secondary" onPress={() => router.push({
-            pathname: '/market/results',
-            params: { category: trail[0].id, title: category.name, subCategoryId: index > 0 ? category.id : undefined },
-          })} />)}
-        {result.data.tags.map((tag) => <AppButton key={tag} label={'#' + tag} tone="secondary"
-          onPress={() => router.push({ pathname: '/market/tag/[key]', params: { key: tag } })} />)}
-        {result.data.adType === 'order' && <AppText color={colors.selected}>طلب شراء</AppText>}
-        {fresh && result.data.featured && <AppText color={colors.selected}>إعلان مميز</AppText>}
-        {fresh && result.data.sold && <AppText color={colors.warning}>مباع</AppText>}
+        <AppCard style={styles.detailCard}>
+          <View style={styles.detailBadges}>
+            {result.data.adType === 'order' && <Badge label="طلب شراء" />}
+            {fresh && result.data.featured && <Badge label="إعلان مميز" />}
+            {fresh && result.data.sold && <Badge label="مباع" tone="warning" />}
+            {!result.data.storeProduct && result.data.adType === 'sell' &&
+              canDisplayCondition(result.data.categories[0]?.name) && ['new', 'used', 'like_new'].includes(result.data.condition) && <Badge
+                label={result.data.condition === 'new' ? 'جديد' : result.data.condition === 'like_new' ? 'كالجديد' : 'مستعمل'} tone="success" />}
+          </View>
         {fresh && result.data.storeProduct && <AppText color={colors.muted}>
           {result.data.stock === 0 ? 'نفد المخزون' : result.data.available === false ? 'غير متوفر'
             : result.data.stock === null ? 'متوفر' : `متوفر · المتبقي ${result.data.stock.toLocaleString('ar')}`}
         </AppText>}
-        {result.data.publishedAt !== null && <AppText color={colors.muted}>
-          نُشر في {new Date(result.data.publishedAt).toLocaleDateString('ar')}
-        </AppText>}
-        {fresh && result.data.views !== null && <AppText color={colors.muted}>
-          {result.data.views.toLocaleString('ar')} مشاهدة
-        </AppText>}
-        {fresh && result.data.contacts !== null && <AppText color={colors.muted}>
-          {result.data.contacts > 20 ? 'أكثر من ٢٠ تواصل' : `${result.data.contacts.toLocaleString('ar')} تواصل`}
-        </AppText>}
-        {fresh && result.data.negotiable && <AppText color={colors.selected}>السعر قابل للتفاوض</AppText>}
-        {fresh && <ListingContacts ad={result.data} />}
-        {fresh && result.data.adType === 'sell' && !result.data.storeProduct && !result.data.sold && result.data.sellerId &&
-          !(state.kind === 'authenticated' && state.user.id === result.data.sellerId) &&
-          !['الوظائف', 'الخدمات', 'طلب شراء', 'العقارات', 'المركبات'].includes(result.data.categories[0]?.name.trim() ?? '') &&
-          <SecurePurchase key={value} ad={result.data} />}
-        {result.data.specifications.length > 0 && <>
-          <AppText variant="subtitle">المواصفات</AppText>
-          {result.data.specifications.map((item, index) => <View key={item.label + index}
-            style={[styles.category, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <AppText color={colors.muted} style={styles.flex}>{item.label}</AppText>
-            <AppText variant="label" style={styles.flex}>{item.value}</AppText>
-          </View>)}
-        </>}
-        {fresh && result.data.delivery && <AppText color={colors.selected}>خدمة التوصيل متاحة</AppText>}
-        {fresh && <FavoriteButton key={value} adId={value} />}
-        {fresh && <AdReport key={value + '-report'} id={value} />}
-        {fresh && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
-          adId={value} sellerId={result.data.sellerId} sellerName={result.data.sellerName} />}
-        {result.data.sellerName ? <View style={styles.category}>
+          {fresh && money ? <AppText variant="title" color={colors.selected}>{money}</AppText> : null}
+          {data.location ? <View style={styles.detailBadges}>
+            <AppIcon name="location-outline" color={colors.muted} /><AppText color={colors.muted}>{data.location}</AppText>
+          </View> : null}
+        {fresh && !result.data.onContact && result.data.price !== null && result.data.currency &&
+          <CurrencyCalculator key={`${value}:${result.data.price}:${result.data.currency}`}
+            price={result.data.price} currency={result.data.currency} />}
+        </AppCard>
+        <AppCard>
+          <AppText variant="subtitle" accessibilityRole="header">البائع والتواصل</AppText>
+        {result.data.sellerName ? <View style={styles.sellerRow}>
           <View style={styles.sellerPhoto}><MarketImage image={result.data.sellerImage} /></View>
           <View style={styles.flex}>
             <AppText variant="label">{result.data.sellerName}</AppText>
             {result.data.detailSellerVerified && <AppText variant="caption" color={colors.selected}>بائع موثّق</AppText>}
+            {sellerReviews.data?.items.length && sellerReviews.data.average !== null ? <AppText variant="caption" color={colors.selected}>
+              تقييم البائع · {sellerReviews.data.average.toLocaleString('ar', { maximumFractionDigits: 1 })} / ٥
+            </AppText> : null}
             {result.data.sellerStore ? <AppText variant="caption" color={colors.muted}>{result.data.sellerStore}</AppText> : null}
             {result.data.sellerSince !== null && <AppText variant="caption" color={colors.muted}>
               عضو منذ {new Date(result.data.sellerSince).toLocaleDateString('ar', { month: 'long', year: 'numeric' })}
@@ -323,11 +312,61 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
           onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: result.data.sellerStoreSlug! } })} />}
         {!result.data.sellerStoreSlug && result.data.sellerId && <AppButton label="ملف البائع" tone="secondary" icon="person-outline"
           onPress={() => router.push({ pathname: '/market/seller/[id]', params: { id: result.data.sellerId! } })} />}
+        {fresh && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
+          adId={value} sellerId={result.data.sellerId} sellerName={result.data.sellerName} />}
+          {fresh && <ListingContacts ad={result.data} />}
+        </AppCard>
+        {fresh && <AppCard style={styles.detailCard}>
+          <View style={styles.detailBadges}>
+        {fresh && <FavoriteButton key={value} adId={value} />}
+        {fresh && <AdReport key={value + '-report'} id={value} />}
         {fresh && <AppButton label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
           const message = data.title + '\nhttps://souqak-yem.com/ad/' + encodeURIComponent(value);
           void Share.share({ title: data.title, message }).catch(() => Alert.alert('تعذرت مشاركة الإعلان'));
         }} />}
-        {fresh && <ListingSocial key={value} adId={value} sellerId={result.data.sellerId} sale={result.data.adType === 'sell'} />}
+          </View>
+        </AppCard>}
+        {data.description ? <AppCard>
+          <AppText variant="subtitle" accessibilityRole="header">وصف الإعلان</AppText>
+          <AppText>{data.description}</AppText>
+        </AppCard> : null}
+        <AppCard>
+          <AppText variant="subtitle" accessibilityRole="header">القسم ومعلومات الإعلان</AppText>
+        {result.data.categories.map((category, index, trail) => <AppButton key={category.id} label={category.name}
+          tone="secondary" onPress={() => router.push({
+            pathname: '/market/results',
+            params: { category: trail[0].id, title: category.name, subCategoryId: index > 0 ? category.id : undefined },
+          })} />)}
+        {result.data.tags.map((tag) => <AppButton key={tag} label={'#' + tag} tone="secondary"
+          onPress={() => router.push({ pathname: '/market/tag/[key]', params: { key: tag } })} />)}
+        {result.data.publishedAt !== null && <AppText color={colors.muted}>
+          نُشر في {new Date(result.data.publishedAt).toLocaleDateString('ar')}
+        </AppText>}
+        {fresh && result.data.views !== null && <AppText color={colors.muted}>
+          {result.data.views.toLocaleString('ar')} مشاهدة
+        </AppText>}
+        {fresh && result.data.contacts !== null && <AppText color={colors.muted}>
+          {result.data.contacts > 20 ? 'أكثر من ٢٠ تواصل' : `${result.data.contacts.toLocaleString('ar')} تواصل`}
+        </AppText>}
+        {fresh && result.data.negotiable && <AppText color={colors.selected}>السعر قابل للتفاوض</AppText>}
+        </AppCard>
+        {fresh && result.data.adType === 'sell' && !result.data.storeProduct && !result.data.sold && result.data.sellerId &&
+          !(state.kind === 'authenticated' && state.user.id === result.data.sellerId) &&
+          !['الوظائف', 'الخدمات', 'طلب شراء', 'العقارات', 'المركبات'].includes(result.data.categories[0]?.name.trim() ?? '') &&
+          <SecurePurchase key={value} ad={result.data} />}
+        {result.data.specifications.length > 0 && <>
+          <AppText variant="subtitle" accessibilityRole="header">المواصفات</AppText>
+          {result.data.specifications.map((item, index) => <View key={item.label + index}
+            style={[styles.category, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <AppText color={colors.muted} style={styles.flex}>{item.label}</AppText>
+            <AppText variant="label" style={styles.flex}>{item.value}</AppText>
+          </View>)}
+        </>}
+        {fresh && result.data.delivery && <AppText color={colors.selected}>خدمة التوصيل متاحة</AppText>}
+        {fresh && <AppCard>
+          <AppText variant="subtitle" accessibilityRole="header">التعليقات والتقييمات</AppText>
+          <ListingSocial key={value} adId={value} sellerId={result.data.sellerId} sale={result.data.adType === 'sell'} />
+        </AppCard>}
         {fresh && similar.isError && <AppButton label="إعادة تحميل الإعلانات المشابهة" tone="secondary"
           onPress={() => void similar.refetch()} />}
         {fresh && Boolean(similar.data?.length) && <>
@@ -356,6 +395,9 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1, minWidth: 0 },
   back: { width: size.touch, height: size.touch, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center' },
+  detailCard: { gap: space.md },
+  detailBadges: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  sellerRow: { direction: 'rtl', flexDirection: 'row', alignItems: 'center', gap: space.md },
   sellerPhoto: { width: size.touch, height: size.touch, borderRadius: radius.round, overflow: 'hidden' },
   catalog: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   catalogItem: { flexBasis: '47%', flexGrow: 1 },
