@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import path from "node:path";
 import fs from "node:fs";
@@ -30,6 +31,8 @@ import {
 import { recordAdministrativeCampaignPushClick } from "../services/adminCampaignPush.js";
 
 const router = Router();
+export const nativeAdministrativeCampaigns = Router();
+const nativeOnly = (req, res, next) => req.body?.platform === "native" && req.body?.sessionId ? next() : res.sendStatus(400);
 const objectId = Joi.string().hex().length(24);
 const appVersion = Joi.string().trim().max(64).pattern(/^[0-9]+(?:\.[0-9]+){0,3}(?:[-+][A-Za-z0-9.-]+)?$/);
 const eligibleSchema = Joi.object({
@@ -165,7 +168,7 @@ router.get(
   }
 );
 
-router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
+async function readEligibility(req, res) {
   try {
     if (req.body.placementKey === "push.web") {
       res.setHeader("Cache-Control", "private, no-store");
@@ -222,6 +225,7 @@ router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
         placementKey: req.body.placementKey,
         platform: req.body.platform,
         appVersion: req.body.appVersion,
+        os: req.body.os,
         subjectHash: identity.subjectHash,
         sessionHash: identity.sessionHash,
         categoryId: req.body.categoryId || null,
@@ -248,10 +252,13 @@ router.post("/eligible", validateBody(eligibleSchema), async (req, res) => {
     console.error("Administrative campaign eligibility failed:", error);
     res.status(500).json({ error: "Campaign eligibility is currently unavailable", code: "CAMPAIGN_ELIGIBILITY_FAILED" });
   }
-});
+}
 
-router.post(
-  "/:id/events",
+router.post("/eligible", validateBody(eligibleSchema), readEligibility);
+nativeAdministrativeCampaigns.get("/session", (_req, res) => res.json({ id: randomUUID() }));
+nativeAdministrativeCampaigns.post("/eligible", validateBody(eligibleSchema), nativeOnly, readEligibility);
+
+const eventValidation = [
   validateParams(Joi.object({ id: objectId.required() })),
   validateBody(Joi.object({
     eligibilityToken: Joi.string().max(4_096).required(),
@@ -267,10 +274,12 @@ router.post(
     categoryId: objectId.allow(null),
     sessionId: Joi.string().trim().min(16).max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null),
     requestId: Joi.string().max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null)
-  })),
-  async (req, res) => {
+  }))
+];
+async function writeEvent(req, res) {
     try {
       const payload = verifyAdministrativeCampaignEligibilityToken(req.body.eligibilityToken);
+      if (req.nativeCampaign && (payload.platform !== "native" || !req.body.sessionId)) throw new Error("Invalid Native campaign event");
       if (payload.campaignId !== req.params.id) throw new Error("Token campaign mismatch");
       const identity = createAdministrativeCampaignIdentity(req, res, {
         platform: payload.platform,
@@ -279,6 +288,7 @@ router.post(
       if (payload.subjectHash !== identity.subjectHash) {
         throw new Error("Token subject mismatch");
       }
+      if (payload.platform === "native" && payload.sessionHash !== identity.sessionHash) throw new Error("Token session mismatch");
       if (payload.authenticated !== Boolean(req.user)) throw new Error("Token authentication mismatch");
       if (payload.categoryId !== (req.body.categoryId || null)) throw new Error("Token category mismatch");
 
@@ -316,6 +326,7 @@ router.post(
         cityId: payload.cityId,
         governorateId: payload.governorateId,
         appVersion: payload.appVersion,
+        os: payload.os,
         subjectHash: payload.subjectHash
       });
       if (!eligibleCandidates.some((candidate) =>
@@ -346,8 +357,9 @@ router.post(
     } catch (error) {
       eventError(res, error);
     }
-  }
-);
+}
+router.post("/:id/events", ...eventValidation, writeEvent);
+nativeAdministrativeCampaigns.post("/:id/events", ...eventValidation, writeEvent);
 
 router.post(
   "/push-click",

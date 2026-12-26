@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Image, Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/api';
 import { AppIcon } from '../../components/AppIcon';
@@ -9,10 +9,36 @@ import { AppText } from '../../components/AppText';
 import { useAppTheme } from '../../design/theme';
 import { useScreenFocused } from '../../navigation/focus';
 import { homeGradients, serviceBanners } from './service-content';
+import { localPerformance } from '../../performance/local-profile';
+import type { AdministrativeCampaign, CampaignEvent } from '../../api/administrative-campaigns';
+import { useAdministrativeCampaigns } from './administrative-campaigns';
 
 const amana = require('../../../assets/marketplace/amana.png');
 const tmam = require('../../../assets/marketplace/tmam.png');
 const partnerCopy = 'أمانة للوساطة، وتمام باي لخدمات الدفع الإلكتروني';
+const routes = new Map<string, Href>([
+  ['/secure-deal-explanation', '/refund-escrow'], ['/seller/store/create', '/market/register-store'],
+  ['/family-production/register', '/market/register-store?type=family-production'], ['/wallet-services', '/market/digital-services'],
+  ['/seller/verification', '/market/seller-verification'], ['/seller/subscriptions', '/market/subscriptions'],
+  ['/wallet', '/market/wallet'], ['/referrals', '/market/referrals'], ['/auctions', '/market/auctions'],
+  ['/quote-requests', '/market/quotes'], ['/partners', '/partners'], ['/how-it-works', '/how-it-works'], ['/refund-escrow', '/refund-escrow'],
+]);
+type CampaignAction = (campaign: AdministrativeCampaign, event: CampaignEvent) => Promise<boolean>;
+
+function useImpression(campaign: AdministrativeCampaign | undefined, visible: boolean, event: CampaignAction) {
+  const action = useRef(event);
+  action.current = event;
+  const sent = useRef(new Set<string>());
+  useEffect(() => {
+    if (!campaign || !visible || sent.current.has(campaign.token)) return;
+    const timer = setTimeout(() => {
+      if (AppState.currentState !== 'active') return;
+      sent.current.add(campaign.token);
+      void action.current(campaign, 'impression').catch(() => sent.current.delete(campaign.token));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [campaign, visible]);
+}
 
 export function Gradient({ source }: { source: ImageSourcePropType }) {
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -28,8 +54,15 @@ export const ServiceCarousel = memo(function ServiceCarousel({ visible }: { visi
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
   const opacity = useRef(new Animated.Value(1)).current;
-  const banner = serviceBanners[index];
-  const total = serviceBanners.length;
+  const slots = useAdministrativeCampaigns('home.services');
+  const total = localPerformance ? serviceBanners.length : slots.campaigns.length;
+  const current = total ? index % total : 0;
+  const campaign = slots.campaigns[current];
+  const legacy = serviceBanners[current];
+  const artwork = campaign && serviceBanners.find((item) => item.action === campaign.action);
+  const banner = localPerformance ? legacy : campaign ? { ...campaign, art: campaign.media ? { uri: api.origin + campaign.media } : artwork?.art,
+    gradient: artwork?.gradient ?? homeGradients.secure, detailHeading: campaign.heading || campaign.title } : undefined;
+  useImpression(campaign, visible && focused && active, slots.event);
 
   useEffect(() => {
     let mounted = true;
@@ -39,7 +72,7 @@ export const ServiceCarousel = memo(function ServiceCarousel({ visible }: { visi
     return () => { mounted = false; motion.remove(); state.remove(); };
   }, []);
   useEffect(() => {
-    if (!active || !focused || !visible || open || reduceMotion) return;
+    if (!active || !focused || !visible || open || reduceMotion || total < 2) return;
     const timer = setTimeout(() => setIndex((value) => (value + 1) % total), 4500);
     return () => clearTimeout(timer);
   }, [active, focused, index, open, reduceMotion, total, visible]);
@@ -51,41 +84,49 @@ export const ServiceCarousel = memo(function ServiceCarousel({ visible }: { visi
     return () => transition.stop();
   }, [index, opacity, reduceMotion]);
 
+  if (!banner) return null;
   return <View style={styles.banner} testID="market-service-carousel">
     <Gradient source={banner.gradient} />
     <Animated.View style={[styles.bannerContent, { opacity }]}>
-      <Image source={banner.art} accessible={false} resizeMode="contain" fadeDuration={0} style={styles.art} />
+      {banner.art && <Image source={banner.art} accessible={false} resizeMode="contain" fadeDuration={0} style={styles.art} />}
       <AppText variant="label" color="#fff" style={styles.heroTitle}>{banner.title}</AppText>
       <AppText variant="caption" color="#fff" style={styles.heroDescription}>{banner.description}</AppText>
       <View style={styles.bannerActions}>
-        <Pressable accessibilityRole="button" onPress={() => {
-          if (banner.id === 'auctions') router.push('/market/auctions'); else setOpen(true);
+        {(banner.action || banner.details.length > 0) && <Pressable accessibilityRole="button" onPress={() => {
+          if (campaign) {
+            const destination = routes.get(campaign.url);
+            void slots.event(campaign, 'impression').then(() => slots.event(campaign, 'click')).catch(() => {});
+            if (destination) router.push(destination); else if (campaign.details.length) setOpen(true);
+          } else if (legacy?.id === 'auctions') router.push('/market/auctions'); else setOpen(true);
         }} style={({ pressed }) => [styles.pill, pressed && styles.pressed]}>
           <AppText variant="caption" color="#0f172a" style={styles.actionLabel}>{banner.action}</AppText>
           <AppIcon name="arrow-back" size={13} color="#0f172a" />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="السابق" style={styles.arrow}
-          onPress={() => setIndex((index + total - 1) % total)}><AppIcon name="chevron-back" size={14} color="#fff" /></Pressable>
+        </Pressable>}
+        {total > 1 && <><Pressable accessibilityRole="button" accessibilityLabel="السابق" style={styles.arrow}
+          onPress={() => setIndex((current + total - 1) % total)}><AppIcon name="chevron-back" size={14} color="#fff" /></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="التالي" style={styles.arrow}
-          onPress={() => setIndex((index + 1) % total)}><AppIcon name="chevron-forward" size={14} color="#fff" /></Pressable>
+          onPress={() => setIndex((current + 1) % total)}><AppIcon name="chevron-forward" size={14} color="#fff" /></Pressable></>}
       </View>
     </Animated.View>
     <View style={styles.dots}>
-      {serviceBanners.map((item, i) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.title}
-        accessibilityState={{ selected: i === index }} style={styles.dotTouch} onPress={() => setIndex(i)}>
-        <View style={[styles.dot, i === index && styles.dotActive]} />
+      {(localPerformance ? serviceBanners : slots.campaigns).map((item, i) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.title}
+        accessibilityState={{ selected: i === current }} style={styles.dotTouch} onPress={() => setIndex(i)}>
+        <View style={[styles.dot, i === current && styles.dotActive]} />
       </Pressable>)}
     </View>
-    {open && <AppModal open title={banner.detailHeading} onClose={() => setOpen(false)}>
+    {open && <AppModal open title={banner.detailHeading} onClose={() => { setOpen(false); if (campaign) void slots.event(campaign, 'close').catch(() => {}); }}>
       {banner.details.map((line) => <AppText key={line}>{line}</AppText>)}
-      <AppText variant="caption">إجراءات هذه الخدمة غير متاحة في هذا الإصدار من التطبيق.</AppText>
     </AppModal>}
   </View>;
 });
 
-export const HomeTrustCards = memo(function HomeTrustCards() {
+export const HomeTrustCards = memo(function HomeTrustCards({ visible }: { visible: boolean }) {
+  const router = useRouter();
   const { colors, scheme } = useAppTheme();
   const focused = useScreenFocused();
+  const slots = useAdministrativeCampaigns('home.partner');
+  const partner = slots.campaigns[0];
+  useImpression(partner, visible && focused, slots.event);
   const [details, setDetails] = useState<'rating' | 'partners'>();
   const rating = useQuery({ queryKey: ['public', api.origin, 'marketplace', 'platform-rating'],
     queryFn: ({ signal }) => api.platformRating(signal), staleTime: 90_000, enabled: focused });
@@ -103,7 +144,14 @@ export const HomeTrustCards = memo(function HomeTrustCards() {
       <AppText variant="subtitle" color={blue}>{display}</AppText>
       <AppIcon name="chevron-back" size={16} color={blue} />
     </Pressable>
-    <Pressable accessibilityRole="button" testID="market-partners" onPress={() => setDetails('partners')}
+    {(localPerformance || partner) && <Pressable accessibilityRole="button" testID="market-partners" onPress={() => {
+      if (partner) {
+        void slots.event(partner, 'impression').then(() => slots.event(partner, 'click')).catch(() => {});
+        const destination = routes.get(partner.url);
+        if (destination) { router.push(destination); return; }
+      }
+      setDetails('partners');
+    }}
       style={({ pressed }) => [styles.trust, { backgroundColor: pressed ? colors.pressed : colors.surface, borderColor: colors.border }]}>
       <View style={[styles.logos, { backgroundColor: scheme === 'light' ? '#f8fafc' : '#1e293b' }]}>
         <Image source={amana} style={styles.amana} resizeMode="contain" accessible={false} />
@@ -111,36 +159,47 @@ export const HomeTrustCards = memo(function HomeTrustCards() {
         <Image source={tmam} style={styles.tmam} resizeMode="contain" accessible={false} />
       </View>
       <View style={styles.fill}>
-        <AppText variant="label">تعرّف على شركائنا</AppText>
-        <AppText variant="caption" color={colors.muted}>{partnerCopy}</AppText>
+        <AppText variant="label">{partner?.title ?? 'تعرّف على شركائنا'}</AppText>
+        <AppText variant="caption" color={colors.muted}>{partner?.description ?? partnerCopy}</AppText>
       </View>
       <AppIcon name="arrow-back" size={15} color={blue} />
-    </Pressable>
+    </Pressable>}
     {details && <AppModal open title={title} onClose={() => setDetails(undefined)}>
-      <AppText>{details === 'rating' ? `${display} · ${rating.data?.count ?? 0} تقييم` : partnerCopy}</AppText>
+      <AppText>{details === 'rating' ? `${display} · ${rating.data?.count ?? 0} تقييم` : partner?.description ?? partnerCopy}</AppText>
     </AppModal>}
   </View>;
 });
 
-export const InFeedPromotion = memo(function InFeedPromotion({ kind }: { kind: 'referral' | 'secure' }) {
+export const InFeedPromotion = memo(function InFeedPromotion({ kind, campaign, visible, event }: { kind: 'referral' | 'secure'; campaign?: AdministrativeCampaign; visible: boolean; event: CampaignAction }) {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const focused = useScreenFocused();
+  useImpression(campaign, visible && focused, event);
   const referral = kind === 'referral';
   const banner = referral ? serviceBanners.find(({ id }) => id === 'referrals') : serviceBanners.find(({ id }) => id === 'secure-deal');
+  if (!campaign && !localPerformance) return null;
   return <View style={[styles.banner, styles.inFeed]} testID={`market-promo-${kind}`}>
     <Gradient source={homeGradients[kind]} />
     <View style={styles.stars}>
       <View style={styles.inFeedIcon}><AppIcon name={referral ? 'person-add-outline' : 'shield-checkmark-outline'} color="#fff" size={26} /></View>
       <View style={styles.fill}>
-        <AppText variant="subtitle" color="#fff">{referral ? 'كن سفيرًا لسوقك واربح من دعواتك' : 'وجدت منتجًا خارج سوقك؟ اشتره بأمان'}</AppText>
-        <AppText variant="caption" color="#e0f2fe">{referral ? 'شارك رابطك الخاص واحصل على 10% من العمولات والرسوم المؤهلة' : 'اطلب من البائع إضافته إلى سوقك وأكمل الصفقة مع حماية الشراء الآمن'}</AppText>
+        <AppText variant="subtitle" color="#fff">{campaign?.title ?? (referral ? 'كن سفيرًا لسوقك واربح من دعواتك' : 'وجدت منتجًا خارج سوقك؟ اشتره بأمان')}</AppText>
+        <AppText variant="caption" color="#e0f2fe">{campaign?.description ?? (referral ? 'شارك رابطك الخاص واحصل على 10% من العمولات والرسوم المؤهلة' : 'اطلب من البائع إضافته إلى سوقك وأكمل الصفقة مع حماية الشراء الآمن')}</AppText>
       </View>
     </View>
-    <Pressable accessibilityRole="button" onPress={() => setOpen(true)}
+    {(!campaign || routes.has(campaign.url) || campaign.details.length > 0) && <Pressable accessibilityRole="button" onPress={() => {
+      if (campaign) {
+        void event(campaign, 'impression').then(() => event(campaign, 'click')).catch(() => {});
+        const destination = routes.get(campaign.url);
+        if (destination) { router.push(destination); return; }
+      }
+      setOpen(true);
+    }}
       style={({ pressed }) => [styles.pill, styles.inFeedAction, pressed && styles.pressed]}>
-      <AppText variant="label" color={referral ? '#047857' : '#1d4ed8'}>{referral ? 'اكتشف سفراء سوقك' : 'تعرّف على الشراء الآمن'}</AppText>
-    </Pressable>
-    {open && banner && <AppModal open title={banner.detailHeading} onClose={() => setOpen(false)}>
-      {banner.details.map((line) => <AppText key={line}>{line}</AppText>)}
+      <AppText variant="label" color={referral ? '#047857' : '#1d4ed8'}>{campaign ? campaign.action || 'التفاصيل' : referral ? 'اكتشف سفراء سوقك' : 'تعرّف على الشراء الآمن'}</AppText>
+    </Pressable>}
+    {open && (campaign || banner) && <AppModal open title={campaign?.heading || campaign?.title || banner?.detailHeading || ''} onClose={() => { setOpen(false); if (campaign) void event(campaign, 'close').catch(() => {}); }}>
+      {(campaign?.details ?? banner?.details ?? []).map((line, index) => <AppText key={index}>{line}</AppText>)}
     </AppModal>}
   </View>;
 });

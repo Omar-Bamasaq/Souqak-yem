@@ -11,6 +11,7 @@ import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, decodeRenew
 import { decodeStoreOrder, decodeStoreOrders, type OrderTransition } from './store-orders.ts';
 import { decodeCartOrder, decodeStoreCart } from './store-cart.ts';
 import { decodeStoreDesign, decodeStudioDraft, type StudioDraft } from './store-design.ts';
+import { decodeAdministrativeCampaigns, decodeCampaignSession, type CampaignEvent, type CampaignPlacement } from './administrative-campaigns.ts';
 import { decodeBookings, decodeBookingRatings } from './bookings.ts';
 import { decodeCommissions, decodeQuotePage, decodeWallet, record, records } from './commerce.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
@@ -195,6 +196,11 @@ export function createApiClient({
       ? read(`/api/follows/count/${id}`, decodeFollowerCount, signal) : Promise.reject(new ApiError('missing')),
     exchangeRates: (signal?: AbortSignal) => read('/api/admin/settings/public', decodeExchangeRates, signal),
     brokerageEnabled: (signal?: AbortSignal) => read('/api/admin/settings/public', (value) => record(value).brokerageEnabled === true, signal),
+    administrativeCampaignSession: () => read('/api/auth/native/administrative-campaigns/session', decodeCampaignSession),
+    administrativeCampaigns: (body: { placementKey: CampaignPlacement; os: 'android' | 'ios'; appVersion: string; sessionId: string; pageViewId: string }, bearer?: string, signal?: AbortSignal) =>
+      read('/api/auth/native/administrative-campaigns/eligible', (value) => decodeAdministrativeCampaigns(value, body.placementKey), signal, false, { bearer, body: { ...body, platform: 'native' } }),
+    administrativeCampaignEvent: (id: string, body: { eligibilityToken: string; eventId: string; eventType: CampaignEvent; sessionId: string }, bearer?: string) =>
+      read(`/api/auth/native/administrative-campaigns/${id}/events`, (value) => record(value).ok === true, undefined, false, { bearer, body }),
     brokerageRead: (path: string, bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/brokerage/' + path, (value) => Array.isArray(value) ? records(value) : record(value), signal, false, { bearer }),
     brokerageAction: (path: string, body: object, bearer: string, signal?: AbortSignal) =>

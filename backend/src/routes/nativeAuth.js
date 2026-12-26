@@ -60,6 +60,7 @@ import { reportSeller, sellerReportLimit } from "./sellers.js";
 import { checkStoreSlug, nativeStoreMediaPipeline, readOwnerStoreProfile, readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRegistrationPipeline, storeRenewalUpload, updateStoreSettings } from "./stores.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { nativeBrokerage } from "./brokerage.js";
+import { nativeAdministrativeCampaigns } from "./campaigns.js";
 import { deleteSupportConversation, readSupportAttachment, readSupportFaqs, readSupportMessages, sendSupportMessage } from "./support.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -189,6 +190,11 @@ const requireSession = safe(async (req, res, next) => {
 
 router.get("/me", requireSession, (req, res) => res.json({ user: profile(req.account) }));
 router.use("/brokerage", requireSession, nativeBrokerage);
+router.use("/administrative-campaigns", limit(60, 60_000), (req, res, next) => {
+  req.nativeCampaign = true;
+  if (req.get("Authorization") !== undefined) return requireSession(req, res, next);
+  return next();
+}, nativeAdministrativeCampaigns);
 const requireStoreOwnerRole = (req, res, next) => ["user", "seller", "buyer", "admin"].includes(req.account.role)
   ? next() : fail(res, 403, "FORBIDDEN");
 router.get("/store-owner/overview", requireSession, requireStoreOwnerRole, readStoreOwnerOverview);

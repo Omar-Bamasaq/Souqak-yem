@@ -17,6 +17,7 @@ import type { Ad, CampaignPosition } from '../../api/marketplace';
 import { AdCard, AuctionCard, StoreCard } from './Cards';
 import { Gradient, HomeTrustCards, InFeedPromotion, ServiceCarousel } from './HomePromotions';
 import { SponsoredSlot } from './SponsoredSlot';
+import { useAdministrativeCampaigns } from './administrative-campaigns';
 import { freshness, useAdsFeed, useClock, useMarketplaceSections } from './queries';
 import { homeGradients } from './service-content';
 import { categoryIconBySlug, categoryIcons, serviceIcons } from './site-icons';
@@ -103,7 +104,7 @@ const HomeHeader = memo(function HomeHeader({ notice, promotionsVisible, onPromo
       <ServiceCarousel visible={promotionsVisible} />
       <DiscoveryShelf section="auctions" visible={promotionsVisible} />
     </View>
-    <HomeTrustCards />
+    <HomeTrustCards visible={promotionsVisible} />
     <View style={styles.section}>
       <SectionHeading title="تصفح حسب الفئة" action="عرض الكل" onPress={() => router.push('/market/categories')} />
       {categories.data?.length ? <FlatList horizontal data={categories.data} keyExtractor={(item) => item.id}
@@ -262,6 +263,13 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   countRender('feed');
   const { colors, scheme } = useAppTheme();
   const [promotionsVisible, setPromotionsVisible] = useState(true);
+  const [promoVisibility, setPromoVisibility] = useState('');
+  const campaigns = useAdministrativeCampaigns('home.feed', home);
+  const [firstCampaign, secondCampaign] = campaigns.campaigns;
+  const viewability = useRef({ itemVisiblePercentThreshold: 50 });
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { item: Row }[] }) => {
+    setPromoVisibility(viewableItems.filter(({ item }) => 'promo' in item).map(({ item }) => item.key).join(' '));
+  });
   const promotionBottom = useRef(0);
   const scrolled = useRef(0);
   const visible = useRef(true);
@@ -317,21 +325,22 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
     const visible = feed.items.filter((item) => !item.expiresAt || item.expiresAt > expiration);
     visible.forEach((ad, index) => {
       if (index === 4 && (home || category)) result.push({ key: 'sponsored:first', position: home ? 'home' : 'category' });
-      if (index === 10 && home) result.push({ key: 'promo:referral', promo: 'referral' });
+      if (index === 10 && home && (firstCampaign || localPerformance)) result.push({ key: 'promo:referral', promo: 'referral' });
       if (index === 12 && home) result.push({ key: 'sponsored:between', position: 'between_ads' });
-      if (index === 20 && home) result.push({ key: 'promo:secure', promo: 'secure' });
+      if (index === 20 && home && (secondCampaign || localPerformance)) result.push({ key: 'promo:secure', promo: 'secure' });
       result.push({ key: ad.id, ad });
     });
     return result;
-  }, [category, expiration, feed.items, home]);
+  }, [category, expiration, feed.items, home, firstCampaign, secondCampaign]);
   const renderRow: ListRenderItem<Row> = useCallback(({ item }) => {
     countRender('row');
     return <View style={styles.cell}>
       {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
         sponsored={item.ad.sponsoredUntil !== null && item.ad.sponsoredUntil > endedSponsorshipThrough} /> :
-        'promo' in item ? <InFeedPromotion kind={item.promo} /> : <SponsoredSlot position={item.position} />}
+        'promo' in item ? <InFeedPromotion kind={item.promo} campaign={item.promo === 'referral' ? firstCampaign : secondCampaign}
+          visible={promoVisibility.split(' ').includes(item.key)} event={campaigns.event} /> : <SponsoredSlot position={item.position} />}
     </View>;
-  }, [freshIds, endedSponsorshipThrough]);
+  }, [freshIds, endedSponsorshipThrough, firstCampaign, secondCampaign, promoVisibility, campaigns.event]);
   const next = () => {
     if (feed.hasNextPage && !feed.isFetching && !feed.refreshing && !feed.isFetchNextPageError &&
         feed.online !== false) void feed.fetchNextPage();
@@ -344,6 +353,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
       style={styles.screen} contentContainerStyle={styles.content}
       initialNumToRender={4} maxToRenderPerBatch={4} windowSize={5}
       scrollEventThrottle={64} onScroll={home ? onScroll : undefined}
+      onViewableItemsChanged={home ? onViewable.current : undefined} viewabilityConfig={viewability.current}
       onEndReachedThreshold={0.35} onEndReached={next}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={feed.refreshing || feed.isRefetching && !feed.isFetchingNextPage}

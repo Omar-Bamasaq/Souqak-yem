@@ -1,5 +1,6 @@
 module.exports = ({ config }) => {
-  if (process.env.EXPO_PUBLIC_SOUQAK_BUILD !== 'local-performance') {
+  const local = process.env.EXPO_PUBLIC_SOUQAK_BUILD;
+  if (local !== 'local-performance' && local !== 'local-qualification') {
     const host = process.env.SOUQAK_APP_LINK_HOST;
     const packageName = process.env.SOUQAK_APP_LINK_PACKAGE;
     if (!host && !packageName) return config;
@@ -18,10 +19,10 @@ module.exports = ({ config }) => {
   }
   return {
     ...config,
-    name: 'سوقك · قياس الأداء',
-    scheme: 'souqak-local-perf',
+    name: local === 'local-qualification' ? 'سوقك · اختبار محلي' : 'سوقك · قياس الأداء',
+    scheme: local === 'local-qualification' ? 'souqak-local-test' : 'souqak-local-perf',
     jsEngine: 'hermes',
-    android: { ...config.android, package: 'com.souqak.yem.perf' },
+    android: { ...config.android, package: local === 'local-qualification' ? 'com.souqak.yem.qual' : 'com.souqak.yem.perf' },
     updates: { ...config.updates, enabled: false },
     plugins: [
       ...config.plugins.filter((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) !== 'expo-dev-client')

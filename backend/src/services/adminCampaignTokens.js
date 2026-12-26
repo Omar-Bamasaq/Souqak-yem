@@ -48,7 +48,8 @@ export function createAdministrativeCampaignIdentity(req, res, { platform = "web
   const subjectType = req.user?.id ? "user" : "visitor";
   const subjectKey = req.user?.id
     ? `user:${req.user.id}`
-    : `visitor:${getOrIssueCookie(req, res, "souqak_campaign_visitor", 180 * 24 * 60 * 60 * 1000)}`;
+    : req.nativeCampaign ? `native-visitor:${sessionId}`
+      : `visitor:${getOrIssueCookie(req, res, "souqak_campaign_visitor", 180 * 24 * 60 * 60 * 1000)}`;
   const sessionKey = platform === "native" && typeof sessionId === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(sessionId)
     ? `native-session:${sessionId}`
     : `session:${getOrIssueCookie(req, res, "souqak_campaign_session", null)}`;
@@ -73,6 +74,7 @@ export function createAdministrativeCampaignEligibilityToken({
   placementKey,
   platform,
   appVersion,
+  os,
   subjectHash,
   sessionHash,
   categoryId,
@@ -95,6 +97,7 @@ export function createAdministrativeCampaignEligibilityToken({
     placementKey,
     platform,
     appVersion: appVersion || null,
+    ...(os ? { os } : {}),
     subjectHash,
     sessionHash: sessionHash || null,
     categoryId: categoryId ? String(categoryId) : null,

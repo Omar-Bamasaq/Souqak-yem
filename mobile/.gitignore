@@ -1,5 +1,6 @@
 /.expo/
 /.perf-build/
+/.qual-build/
 /.gradle/
 /.cxx/
 /android/

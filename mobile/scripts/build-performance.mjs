@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const mobile = fileURLToPath(new URL('../', import.meta.url));
-const stage = path.join(mobile, '.perf-build');
+const qualification = process.argv.includes('--qualification');
+const stage = path.join(mobile, qualification ? '.qual-build' : '.perf-build');
 const label = process.argv[2] ?? 'local';
 if (!/^[a-z0-9-]+$/.test(label)) throw new Error('Provide a lowercase build label, such as before or after.');
 await mkdir(stage, { recursive: true });
@@ -18,6 +19,9 @@ if (process.argv.includes('--reuse-sources')) {
 for (const entry of config) {
   await cp(path.join(mobile, entry), path.join(stage, entry), { recursive: true, force: true });
 }
+await cp(path.join(mobile, 'modules'), path.join(stage, 'modules'), {
+  recursive: true, force: true, filter: (entry) => !['.gradle', 'build', '.cxx'].includes(path.basename(entry)),
+});
 const packagePath = path.join(stage, 'package.json');
 const project = JSON.parse(await readFile(packagePath, 'utf8'));
 delete project.dependencies['expo-dev-client'];
@@ -35,7 +39,7 @@ try {
   await symlink(path.join(mobile, 'node_modules'), dependencies, process.platform === 'win32' ? 'junction' : 'dir');
 }
 
-const env = { ...process.env, EXPO_PUBLIC_SOUQAK_BUILD: 'local-performance',
+const env = { ...process.env, EXPO_PUBLIC_SOUQAK_BUILD: qualification ? 'local-qualification' : 'local-performance',
   EXPO_PUBLIC_API_ORIGIN: 'http://127.0.0.1:5000', EXPO_OFFLINE: '1', EXPO_NO_DOTENV: '1', CI: '1' };
 const run = (command, args, cwd) => {
   const result = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
@@ -55,7 +59,8 @@ if (generatedAt <= Math.max(...nativeInputTimes)) {
 }
 const gradleConfig = await readFile(path.join(android, 'app/build.gradle'), 'utf8');
 const manifest = await readFile(manifestPath, 'utf8');
-if (!/applicationId\s+['"]com\.souqak\.yem\.perf['"]/.test(gradleConfig) || !manifest.includes('@xml/local_performance_network')) {
+const expectedPackage = qualification ? 'com.souqak.yem.qual' : 'com.souqak.yem.perf';
+if (!gradleConfig.includes(`applicationId '${expectedPackage}'`) || !manifest.includes('@xml/local_performance_network')) {
   throw new Error('Expo did not generate the isolated Android application.');
 }
 const gradle = [':app:assembleRelease', '-PreactNativeArchitectures=arm64-v8a', '--max-workers=3'];
