@@ -184,6 +184,9 @@ export function createApiClient({
     submitBooking: (formData: FormData, bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/bookings', (data) => decodeBookings([asRecord(data)?.item])[0], signal, false, { bearer, formData }),
     wallet: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet', decodeWallet, signal, false, { bearer }),
+    digitalCategories: (signal?: AbortSignal) => read('/api/wallet-services/categories', records, signal),
+    digitalCatalog: (signal?: AbortSignal) => read('/api/wallet-services', (value) => records(record(value).services), signal),
+    digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),
     walletHistory: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet/transactions', records, signal, false, { bearer }),
     referralSummary: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/referrals', record, signal, false, { bearer }),
     referralCommissions: (page: number, bearer: string, signal?: AbortSignal) =>

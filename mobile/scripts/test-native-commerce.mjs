@@ -65,3 +65,33 @@ test('native booking and quote writes retain moderation, ownership and duplicate
   assert.ok((await api.referralSummary(member)).profile.referralCode);
   assert.ok(Array.isArray(await api.referralCommissions(1, member)));
 });
+
+test('digital catalog hides inactive services and orders are scoped to their owner', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const owner = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
+  const member = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const db = mongo.db();
+  const category = new ObjectId();
+  const service = new ObjectId();
+  const inactive = new ObjectId();
+  const order = new ObjectId();
+  t.after(async () => {
+    try {
+      await db.collection('walletserviceorders').deleteOne({ _id: order });
+      await db.collection('walletservices').deleteMany({ _id: { $in: [service, inactive] } });
+      await db.collection('digitalservicecategories').deleteOne({ _id: category });
+    } finally { await mongo.close(); }
+  });
+  await db.collection('digitalservicecategories').insertOne({ _id: category, slug: `fixture-${category}`, name: 'Fixture', isActive: true, isArchived: false });
+  await db.collection('walletservices').insertMany([{ _id: service, categoryId: category, name: 'Active', isActive: true },
+    { _id: inactive, categoryId: category, name: 'Inactive', isActive: false }]);
+  await db.collection('walletserviceorders').insertOne({ _id: order, user: new ObjectId((await api.nativeMe(owner)).id), service, status: 'AWAITING_PAYMENT', serviceName: 'Active' });
+  assert.ok((await api.digitalCategories()).some(({ _id }) => _id === String(category)));
+  const catalog = await api.digitalCatalog();
+  assert.ok(catalog.some(({ _id }) => _id === String(service)));
+  assert.ok(!catalog.some(({ _id }) => _id === String(inactive)));
+  assert.equal((await fetch(`${origin}/api/auth/native/commerce/digital-orders`)).status, 401);
+  assert.ok((await api.digitalOrders(owner)).some(({ _id }) => _id === String(order)));
+  assert.ok(!(await api.digitalOrders(member)).some(({ _id }) => _id === String(order)));
+});

@@ -24,7 +24,7 @@ import { categoryIconBySlug, categoryIcons, serviceIcons } from './site-icons';
 const shortcuts = [
   { name: 'متاجر', icon: 'store', href: '/market/stores', ink: '#2563eb', tint: '#eff6ff' },
   { name: 'أسر منتجة', icon: 'family', ink: '#c026d3', tint: '#fdf4ff' },
-  { name: 'الخدمات الرقمية', icon: 'payment', ink: '#0891b2', tint: '#ecfeff' },
+  { name: 'الخدمات الرقمية', icon: 'payment', href: '/market/digital-services', ink: '#0891b2', tint: '#ecfeff' },
   { name: 'تسعيرة', icon: 'quote', href: '/market/quotes', ink: '#7c3aed', tint: '#f5f3ff' },
   { name: 'مزادات', icon: 'auction', href: '/market/auctions', ink: '#d97706', tint: '#fffbeb' },
   { name: 'حجوزات', icon: 'booking', href: '/market/bookings', ink: '#059669', tint: '#ecfdf5' },

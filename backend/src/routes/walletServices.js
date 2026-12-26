@@ -555,7 +555,7 @@ router.get("/", async (_req, res) => {
   }
 });
 
-router.get("/mine/orders", auth, async (req, res) => {
+export async function readDigitalOrders(req, res) {
   try {
     const orders = await WalletServiceOrder.find({ user: req.user.id })
       .populate("statusHistory.actor", "name role")
@@ -566,7 +566,8 @@ router.get("/mine/orders", auth, async (req, res) => {
     console.error("Load wallet service customer orders failed:", error);
     res.status(500).json({ error: "تعذر تحميل طلباتك." });
   }
-});
+}
+router.get("/mine/orders", auth, readDigitalOrders);
 
 router.get("/mine/orders/:id", auth, async (req, res) => {
   try {

@@ -10,6 +10,7 @@ import { auctionBidPipeline } from "./auctions.js";
 import { readWalletBalance, readWalletTransactions } from "./wallets.js";
 import { readReferralSummary, readReferralCommissions } from "./referrals.js";
 import { readQuoteRequest, submitQuoteOffer } from "./quoteRequests.js";
+import { readDigitalOrders } from "./walletServices.js";
 import { bookingUpload, listOwnBookingServices, listOwnBookingRatings, submitBookingService, rateBookingService } from "./bookings.js";
 import { listNativeAdminMessages, markNativeAdminMessageRead } from "./adminMessages.js";
 import { previewStoreDesign, publishStoreDesign, readStoreDesign, saveStoreDesign, StoreDesignError } from "../services/storeDesigns.js";
@@ -225,6 +226,7 @@ router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, val
 router.post("/auctions/:id/bids", requireSession, ...auctionBidPipeline);
 router.get("/bookings/mine", requireSession, listOwnBookingServices);
 router.get("/commerce/wallet", requireSession, readWalletBalance);
+router.get("/commerce/digital-orders", requireSession, readDigitalOrders);
 router.get("/commerce/wallet/transactions", requireSession, readWalletTransactions);
 router.get("/commerce/referrals", requireSession, readReferralSummary);
 router.get("/commerce/referrals/commissions", requireSession, safe(readReferralCommissions));
