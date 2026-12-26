@@ -10,7 +10,7 @@ import { auctionBidPipeline } from "./auctions.js";
 import { readWalletBalance, readWalletTransactions } from "./wallets.js";
 import { readReferralSummary, readReferralCommissions } from "./referrals.js";
 import { readQuoteRequest, submitQuoteOffer } from "./quoteRequests.js";
-import { readDigitalOrders } from "./walletServices.js";
+import { acceptDigitalQuote, createDigitalOrder, digitalPaymentMiddleware, readDigitalOrders, submitDigitalPayment } from "./walletServices.js";
 import { bookingUpload, listOwnBookingServices, listOwnBookingRatings, submitBookingService, rateBookingService } from "./bookings.js";
 import { listNativeAdminMessages, markNativeAdminMessageRead } from "./adminMessages.js";
 import { previewStoreDesign, publishStoreDesign, readStoreDesign, saveStoreDesign, StoreDesignError } from "../services/storeDesigns.js";
@@ -81,7 +81,8 @@ router.use((req, res, next) => {
     return fail(res, 403, "NATIVE_REQUEST_REQUIRED");
   }
   const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$|^\/studio-assets\/[a-f\d]{24}\/media$/i.test(req.path);
-  if (req.method === "POST" && !req.is("application/json") && !((multipartPath || req.path === "/bookings") && req.is("multipart/form-data"))) {
+  const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
+  if (req.method === "POST" && !req.is("application/json") && !((multipartPath || digitalPayment || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
   next();
@@ -227,6 +228,9 @@ router.post("/auctions/:id/bids", requireSession, ...auctionBidPipeline);
 router.get("/bookings/mine", requireSession, listOwnBookingServices);
 router.get("/commerce/wallet", requireSession, readWalletBalance);
 router.get("/commerce/digital-orders", requireSession, readDigitalOrders);
+router.post("/commerce/digital-orders", requireSession, createDigitalOrder);
+router.post("/commerce/digital-orders/:id/accept-quote", requireSession, resourceId, acceptDigitalQuote);
+router.post("/commerce/digital-orders/:id/payment", requireSession, resourceId, ...digitalPaymentMiddleware, submitDigitalPayment);
 router.get("/commerce/wallet/transactions", requireSession, readWalletTransactions);
 router.get("/commerce/referrals", requireSession, readReferralSummary);
 router.get("/commerce/referrals/commissions", requireSession, safe(readReferralCommissions));

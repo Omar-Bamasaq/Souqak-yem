@@ -582,7 +582,7 @@ router.get("/mine/orders/:id", auth, async (req, res) => {
   }
 });
 
-router.post("/orders", auth, async (req, res) => {
+export async function createDigitalOrder(req, res) {
   try {
     const body = req.body || {};
     const { orderType, serviceId, sectionId, quantity, customerInfo, whatsappNumber, customerNotes } = body;
@@ -1009,9 +1009,11 @@ router.post("/orders", auth, async (req, res) => {
     console.error("Create wallet service order failed:", error);
     res.status(500).json({ error: "تعذر إرسال الطلب." });
   }
-});
+}
 
-router.post("/orders/:id/accept-quote", auth, async (req, res) => {
+router.post("/orders", auth, createDigitalOrder);
+
+export async function acceptDigitalQuote(req, res) {
   try {
     const order = await WalletServiceOrder.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id, status: "QUOTE_OFFERED" },
@@ -1027,9 +1029,12 @@ router.post("/orders/:id/accept-quote", auth, async (req, res) => {
     console.error("Accept wallet service quote failed:", error);
     res.status(500).json({ error: "تعذر قبول عرض السعر." });
   }
-});
+}
 
-router.post("/orders/:id/payment", auth, validateReceiptOrder, uploadWalletServiceReceipt, async (req, res) => {
+router.post("/orders/:id/accept-quote", auth, acceptDigitalQuote);
+
+export const digitalPaymentMiddleware = [validateReceiptOrder, uploadWalletServiceReceipt];
+export async function submitDigitalPayment(req, res) {
   let uploadedPath = "";
   let processedPath = "";
   let persisted = false;
@@ -1099,7 +1104,9 @@ router.post("/orders/:id/payment", auth, validateReceiptOrder, uploadWalletServi
     }
     await removeUnlinkedReceiptFiles(candidates);
   }
-});
+}
+
+router.post("/orders/:id/payment", auth, ...digitalPaymentMiddleware, submitDigitalPayment);
 
 router.get("/admin/services", ...isAdmin, async (_req, res) => {
   try {

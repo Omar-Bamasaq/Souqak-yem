@@ -14,6 +14,7 @@ import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { AdGallery } from './AdGallery';
+import { DigitalOrderForm, DigitalPaymentActions } from './DigitalOrderActions';
 
 const statuses: Record<string, string> = { CUSTOM_QUOTE_PENDING: 'بانتظار التسعير', QUOTE_OFFERED: 'تم عرض السعر',
   AWAITING_PAYMENT: 'بانتظار الدفع', PAYMENT_REVIEW: 'الدفع قيد المراجعة', PAYMENT_NEEDS_CORRECTION: 'يلزم تصحيح الدفع',
@@ -30,6 +31,7 @@ export function DigitalServices() {
   const [category, setCategory] = useState('');
   const [term, setTerm] = useState('');
   const [selected, setSelected] = useState('');
+  const [orderForm, setOrderForm] = useState(false);
   const enabled = online !== false;
   const key = ['public', api.origin, 'digital-services'];
   const catalog = useQuery({ queryKey: [...key, 'catalog'], enabled, queryFn: ({ signal }) => api.digitalCatalog(signal) });
@@ -46,6 +48,7 @@ export function DigitalServices() {
     <AppText variant="title">الخدمات الرقمية</AppText>
     <AppButton label={orders ? 'كتالوج الخدمات' : 'طلباتي'} tone="secondary" onPress={() => { setSelected(''); setOrders(!orders); }} />
     {!orders ? <>
+      <AppButton label="طلب خدمة مخصصة" tone="secondary" onPress={() => { if (!userId) { router.push('/account'); return; } setSelected(''); setOrderForm(true); }} />
       <AppInput label="بحث في الخدمات" value={term} onChangeText={setTerm} />
       <AppOptionPicker label="التصنيف" options={(categories.data ?? []).map((row) => ({ id: label(row._id), name: label(row.name) }))} value={category} change={setCategory} />
       {categories.isError ? <AppButton label="إعادة تحميل التصنيفات" tone="secondary" onPress={() => void categories.refetch()} /> : null}
@@ -57,12 +60,13 @@ export function DigitalServices() {
       <AppText>{orders ? status(row.status) : label(row.description)}</AppText>
       <AppButton label="عرض التفاصيل" tone="secondary" onPress={() => setSelected(label(row._id))} />
     </AppCard>)}
-    <AppModal open={!!item && enabled} title={label(orders ? item?.serviceName : item?.name)} onClose={() => setSelected('')}>
+    <AppModal open={enabled && (!!item || orderForm)} title={label(orders ? item?.serviceName : item?.name) || 'طلب خدمة مخصصة'} onClose={() => { setOrderForm(false); setSelected(''); }}>
       {item && orders ? <>
         <AppText>{status(item.status)} · {label(item.createdAt).slice(0, 10)}</AppText>
         {typeof item.totalAmount === 'number' ? <AppText>الإجمالي {amount(item.totalAmount)} {label(item.currency)}</AppText> : null}
         {['quoteNote', 'paymentCorrectionReason', 'completionNote', 'rejectionReason'].map((key) => label(item[key]) ? <AppText key={key}>{label(item[key])}</AppText> : null)}
         {rows(item.statusHistory).map((entry, index) => <AppText key={index}>{status(entry.status)} · {label(entry.createdAt).slice(0, 10)} {label(entry.note)}</AppText>)}
+        <DigitalPaymentActions key={label(item._id)} item={item} completed={history.refetch} />
       </> : item ? <>
         {label(item.image) ? <AdGallery images={[label(item.image)]} title={label(item.name)} /> : null}
         <AppText>{label(item.description)}</AppText>
@@ -72,7 +76,9 @@ export function DigitalServices() {
           <AppText>{label(row.name)} · {amount(row.price)} {label(row.currency)}</AppText>
           <AppText>{label(row.description)}</AppText>
         </AppCard>)}
+        {!orderForm ? <AppButton label="طلب الخدمة" onPress={() => { if (userId) setOrderForm(true); else { setSelected(''); router.push('/account'); } }} /> : null}
       </> : null}
+      {orderForm && userId && !orders ? <DigitalOrderForm key={selected || 'custom'} service={item} userId={userId} completed={(id) => { setOrderForm(false); setOrders(true); setSelected(id); void history.refetch(); }} /> : null}
     </AppModal>
   </AppScreen>;
 }

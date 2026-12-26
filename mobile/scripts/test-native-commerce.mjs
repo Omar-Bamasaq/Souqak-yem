@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
@@ -76,17 +76,30 @@ test('digital catalog hides inactive services and orders are scoped to their own
   const service = new ObjectId();
   const inactive = new ObjectId();
   const order = new ObjectId();
+  const key = `native-fixture-${order}`;
+  const fees = db.collection('walletservicefeesettings');
+  const feeSelector = { key: 'wallet-services' };
+  const originalFees = await fees.findOne(feeSelector);
   t.after(async () => {
     try {
-      await db.collection('walletserviceorders').deleteOne({ _id: order });
+      const filter = { $or: [{ _id: order }, { idempotencyKey: key }] };
+      for (const row of await db.collection('walletserviceorders').find(filter).toArray()) {
+        if (/^receipts\/[\w.-]+$/.test(row.paymentReceipt ?? '')) {
+          await rm(new URL(`../../backend/uploads/${row.paymentReceipt}`, import.meta.url), { force: true });
+        }
+      }
+      await db.collection('walletserviceorders').deleteMany(filter);
       await db.collection('walletservices').deleteMany({ _id: { $in: [service, inactive] } });
       await db.collection('digitalservicecategories').deleteOne({ _id: category });
+      if (originalFees) await fees.replaceOne(feeSelector, originalFees, { upsert: true });
+      else await fees.deleteOne(feeSelector);
     } finally { await mongo.close(); }
   });
+  await fees.updateOne(feeSelector, { $set: { feeBandVersion: 2, feeBands: [{ currency: 'USD', minimumAmount: 0, maximumAmount: 20, feeAmount: 1 }] } }, { upsert: true });
   await db.collection('digitalservicecategories').insertOne({ _id: category, slug: `fixture-${category}`, name: 'Fixture', isActive: true, isArchived: false });
-  await db.collection('walletservices').insertMany([{ _id: service, categoryId: category, name: 'Active', isActive: true },
+  await db.collection('walletservices').insertMany([{ _id: service, categoryId: category, name: 'Active', isActive: true, pricingType: 'FIXED', unitPrice: 10, currency: 'USD', serviceVersion: 1 },
     { _id: inactive, categoryId: category, name: 'Inactive', isActive: false }]);
-  await db.collection('walletserviceorders').insertOne({ _id: order, user: new ObjectId((await api.nativeMe(owner)).id), service, status: 'AWAITING_PAYMENT', serviceName: 'Active' });
+  await db.collection('walletserviceorders').insertOne({ _id: order, user: new ObjectId((await api.nativeMe(owner)).id), service, status: 'QUOTE_OFFERED', serviceName: 'Active' });
   assert.ok((await api.digitalCategories()).some(({ _id }) => _id === String(category)));
   const catalog = await api.digitalCatalog();
   assert.ok(catalog.some(({ _id }) => _id === String(service)));
@@ -94,4 +107,17 @@ test('digital catalog hides inactive services and orders are scoped to their own
   assert.equal((await fetch(`${origin}/api/auth/native/commerce/digital-orders`)).status, 401);
   assert.ok((await api.digitalOrders(owner)).some(({ _id }) => _id === String(order)));
   assert.ok(!(await api.digitalOrders(member)).some(({ _id }) => _id === String(order)));
+  const body = { orderType: 'catalog', serviceId: String(service), quantity: 1, serviceVersion: 1, formSchemaVersion: 1, whatsappNumber: '777000123', idempotencyKey: key };
+  const created = await api.createDigitalOrder(body, owner);
+  assert.equal(created.status, 'AWAITING_PAYMENT');
+  assert.equal((await api.createDigitalOrder(body, owner))._id, created._id);
+  await assert.rejects(api.createDigitalOrder({ ...body, customerNotes: 'changed' }, owner), { status: 409 });
+  await assert.rejects(api.acceptDigitalQuote(String(order), member), { status: 400 });
+  assert.equal((await api.acceptDigitalQuote(String(order), owner)).status, 'AWAITING_PAYMENT');
+  const image = await require('sharp')({ create: { width: 48, height: 48, channels: 3, background: 'blue' } }).jpeg().toBuffer();
+  const receipt = new FormData();
+  receipt.set('paymentReceipt', new Blob([image], { type: 'image/jpeg' }), 'receipt.jpg');
+  await assert.rejects(api.digitalPayment(String(order), receipt, member), { status: 400 });
+  assert.equal((await api.digitalPayment(String(order), receipt, owner)).status, 'PAYMENT_REVIEW');
+  await assert.rejects(api.digitalPayment(String(order), receipt, owner), { status: 400 });
 });

@@ -187,6 +187,15 @@ export function createApiClient({
     digitalCategories: (signal?: AbortSignal) => read('/api/wallet-services/categories', records, signal),
     digitalCatalog: (signal?: AbortSignal) => read('/api/wallet-services', (value) => records(record(value).services), signal),
     digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),
+    digitalBanks: (signal?: AbortSignal) => read('/api/bank-accounts', records, signal),
+    createDigitalOrder: (body: object, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/digital-orders', record, signal, false, { bearer, body }),
+    acceptDigitalQuote: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/commerce/digital-orders/${id}/accept-quote`, record, signal, false, { bearer, body: {} })
+      : Promise.reject(new ApiError('missing')),
+    digitalPayment: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/commerce/digital-orders/${id}/payment`, record, signal, false, { bearer, formData })
+      : Promise.reject(new ApiError('missing')),
     walletHistory: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet/transactions', records, signal, false, { bearer }),
     referralSummary: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/referrals', record, signal, false, { bearer }),
     referralCommissions: (page: number, bearer: string, signal?: AbortSignal) =>
