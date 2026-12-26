@@ -24,6 +24,16 @@ await cp(path.join(mobile, 'modules'), path.join(stage, 'modules'), {
 });
 const packagePath = path.join(stage, 'package.json');
 const project = JSON.parse(await readFile(packagePath, 'utf8'));
+project.main = './isolated-entry.js';
+await writeFile(path.join(stage, 'isolated-entry.js'), `
+import '@expo/metro-runtime';
+import { createElement } from 'react';
+import { ExpoRoot } from 'expo-router';
+import { renderRootComponent } from 'expo-router/build/renderRootComponent';
+
+const routes = require.context('./app', true, /\\.[jt]sx?$/);
+renderRootComponent(() => createElement(ExpoRoot, { context: routes }));
+`);
 delete project.dependencies['expo-dev-client'];
 const expo = project.expo ??= {};
 const autolinking = expo.autolinking ??= {};
@@ -63,10 +73,19 @@ const expectedPackage = qualification ? 'com.souqak.yem.qual' : 'com.souqak.yem.
 if (!gradleConfig.includes(`applicationId '${expectedPackage}'`) || !manifest.includes('@xml/local_performance_network')) {
   throw new Error('Expo did not generate the isolated Android application.');
 }
-const gradle = [':app:assembleRelease', '-PreactNativeArchitectures=arm64-v8a', '--max-workers=3'];
+const gradle = [':app:assembleRelease', '-PreactNativeArchitectures=arm64-v8a', '--max-workers=3', '-Pkotlin.compiler.execution.strategy=in-process'];
 if (!process.argv.includes('--download')) gradle.push('--offline');
 if (process.platform === 'win32') run('cmd.exe', ['/d', '/c', 'gradlew.bat', ...gradle], android);
 else run('./gradlew', gradle, android);
+const sourceMap = JSON.parse(await readFile(path.join(android, 'app/build/intermediates/sourcemaps/react/release/index.android.bundle.packager.map'), 'utf8'));
+function routeSources(map) {
+  return [...(map.sources ?? []), ...(map.sections ?? []).flatMap(({ map: nested }) => routeSources(nested))];
+}
+const sources = routeSources(sourceMap).map((source) => source.replaceAll('\\', '/'));
+if (!sources.some((source) => /^(?:\.\/)?app\/_layout\.[jt]sx?$/.test(source) || source.endsWith(`/${path.basename(stage)}/app/_layout.tsx`)) ||
+    sources.some((source) => source.includes(qualification ? '/.perf-build/' : '/.qual-build/'))) {
+  throw new Error('Metro bundled routes from outside the selected build.');
+}
 const apk = path.join(stage, label + '.apk');
 await copyFile(path.join(android, 'app/build/outputs/apk/release/app-release.apk'), apk);
 console.log(apk);

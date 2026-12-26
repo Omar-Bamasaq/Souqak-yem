@@ -15,7 +15,7 @@ import { useScreenFocused } from '../../navigation/focus';
 import { countRender, localPerformance, markPerformance } from '../../performance/local-profile';
 import type { Ad, CampaignPosition } from '../../api/marketplace';
 import { AdCard, AuctionCard, StoreCard } from './Cards';
-import { Gradient, HomeTrustCards, InFeedPromotion, ServiceCarousel } from './HomePromotions';
+import { AdministrativePlacement, Gradient, HomeCampaignPopup, HomeTrustCards, InFeedPromotion, ServiceCarousel } from './HomePromotions';
 import { SponsoredSlot } from './SponsoredSlot';
 import { useAdministrativeCampaigns } from './administrative-campaigns';
 import { freshness, useAdsFeed, useClock, useMarketplaceSections } from './queries';
@@ -100,6 +100,8 @@ const HomeHeader = memo(function HomeHeader({ notice, promotionsVisible, onPromo
   const [servicesOpen, setServicesOpen] = useState(false);
   const categories = usePublicCategories(useScreenFocused());
   return <View style={styles.header}>
+    <AdministrativePlacement placement="global.notice" enabled={promotionsVisible} />
+    <HomeCampaignPopup />
     <View style={styles.promotions} onLayout={(event) => onPromotionsLayout(event.nativeEvent.layout.height)}>
       <ServiceCarousel visible={promotionsVisible} />
       <DiscoveryShelf section="auctions" visible={promotionsVisible} />
@@ -264,7 +266,8 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   const { colors, scheme } = useAppTheme();
   const [promotionsVisible, setPromotionsVisible] = useState(true);
   const [promoVisibility, setPromoVisibility] = useState('');
-  const campaigns = useAdministrativeCampaigns('home.feed', home);
+  const target = { categoryId: category, cityId: filters?.cityId, governorateId: filters?.governorateId };
+  const campaigns = useAdministrativeCampaigns(home ? 'home.feed' : category ? 'category.feed' : 'search.feed', home || !!category || !!search || !!smart, target);
   const [firstCampaign, secondCampaign] = campaigns.campaigns;
   const viewability = useRef({ itemVisiblePercentThreshold: 50 });
   const onViewable = useRef(({ viewableItems }: { viewableItems: { item: Row }[] }) => {
@@ -325,9 +328,9 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
     const visible = feed.items.filter((item) => !item.expiresAt || item.expiresAt > expiration);
     visible.forEach((ad, index) => {
       if (index === 4 && (home || category)) result.push({ key: 'sponsored:first', position: home ? 'home' : 'category' });
-      if (index === 10 && home && (firstCampaign || localPerformance)) result.push({ key: 'promo:referral', promo: 'referral' });
+      if (index === 10 && (firstCampaign || home && localPerformance)) result.push({ key: 'promo:referral', promo: 'referral' });
       if (index === 12 && home) result.push({ key: 'sponsored:between', position: 'between_ads' });
-      if (index === 20 && home && (secondCampaign || localPerformance)) result.push({ key: 'promo:secure', promo: 'secure' });
+      if (index === 20 && (secondCampaign || home && localPerformance)) result.push({ key: 'promo:secure', promo: 'secure' });
       result.push({ key: ad.id, ad });
     });
     return result;
@@ -353,7 +356,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
       style={styles.screen} contentContainerStyle={styles.content}
       initialNumToRender={4} maxToRenderPerBatch={4} windowSize={5}
       scrollEventThrottle={64} onScroll={home ? onScroll : undefined}
-      onViewableItemsChanged={home ? onViewable.current : undefined} viewabilityConfig={viewability.current}
+      onViewableItemsChanged={onViewable.current} viewabilityConfig={viewability.current}
       onEndReachedThreshold={0.35} onEndReached={next}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={feed.refreshing || feed.isRefetching && !feed.isFetchingNextPage}
@@ -361,6 +364,8 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
       ListHeaderComponent={home ? <HomeHeader notice={notice} promotionsVisible={promotionsVisible}
         onPromotionsLayout={onPromotionsLayout} /> : <View style={styles.header}>
         {heading}{notice && <AppText accessibilityRole="alert" color={colors.warning}>{notice}</AppText>}
+        {!!category && <AdministrativePlacement placement={filters?.subCategoryId ? 'category.subcategory' : 'category.top'} target={target} />}
+        {!!(category || search || smart) && <AdministrativePlacement placement={category ? 'popup.category' : 'popup.search'} target={target} modal />}
         {correction && correction !== search && onCorrection &&
           <AppButton label={`هل تقصد «${correction}»؟`} tone="secondary" onPress={() => onCorrection(correction)} />}
       </View>}

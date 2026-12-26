@@ -10,7 +10,9 @@ import { useAppTheme } from '../../design/theme';
 import { useScreenFocused } from '../../navigation/focus';
 import { homeGradients, serviceBanners } from './service-content';
 import { localPerformance } from '../../performance/local-profile';
-import type { AdministrativeCampaign, CampaignEvent } from '../../api/administrative-campaigns';
+import type { AdministrativeCampaign, CampaignEvent, CampaignPlacement } from '../../api/administrative-campaigns';
+import { AppCard } from '../../components/AppCard';
+import { AppButton } from '../../components/AppButton';
 import { useAdministrativeCampaigns } from './administrative-campaigns';
 
 const amana = require('../../../assets/marketplace/amana.png');
@@ -24,6 +26,52 @@ const routes = new Map<string, Href>([
   ['/quote-requests', '/market/quotes'], ['/partners', '/partners'], ['/how-it-works', '/how-it-works'], ['/refund-escrow', '/refund-escrow'],
 ]);
 type CampaignAction = (campaign: AdministrativeCampaign, event: CampaignEvent) => Promise<boolean>;
+
+type CampaignTarget = { categoryId?: string; cityId?: string; governorateId?: string };
+
+export function AdministrativePlacement({ placement, target, modal = false, enabled = true }: {
+  placement: CampaignPlacement; target?: CampaignTarget; modal?: boolean; enabled?: boolean;
+}) {
+  const focused = useScreenFocused();
+  const slots = useAdministrativeCampaigns(placement, enabled, target);
+  return enabled && focused && <>
+    {(modal ? slots.campaigns.slice(0, 1) : slots.campaigns).map((campaign) => <AdministrativeCard key={`${placement}:${campaign.id}:${campaign.revision}`} campaign={campaign} modal={modal} event={slots.event} />)}
+  </>;
+}
+
+export function HomeCampaignPopup() {
+  const focused = useScreenFocused();
+  const launch = useAdministrativeCampaigns('app.launch');
+  const launchCard = launch.campaigns[0];
+  if (!focused || !launch.ready) return null;
+  return launchCard
+    ? <AdministrativeCard key={launchCard.id} campaign={launchCard} modal event={launch.event} />
+    : <AdministrativePlacement placement="popup.home" modal />;
+}
+
+function AdministrativeCard({ campaign, modal, event }: { campaign: AdministrativeCampaign; modal: boolean; event: CampaignAction }) {
+  const router = useRouter();
+  const [dismissed, setDismissed] = useState(false);
+  useImpression(campaign, !dismissed, event);
+  const destination = routes.get(campaign.url);
+  const close = () => {
+    setDismissed(true);
+    void event(campaign, 'impression').then(() => event(campaign, 'dismiss')).catch(() => {});
+  };
+  if (dismissed) return null;
+  const content = <>
+    {campaign.media && <Image source={{ uri: api.origin + campaign.media }} resizeMode="contain" style={{ width: '100%', height: 96 }} />}
+    {!modal && <AppText variant="subtitle">{campaign.title}</AppText>}
+    <AppText>{campaign.description}</AppText>
+    {modal && campaign.details.map((line, index) => <AppText key={index}>{line}</AppText>)}
+    {destination && <AppButton label={campaign.action || 'عرض التفاصيل'} tone="secondary" onPress={() => {
+      void event(campaign, 'impression').then(() => event(campaign, 'click')).catch(() => {});
+      if (modal) setDismissed(true);
+      router.push(destination);
+    }} />}
+  </>;
+  return modal ? <AppModal open title={campaign.title} onClose={close}>{content}</AppModal> : <AppCard>{content}</AppCard>;
+}
 
 function useImpression(campaign: AdministrativeCampaign | undefined, visible: boolean, event: CampaignAction) {
   const action = useRef(event);

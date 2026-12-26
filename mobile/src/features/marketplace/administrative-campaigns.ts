@@ -24,20 +24,24 @@ function getInstallation() {
   })().catch((error) => { installation = undefined; throw error; });
 }
 
-export function useAdministrativeCampaigns(placementKey: CampaignPlacement, enabled = true) {
+export function useAdministrativeCampaigns(placementKey: CampaignPlacement, enabled = true, target?: { categoryId?: string; cityId?: string; governorateId?: string }) {
   const { state, session } = useAuth();
   const focused = useScreenFocused();
   const page = useRef<string | null>(null);
   page.current ??= `native-${started}-${++nextPage}`;
   const user = state.kind === 'authenticated' ? state.user.id : null;
+  const validId = (value?: string) => value && /^[a-f\d]{24}$/i.test(value) ? value : undefined;
+  const categoryId = validId(target?.categoryId);
+  const cityId = validId(target?.cityId);
+  const governorateId = validId(target?.governorateId);
   const query = useQuery({
-    queryKey: [user ? 'private' : 'public', 'native', user, 'administrative-campaigns', placementKey, page.current],
+    queryKey: [user ? 'private' : 'public', 'native', user, 'administrative-campaigns', placementKey, page.current, categoryId, cityId, governorateId],
     enabled: enabled && focused && !localPerformance && (state.kind === 'authenticated' || state.kind === 'guest') && (Platform.OS === 'android' || Platform.OS === 'ios'),
     refetchInterval: 60_000,
     retry: false,
     queryFn: async ({ signal }) => {
       const sessionId = await getInstallation();
-      const body = { placementKey, sessionId, os: Platform.OS as 'android' | 'ios', appVersion: Constants.expoConfig?.version ?? '0.1.0', pageViewId: `${sessionId}-${page.current}` };
+      const body = { placementKey, sessionId, categoryId, cityId, governorateId, os: Platform.OS as 'android' | 'ios', appVersion: Constants.expoConfig?.version ?? '0.1.0', pageViewId: `${sessionId}-${page.current}` };
       const campaigns = user ? await session.read((token) => api.administrativeCampaigns(body, token, signal)) : await api.administrativeCampaigns(body, undefined, signal);
       return { campaigns, sessionId };
     },
@@ -46,9 +50,9 @@ export function useAdministrativeCampaigns(placementKey: CampaignPlacement, enab
   const sessionId = query.data?.sessionId;
   const event = useCallback(async (campaign: AdministrativeCampaign, eventType: CampaignEvent) => {
     if (!sessionId || campaign.expiresAt <= Date.now()) return false;
-    const body = { sessionId, eligibilityToken: campaign.token, eventId: `${sessionId}-${page.current}-${campaign.id}-${eventType}`, eventType };
+    const body = { sessionId, categoryId, eligibilityToken: campaign.token, eventId: `${sessionId}-${campaign.id}-${campaign.token.slice(-28)}-${eventType}`, eventType };
     return user ? session.read((token) => api.administrativeCampaignEvent(campaign.id, body, token)) : api.administrativeCampaignEvent(campaign.id, body);
-  }, [session, sessionId, user]);
+  }, [categoryId, session, sessionId, user]);
 
-  return { campaigns: query.isError ? [] : (query.data?.campaigns ?? []).filter(({ expiresAt }) => expiresAt > Date.now()), event };
+  return { ready: query.isFetched, campaigns: query.isError ? [] : (query.data?.campaigns ?? []).filter(({ expiresAt }) => expiresAt > Date.now()), event };
 }

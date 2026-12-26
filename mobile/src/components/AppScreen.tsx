@@ -1,20 +1,26 @@
 import type { PropsWithChildren } from 'react';
+import { usePathname } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { useAppTheme } from '../design/theme';
 import { size, space } from '../design/tokens';
 import { AppHeader } from './AppHeader';
+import { AdministrativePlacement } from '../features/marketplace/HomePromotions';
+
+const serviceRoutes = new Set(['/refund-escrow', '/market/digital-services', '/market/seller-verification', '/market/subscriptions', '/market/wallet', '/market/referrals', '/market/auctions', '/market/quotes', '/market/stores', '/market/register-store']);
 
 const tabEdges: Edge[] = ['top', 'left', 'right'];
 const allEdges: Edge[] = [...tabEdges, 'bottom'];
 
 export function AppScreen({ children, standalone = false }: PropsWithChildren<{ standalone?: boolean }>) {
   const { colors } = useAppTheme();
+  const pathname = usePathname();
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={standalone ? allEdges : tabEdges}>
       <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <AppHeader />
+          {serviceRoutes.has(pathname) && <AdministrativePlacement key={pathname} placement="service.detail" />}
           {children}
         </View>
       </ScrollView>
