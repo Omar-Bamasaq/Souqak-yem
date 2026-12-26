@@ -38,8 +38,8 @@ function Tag({ label, type = 'accent' }: { label: string; type?: 'accent' | 'suc
 
 const conditionLabel: Record<string, string> = { new: 'جديد', used: 'مستعمل', like_new: 'كالجديد' };
 
-export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horizontal = false }: {
-  ad: Ad; fresh: boolean; sponsored?: boolean; horizontal?: boolean;
+export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horizontal = false, horizontalTheme = false }: {
+  ad: Ad; fresh: boolean; sponsored?: boolean; horizontal?: boolean; horizontalTheme?: boolean;
 }) {
   countRender('ad');
   const router = useRouter();
@@ -52,8 +52,8 @@ export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horiz
   const shop = ad.sellerStore;
   const amounts = fresh && !ad.onContact && ad.price !== null && ad.currency ? marketPriceParts(ad.price, ad.currency) : null;
   const crossed = amounts && ad.originalPrice !== null && ad.currency ? marketPriceParts(ad.originalPrice, ad.currency).amount : '';
-  const blue = scheme === 'light' ? '#1d4ed8' : '#93c5fd';
-  const green = scheme === 'light' ? '#047857' : '#6ee7b7';
+  const blue = horizontalTheme ? colors.text : scheme === 'light' ? '#1d4ed8' : '#93c5fd';
+  const green = horizontalTheme ? colors.text : scheme === 'light' ? '#047857' : '#6ee7b7';
   const photo = <View style={horizontal ? styles.horizontalPhoto : styles.adPhoto}>
     <MarketImage image={ad.images[0]} />
     {fresh && (sponsored || ad.featured || ad.welcome || ad.adType === 'order') &&

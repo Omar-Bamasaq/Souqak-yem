@@ -489,6 +489,8 @@ export function createApiClient({
       read(`/api/stores/me?storeType=${type}&view=summary`, decodeOwnerStore, signal, false, { bearer }),
     ownerStoreSettings: (type: DirectoryType, bearer: string, signal?: AbortSignal) =>
       read(`/api/auth/native/store-owner/settings?storeType=${type}`, decodeStoreSettings, signal, false, { bearer }),
+    updateOwnerStoreMedia: (type: DirectoryType, formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/store-owner/settings/media?storeType=${type}`, decodeStoreSettings, signal, false, { bearer, formData }),
     updateOwnerStoreSettings: (type: DirectoryType, changes: Partial<StoreSettings>, bearer: string, signal?: AbortSignal) =>
       read(`/api/auth/native/store-owner/settings?storeType=${type}`, decodeStoreSettings, signal, false, { bearer, body: changes }),
     storeRenewalPlans: (type: DirectoryType, signal?: AbortSignal) =>

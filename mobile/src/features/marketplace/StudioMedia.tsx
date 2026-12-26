@@ -12,6 +12,7 @@ import { prepareImage } from '../../storage/upload-images';
 import { StoreSections, StudioPreviewContext, StudioPrivateImage } from './StoreSections';
 import { AdCard } from './Cards';
 import { AppText } from '../../components/AppText';
+import { SurfaceTheme } from '../../design/theme';
 
 export function StudioMedia({ id, select, close }: { id: string; select: (asset: string) => void; close: () => void }) {
   const { state, session } = useAuth();
@@ -84,14 +85,18 @@ function StudioPreviewContent({ root }: { root: Awaited<ReturnType<typeof api.st
   const catalog = useQuery({ queryKey: ['public', api.origin, 'studio-catalog', root.store.slug, category],
     enabled: !!category, queryFn: ({ signal }) => api.storeCatalog(root.store.slug, { page: 1, category }, signal) });
   const items = category ? catalog.data?.items ?? [] : root.items;
-  return <StudioPreviewContext.Provider value>
-    <AppText variant="title">{root.store.name}</AppText>
+  return <StudioPreviewContext.Provider value><SurfaceTheme background={root.design?.pageBackgroundColor}>
+    <SurfaceTheme background={root.design?.storeInfoBackgroundColor}>
+      <AppText variant="title" style={{ backgroundColor: root.design?.storeInfoBackgroundColor }}>{root.store.name}</AppText>
+    </SurfaceTheme>
     {target && <AppText>{target === 'products' ? 'المنتجات' : target === 'story' ? 'قصة المتجر' : root.phone ?? 'التواصل'}</AppText>}
     {sections.map((section) => section.type === 'catalog' ? <AppCard key={section.id}>
       <AppText variant="subtitle">{category ? root.categories.find((item) => item.id === category)?.name ?? 'المنتجات' : 'المنتجات'}</AppText>
       {!!category && <AppButton label="كل المنتجات" tone="secondary" onPress={() => setCategory('')} />}
-      {category && catalog.isPending ? <LoadingState /> : items.map((item) => <AdCard key={item.id} ad={item} fresh />)}
+      {category && catalog.isPending ? <LoadingState /> : items.map((item) => <SurfaceTheme key={item.id} background={root.design?.productCardBackgroundColor}>
+        <AdCard ad={item} fresh horizontalTheme={!!root.design?.productCardBackgroundColor} />
+      </SurfaceTheme>)}
     </AppCard> : <StoreSections key={section.id} root={root} sections={[section]} fresh now={Date.now()} discounts={false}
       chooseCategory={setCategory} navigate={setTarget} measure={() => {}} />)}
-  </StudioPreviewContext.Provider>;
+  </SurfaceTheme></StudioPreviewContext.Provider>;
 }

@@ -15,7 +15,7 @@ import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { StudioMedia, StudioPreview } from './StudioMedia';
-import { designColor } from '../../api/store-design';
+import { StudioAppearance } from './StudioAppearance';
 
 const labels = { intro: 'التعريف', banner: 'اللافتة', slideshow: 'عرض الشرائح', story: 'القصة', catalog: 'الكتالوج',
   productCollection: 'مجموعة منتجات', categories: 'الأقسام', text: 'النص', image: 'الصورة' };
@@ -75,7 +75,6 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
     enabled: online !== false && owner.data?.id === id && design.sections.some((section) => section.type === 'productCollection' && (section.props.source ?? 'manual') === 'manual'),
     queryFn: ({ signal }) => session.read((token) => api.ownerStoreProducts(type, productPage, 'approved', '', token, signal)) });
   const categories = owner.data?.id === id ? owner.data.categories : [];
-  const [color, setColor] = useState(typeof initial.draft.theme?.primaryColor === 'string' ? initial.draft.theme.primaryColor : '');
   const saving = useRef(false);
   function change(sections: StudioDraft['sections']) {
     setDesign({ ...design, sections });
@@ -138,15 +137,17 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
         if (!selected) return;
         const { id: templateId, name: _name, ...palette } = selected;
         setDesign({ ...design, templateId, theme: { ...design.theme, ...palette } });
-        setColor(palette.primaryColor);
         setDirty(true);
       }} />
-    <AppInput label="اللون الأساسي" value={color} editable={!busy} maxLength={7} onChangeText={(value) => {
-      setColor(value);
-      if (designColor(value)) {
-        setDesign({ ...design, theme: { ...design.theme, primaryColor: value } });
-        setDirty(true);
-      }
+    <StudioAppearance theme={design.theme} disabled={busy} update={(key, value) => {
+      if (design.theme?.[key] === value) return;
+      setDesign((current) => {
+        const theme = { ...current.theme };
+        if (value === undefined) delete theme[key];
+        else theme[key] = value;
+        return { ...current, theme };
+      });
+      setDirty(true);
     }} />
     <AppOptionPicker label="إضافة قسم" options={Object.entries(labels).filter(([type]) => type !== 'catalog')
       .map(([id, name]) => ({ id, name }))} allowEmpty={false} disabled={busy || design.sections.length >= 32}

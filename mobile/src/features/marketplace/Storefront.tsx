@@ -12,7 +12,7 @@ import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
-import { useAppTheme } from '../../design/theme';
+import { SurfaceTheme, useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
 import { AdCard, MarketImage } from './Cards';
@@ -94,8 +94,10 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
   const sectionProps = { root, fresh: fresh && now - updatedAt <= freshness, now, discounts, chooseCategory: setCategory, navigate };
 
   const template = root.design?.templateId;
+  const pageColor = root.design?.pageBackgroundColor;
+  const infoColor = root.design?.storeInfoBackgroundColor;
   const singleColumn = template === 'pulse';
-  return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+  return <SurfaceTheme background={pageColor}><SafeAreaView style={[styles.screen, { backgroundColor: pageColor ?? colors.background }]}>
     <FlatList key={singleColumn ? 'single' : 'grid'} ref={list} data={products} keyExtractor={(item) => item.id}
       numColumns={singleColumn ? 1 : 2} columnWrapperStyle={singleColumn ? undefined : styles.columns}
       contentContainerStyle={styles.content} refreshing={catalog.isRefetching}
@@ -106,13 +108,15 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         <View style={[styles.cover, template === 'editorial' && styles.editorialCover, template === 'hearth' && styles.hearthCover]}>
           <MarketImage image={root.cover || store.image} full />
         </View>
+        <SurfaceTheme background={infoColor}><View style={[styles.header, infoColor ? { backgroundColor: infoColor, padding: space.md, borderRadius: radius.card } : undefined]}>
         <AppText variant="title" accessibilityRole="header">{store.name}</AppText>
         {root.cartEnabled && <AppButton label="سلة المتجر" icon="cart-outline" tone="secondary"
           onPress={() => router.push('/market/store-cart')} />}
-        {root.family && <AppText variant="caption" color={colors.selected}>أسرة منتجة</AppText>}
-        {store.activity && <AppText color={colors.muted}>{store.activity}</AppText>}
-        {root.location && <AppText color={colors.muted}>{root.location}</AppText>}
+        {root.family && <AppText variant="caption">أسرة منتجة</AppText>}
+        {store.activity && <AppText>{store.activity}</AppText>}
+        {root.location && <AppText>{root.location}</AppText>}
         {store.description && <AppText>{store.description}</AppText>}
+        </View></SurfaceTheme>
         <View style={styles.actions} onLayout={({ nativeEvent }) => measure('contact', nativeEvent.layout.y)}>
           <AppButton label="مشاركة المتجر" icon="share-social-outline" tone="secondary" onPress={() => {
             const url = 'https://souqak-yem.com/store/' + encodeURIComponent(store.slug);
@@ -144,11 +148,13 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         {catalog.isFetchingNextPage ? <LoadingState /> : null}
         <StoreSections {...sectionProps} sections={after} measure={() => undefined} />
       </View>}
-      renderItem={({ item }) => <View style={singleColumn ? undefined : styles.item}><AdCard ad={item} fresh={fresh} horizontal={singleColumn} />
+      renderItem={({ item }) => <View style={singleColumn ? undefined : styles.item}><SurfaceTheme background={root.design?.productCardBackgroundColor}>
+          <AdCard ad={item} fresh={fresh} horizontal={singleColumn} horizontalTheme={!!root.design?.productCardBackgroundColor} />
+        </SurfaceTheme>
         {root.cartEnabled && fresh && item.available === true && item.stock !== 0 &&
           item.adType === 'sell' && !item.onContact && item.price !== null && <AddStoreCartItem id={item.id} />}
       </View>} />
-  </SafeAreaView>;
+  </SafeAreaView></SurfaceTheme>;
 }
 
 const styles = StyleSheet.create({

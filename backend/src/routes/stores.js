@@ -618,7 +618,7 @@ export async function readOwnerStoreProfile(req, res, settingsOnly = false) {
     if (!storeType) return res.status(400).json({ error: "Invalid store type" });
     const summaryOnly = req.query?.view === "summary";
     const storeQuery = StoreProfile.findOne(ownerStoreFilter(req.user.id, storeType));
-    if (settingsOnly === true) storeQuery.select("_id description location phone email deliveryAvailable +notificationEmail");
+    if (settingsOnly === true) storeQuery.select("_id description location phone phones whatsapp email deliveryAvailable governorateId cityId customCityName lat lng social logo cover +notificationEmail");
     else if (summaryOnly) storeQuery.select("_id storeName storeType slug logo status rejectedReason selectedCategories")
       .populate("selectedCategories", "name slug");
     else storeQuery.select("+notificationEmail +bankAccounts").populate("selectedCategories", "name slug");
@@ -2123,6 +2123,16 @@ export async function updateStoreSettings(req, res) {
 }
 
 router.patch("/me", auth, storeSettingsUpload, registerStoreRequestUploadCleanup, updateStoreSettings);
+
+export const nativeStoreMediaPipeline = [uploadImages.fields([{ name: "logo", maxCount: 1 }, { name: "cover", maxCount: 1 }]),
+  registerStoreRequestUploadCleanup, (req, res, next) => {
+    const fields = Object.entries(req.body || {});
+    if (fields.some(([key, value]) => !["logo", "cover"].includes(key) || value !== "remove" || req.files?.[key]?.length)) {
+      return res.status(400).json({ error: "اختر صورة جديدة أو احذف الصورة الحالية." });
+    }
+    if (!fields.length && !req.files?.logo?.length && !req.files?.cover?.length) return res.status(400).json({ error: "لم تُرسل صورة جديدة." });
+    next();
+  }, updateStoreSettings];
 
 router.get("/mine/requests", auth, async (req, res) => {
   try {

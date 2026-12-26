@@ -25,6 +25,7 @@ test('only the eligible owner can update a studio draft at its current revision'
   let settingsChanged = false;
   const releases = [];
   let asset;
+  let uploadedLogo;
   t.after(async () => {
     try {
       if (previous) await designs.replaceOne({ _id: store._id }, previous, { upsert: true });
@@ -43,8 +44,17 @@ test('only the eligible owner can update a studio draft at its current revision'
       await db.collection('ads').deleteOne({ _id: product });
       await db.collection('categories').deleteOne({ _id: category });
       await db.collection('storeprofiles').updateOne({ _id: store._id }, { $pull: { selectedCategories: category } });
-      if (settingsChanged) await db.collection('storeprofiles').updateOne({ _id: store._id }, store.description === undefined
-        ? { $unset: { description: '' } } : { $set: { description: store.description } });
+      if (settingsChanged) {
+        const keys = ['description', 'governorateId', 'cityId', 'customCityName', 'lat', 'lng', 'phones', 'phone', 'whatsapp', 'social', 'logo', 'cover'];
+        const set = Object.fromEntries(keys.filter((key) => store[key] !== undefined).map((key) => [key, store[key]]));
+        const unset = Object.fromEntries(keys.filter((key) => store[key] === undefined).map((key) => [key, '']));
+        await db.collection('storeprofiles').updateOne({ _id: store._id }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+      }
+      if (/^uploads\/[\w.-]+$/.test(uploadedLogo ?? '')) {
+        for (const path of [uploadedLogo, uploadedLogo.replace(/\.[^.]+$/, '.med.webp'), uploadedLogo.replace(/\.[^.]+$/, '.thumb.webp')]) {
+          await rm(new URL(`../.expo/nat-003/server/${path}`, import.meta.url), { force: true });
+        }
+      }
     } finally { await mongo.close(); }
   });
   await db.collection('plans').insertOne({ _id: plan, type: 'store', features: { customization: true, advancedCustomization: true } });
@@ -75,6 +85,8 @@ test('only the eligible owner can update a studio draft at its current revision'
   assert.match(await api.studioImage(id, asset, 'thumb', owner.accessToken), /^data:image\/webp;base64,/);
   await assert.rejects(api.studioImage(id, asset, 'thumb', member.accessToken), (error) => error.status === 404);
   const next = await api.studioDraft(id, owner.accessToken);
+  next.draft.theme = { primaryColor: '#123456', secondaryColor: '#321', pageBackgroundColor: '#abc', storeInfoBackgroundColor: '#def',
+    sectionBackgroundColor: '#789', productCardBackgroundColor: '#456', cardStyle: 'soft', spacing: 'spacious' };
   next.draft.sections.push({ id: 'native-test-image', type: 'image', enabled: true, props: { image: asset } });
   next.draft.sections.push({ id: 'native-test-slides', type: 'slideshow', enabled: true, props: {
     autoplay: true, intervalMs: 9000, slides: [{ title: 'First', image: asset, alt: 'Fixture', buttonTarget: 'products' }, { title: 'Second' }],
@@ -83,6 +95,7 @@ test('only the eligible owner can update a studio draft at its current revision'
   next.draft.sections.push({ id: 'native-test-category', type: 'categories', enabled: true, props: { items: [{ categoryId: String(category), image: asset, alt: 'Fixture' }] } });
   next.draft.sections.push({ id: 'native-test-products', type: 'productCollection', enabled: true, props: { productIds: [String(product)], source: 'manual' } });
   const preview = await api.previewStudio(id, next.draft, owner.accessToken);
+  for (const [key, value] of Object.entries(next.draft.theme)) assert.equal(preview.view[key], value);
   assert.equal(preview.view.sections.find((item) => item.id === 'native-test-image')?.props.image,
     `store-design-preview/${id}/${asset}/med`);
   assert.deepEqual(preview.view.sections.find((item) => item.id === 'native-test-story')?.props.images, [`store-design-preview/${id}/${asset}/med`]);
@@ -99,7 +112,22 @@ test('only the eligible owner can update a studio draft at its current revision'
   await assert.rejects(api.updateOwnerStoreSettings('store', { description: 'تعديل غير مصرح' }, member.accessToken),
     (error) => error.status === 404);
   settingsChanged = true;
-  const updated = await api.updateOwnerStoreSettings('store', { description: 'وصف النشاط في اختبار Native' }, owner.accessToken);
+  const governorate = await db.collection('governorates').findOne({ slug: 'nat005-aden' });
+  const city = await db.collection('cities').findOne({ slug: 'nat005-crater' });
+  const changes = { description: 'وصف النشاط في اختبار Native', governorateId: String(governorate._id), cityId: String(city._id), lat: '12.8', lng: '45',
+    phones: [{ type: 'phone', value: '02222333' }], whatsapp: [{ type: 'whatsapp', value: '777000123' }],
+    social: { facebook: '', instagram: 'https://www.instagram.com/souqak/', tiktok: '', youtube: '', whatsappChannel: 'https://wa.me/777000123' } };
+  await assert.rejects(api.updateOwnerStoreSettings('store', { ...changes, social: { ...changes.social, whatsappChannel: 'https://example.invalid' } }, owner.accessToken), { status: 400 });
+  const updated = await api.updateOwnerStoreSettings('store', changes, owner.accessToken);
   assert.equal(updated.description, 'وصف النشاط في اختبار Native');
-  assert.equal((await api.ownerStoreSettings('store', owner.accessToken)).description, updated.description);
+  const reloaded = await api.ownerStoreSettings('store', owner.accessToken);
+  for (const [key, value] of Object.entries(changes)) assert.deepEqual(reloaded[key], value);
+  const media = new FormData();
+  media.append('logo', new Blob([jpeg], { type: 'image/jpeg' }), 'fixture-logo.jpg');
+  uploadedLogo = (await api.updateOwnerStoreMedia('store', media, owner.accessToken)).logo;
+  assert.ok(uploadedLogo);
+  assert.equal((await api.ownerStoreSettings('store', owner.accessToken)).logo, uploadedLogo);
+  const remove = new FormData();
+  remove.append('logo', 'remove');
+  assert.equal((await api.updateOwnerStoreMedia('store', remove, owner.accessToken)).logo, '');
 });

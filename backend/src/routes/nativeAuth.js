@@ -54,7 +54,7 @@ import {
 import { blockUser, listBlockedUsers, unblockUser } from "./blocks.js";
 import { sellerFollowStatus, toggleSellerFollow } from "./followsUsers.js";
 import { reportSeller, sellerReportLimit } from "./sellers.js";
-import { readOwnerStoreProfile, readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRenewalUpload, updateStoreSettings } from "./stores.js";
+import { nativeStoreMediaPipeline, readOwnerStoreProfile, readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRenewalUpload, updateStoreSettings } from "./stores.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -97,7 +97,7 @@ router.use((req, res, next) => {
   const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
   const secureOrderUpload = /^\/commerce\/secure-orders\/[a-f\d]{24}\/(pay|ship|review)$/i.test(req.path);
   const auctionUpload = /^\/auctions(?:\/[a-f\d]{24}\/(?:edit|documents))?$/i.test(req.path);
-  const commerceUpload = digitalPayment || secureOrderUpload || auctionUpload || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals" || req.path === "/commerce/promotions";
+  const commerceUpload = digitalPayment || secureOrderUpload || auctionUpload || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals" || req.path === "/commerce/promotions" || req.path === "/store-owner/settings/media";
   if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -105,9 +105,10 @@ router.use((req, res, next) => {
 });
 const accountJSON = json({ limit: "4kb" });
 const studioJSON = json({ limit: "96kb" });
+const storeSettingsJSON = json({ limit: "16kb" });
 router.use(limit(90, 60_000), (req, res, next) =>
   (req.method === "POST" && /^\/store-studio\/[a-f\d]{24}\/(?:draft|preview)$/i.test(req.path)
-    ? studioJSON : accountJSON)(req, res, next));
+    ? studioJSON : req.method === "POST" && req.path === "/store-owner/settings" ? storeSettingsJSON : accountJSON)(req, res, next));
 
 const loginLimit = limit(20, 15 * 60_000);
 const body = (schema) => (req, res, next) => {
@@ -186,11 +187,19 @@ const requireStoreOwnerRole = (req, res, next) => ["user", "seller", "buyer", "a
   ? next() : fail(res, 403, "FORBIDDEN");
 router.get("/store-owner/overview", requireSession, requireStoreOwnerRole, readStoreOwnerOverview);
 router.get("/store-owner/products", requireSession, requireStoreOwnerRole, readStoreOwnerProducts);
+const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 router.get("/store-owner/settings", requireSession, requireStoreOwnerRole, (req, res) => readOwnerStoreProfile(req, res, true));
+router.post("/store-owner/settings/media", requireSession, requireStoreOwnerRole, ...nativeStoreMediaPipeline);
 router.post("/store-owner/settings", requireSession, requireStoreOwnerRole, body(z.strictObject({
   description: z.string().max(2000).optional(), location: z.string().max(200).optional(),
   phone: z.string().max(32).optional(), email: z.string().max(254).optional(),
   notificationEmail: z.string().max(254).optional(), deliveryAvailable: z.boolean().optional(),
+  governorateId: z.union([objectId, z.literal("")]).optional(), cityId: z.union([objectId, z.literal("")]).optional(),
+  customCityName: z.string().max(80).optional(), lat: z.string().max(24).optional(), lng: z.string().max(24).optional(),
+  phones: z.array(z.strictObject({ type: z.enum(["mobile", "phone"]), value: z.string().max(32) })).max(5).optional(),
+  whatsapp: z.array(z.strictObject({ type: z.literal("whatsapp"), value: z.string().max(32) })).max(5).optional(),
+  social: z.strictObject({ facebook: z.string().max(300), instagram: z.string().max(300), tiktok: z.string().max(300),
+    youtube: z.string().max(300), whatsappChannel: z.string().max(300) }).optional(),
 })), updateStoreSettings);
 router.post("/store-owner/renew", requireSession, storeRenewalUpload, requestStoreRenewal);
 const favoriteAdId = (req, res, next) => /^[a-f\d]{24}$/i.test(req.params.adId)
@@ -198,7 +207,6 @@ const favoriteAdId = (req, res, next) => /^[a-f\d]{24}$/i.test(req.params.adId)
 router.get("/favorites", requireSession, listFavorites);
 router.get("/favorites/:adId", requireSession, favoriteAdId, favoriteStatus);
 router.post("/favorites/:adId", requireSession, favoriteAdId, body(z.strictObject({})), toggleFavorite);
-const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const resourceId = (req, res, next) => objectId.safeParse(req.params.id).success
   ? next() : fail(res, 400, "INVALID_INPUT");
 const studioRequest = (handler) => safe(async (req, res) => {

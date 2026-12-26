@@ -6,15 +6,32 @@ export type OwnerQuickEdit = {
   price?: number; isAvailable?: boolean; inventoryEnabled?: true; stockQuantity?: number;
   discountEnabled?: boolean; discountType?: 'fixed' | 'percentage'; discountValue?: number;
 };
+export const storeSocialNames = { facebook: 'فيسبوك', instagram: 'إنستغرام', tiktok: 'تيك توك', youtube: 'يوتيوب', whatsappChannel: 'قناة أو مجموعة واتساب' } as const;
+export type StoreContact = { type: 'mobile' | 'phone' | 'whatsapp'; value: string };
 export type StoreSettings = {
   description: string; location: string; phone: string; email: string; notificationEmail: string; deliveryAvailable: boolean;
+  governorateId: string; cityId: string; customCityName: string; lat: string; lng: string; logo: string; cover: string;
+  phones: StoreContact[]; whatsapp: StoreContact[]; social: Record<keyof typeof storeSocialNames, string>;
 };
 export function decodeStoreSettings(value: unknown): StoreSettings {
   const store = asRecord(value);
   if (!isPublicId(store?._id)) throw new Error('Invalid store settings');
   const text = (key: string) => typeof store[key] === 'string' ? store[key] : '';
+  const id = (value: unknown) => isPublicId(value) ? value : isPublicId(asRecord(value)?._id) ? String(asRecord(value)?._id) : '';
+  const coordinate = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+  const contacts = (value: unknown, whatsapp: boolean): StoreContact[] => Array.isArray(value) ? value.flatMap((entry) => {
+    const row = asRecord(entry);
+    return typeof row?.value === 'string' ? [{ value: row.value, type: whatsapp ? 'whatsapp' : row.type === 'phone' ? 'phone' : 'mobile' }] : [];
+  }) : [];
+  const phones = contacts(store.phones, false);
+  const social = asRecord(store.social);
   return { description: text('description'), location: text('location'), phone: text('phone'), email: text('email'),
-    notificationEmail: text('notificationEmail'), deliveryAvailable: store.deliveryAvailable === true };
+    notificationEmail: text('notificationEmail'), deliveryAvailable: store.deliveryAvailable === true,
+    governorateId: id(store.governorateId), cityId: id(store.cityId), customCityName: text('customCityName'), lat: coordinate(store.lat), lng: coordinate(store.lng), logo: text('logo'), cover: text('cover'),
+    phones: phones.length ? phones : text('phone') ? [{ type: 'mobile', value: text('phone') }] : [], whatsapp: contacts(store.whatsapp, true),
+    social: { facebook: typeof social?.facebook === 'string' ? social.facebook : '', instagram: typeof social?.instagram === 'string' ? social.instagram : '',
+      tiktok: typeof social?.tiktok === 'string' ? social.tiktok : '', youtube: typeof social?.youtube === 'string' ? social.youtube : '',
+      whatsappChannel: typeof social?.whatsappChannel === 'string' ? social.whatsappChannel : '' } };
 }
 
 const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -34,7 +51,7 @@ export function decodeOwnerStore(value: unknown) {
     rejection: typeof store.rejectedReason === 'string' ? store.rejectedReason : '',
     inventory: capabilities?.inventory === true, discounts: capabilities?.discounts === true, orders: capabilities?.orders === true,
     delivery: capabilities?.delivery === true, attributes: capabilities?.dynamicAttributes === true,
-    capabilities: Object.fromEntries(['orders', 'inventory', 'discounts', 'analytics', 'pwa', 'customization', 'delivery', 'notifications']
+    capabilities: Object.fromEntries(['orders', 'inventory', 'discounts', 'analytics', 'pwa', 'customization', 'delivery', 'notifications', 'multipleContacts']
       .map((feature) => [feature, capabilities?.[feature] === true])),
     subscription: subscription ? { status: typeof store.subscriptionStatus === 'string' ? store.subscriptionStatus : '',
       name: typeof plan?.name === 'string' ? plan.name : '',

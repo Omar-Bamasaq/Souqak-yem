@@ -5,6 +5,11 @@ type SectionType = (typeof sections)[number];
 export type StoreSection = { id: string; type: SectionType; props: Record<string, unknown> };
 export const designText = (value: unknown, max = 1200) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 export const designColor = (value: unknown) => typeof value === 'string' && /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(value) ? value : undefined;
+export const storeColorNames = {
+  primaryColor: 'اللون الأساسي', secondaryColor: 'اللون الثانوي', pageBackgroundColor: 'خلفية الصفحة',
+  storeInfoBackgroundColor: 'خلفية معلومات المتجر', sectionBackgroundColor: 'خلفية الأقسام', productCardBackgroundColor: 'خلفية بطاقات المنتجات',
+} as const;
+export type StoreColorKey = keyof typeof storeColorNames;
 
 export type StudioDraft = { schemaVersion: 1; templateId: string; sections: (StoreSection & { enabled: boolean })[];
   theme: Record<string, unknown> | null };
@@ -51,6 +56,9 @@ export function decodeStoreDesign(input: unknown) {
   const theme = asRecord(data.theme);
   return {
     sections: visible, templateId: designText(data.templateId, 100), primaryColor: designColor(theme?.primaryColor),
+    secondaryColor: designColor(theme?.secondaryColor), pageBackgroundColor: designColor(theme?.pageBackgroundColor),
+    storeInfoBackgroundColor: designColor(theme?.storeInfoBackgroundColor), sectionBackgroundColor: designColor(theme?.sectionBackgroundColor),
+    productCardBackgroundColor: designColor(theme?.productCardBackgroundColor),
     cardStyle: theme?.cardStyle === 'square' ? 'square' : theme?.cardStyle === 'soft' ? 'soft' : 'default',
     spacing: theme?.spacing === 'compact' ? 'compact' : theme?.spacing === 'spacious' ? 'spacious' : 'default',
   };

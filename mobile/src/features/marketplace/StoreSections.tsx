@@ -8,7 +8,7 @@ import { isPublicId, type decodeStoreDetail } from '../../api/marketplace';
 import { designText, type StoreSection } from '../../api/store-design';
 import { AppButton } from '../../components/AppButton';
 import { AppText } from '../../components/AppText';
-import { useAppTheme } from '../../design/theme';
+import { SurfaceTheme, useAppTheme } from '../../design/theme';
 import { radius, space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
 import { AdCard } from './Cards';
@@ -158,18 +158,22 @@ export function StoreSections({ root, sections, chooseCategory, navigate, fresh,
         if (!ads.length) return null;
         body = <><AppText variant="subtitle">{title || 'مختارات المتجر'}</AppText>
           <ScrollView horizontal contentContainerStyle={styles.actions} showsHorizontalScrollIndicator={false}>
-            {ads.map((ad) => <View key={ad.id} style={styles.product}><AdCard ad={ad} fresh={fresh} /></View>)}
+            {ads.map((ad) => <View key={ad.id} style={styles.product}><SurfaceTheme background={root.design?.productCardBackgroundColor}>
+              <AdCard ad={ad} fresh={fresh} horizontalTheme={!!root.design?.productCardBackgroundColor} />
+            </SurfaceTheme></View>)}
           </ScrollView></>;
         break;
       }
       default: return null;
     }
-    return <View key={id} onLayout={({ nativeEvent }) => measure(id, nativeEvent.layout.y)}
-      style={[styles.block, { backgroundColor: colors.surface, borderStartColor: root.design?.primaryColor ?? colors.border,
+    return <SurfaceTheme key={id} background={root.design?.sectionBackgroundColor}><View onLayout={({ nativeEvent }) => measure(id, nativeEvent.layout.y)}
+      style={[styles.block, { backgroundColor: root.design?.sectionBackgroundColor ?? colors.surface,
+        borderStartColor: root.design?.primaryColor ?? colors.border, borderEndColor: root.design?.secondaryColor,
+        borderEndWidth: root.design?.secondaryColor ? 2 : 0,
         borderRadius: root.design?.cardStyle === 'square' ? 0 : root.design?.cardStyle === 'soft' ? radius.hero : radius.card,
         padding: root.design?.spacing === 'compact' ? space.sm : root.design?.spacing === 'spacious' ? space.xl : space.md }]}>
       {body}
-    </View>;
+    </View></SurfaceTheme>;
   });
 }
 

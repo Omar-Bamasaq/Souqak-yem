@@ -38,3 +38,17 @@ export function useAppTheme() {
   if (!theme) throw new Error('AppThemeProvider is missing.');
   return theme;
 }
+
+export function SurfaceTheme({ background, children }: PropsWithChildren<{ background?: string }>) {
+  const app = useAppTheme();
+  if (!background) return children;
+  const channels = background.slice(1).match(background.length === 4 ? /./g : /../g) ?? [];
+  const [r, g, b] = channels.map((channel) => parseInt(channel.length === 1 ? channel.repeat(2) : channel, 16) / 255)
+    .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  const dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18;
+  const palette = palettes[dark ? 'dark' : 'light'];
+  const text = dark ? '#ffffff' : '#101010';
+  return <ThemeContext.Provider value={{ ...app, colors: { ...palette, background, surface: background, text, muted: text } }}>
+    {children}
+  </ThemeContext.Provider>;
+}
