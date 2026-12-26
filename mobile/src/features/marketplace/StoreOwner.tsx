@@ -130,7 +130,7 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
     {store.capabilities.customization && <AppButton label="إعدادات النشاط" tone="secondary"
       onPress={() => router.push({ pathname: '/market/store-settings', params: { type } })} />}
     {store.studio && store.id && <AppButton label="استوديو المتجر" tone="secondary"
-      onPress={() => router.push({ pathname: '/market/store-studio', params: { id: store.id!, slug: store.slug } })} />}
+      onPress={() => router.push({ pathname: '/market/store-studio', params: { id: store.id!, slug: store.slug, type } })} />}
     <View style={styles.actions}>
       <AppButton label="ملخص النشاط" tone={showProducts ? 'secondary' : 'primary'} onPress={() => setShowProducts(false)} />
       <AppButton label="المنتجات" tone={showProducts ? 'primary' : 'secondary'} onPress={() => openProducts()} />

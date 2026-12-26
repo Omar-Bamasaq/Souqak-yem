@@ -18,6 +18,8 @@ test('only the eligible owner can update a studio draft at its current revision'
   const store = await db.collection('storeprofiles').findOne({ slug: 'nat004a-owner-store' });
   const subscription = await db.collection('storesubscriptions').findOne({ storeId: store._id });
   const plan = new ObjectId();
+  const category = new ObjectId();
+  const product = new ObjectId();
   const designs = db.collection('storedesigns');
   const previous = await designs.findOne({ _id: store._id });
   let settingsChanged = false;
@@ -38,6 +40,9 @@ test('only the eligible owner can update a studio draft at its current revision'
       }
       await db.collection('storesubscriptions').updateOne({ _id: subscription._id }, { $set: { planId: subscription.planId } });
       await db.collection('plans').deleteOne({ _id: plan });
+      await db.collection('ads').deleteOne({ _id: product });
+      await db.collection('categories').deleteOne({ _id: category });
+      await db.collection('storeprofiles').updateOne({ _id: store._id }, { $pull: { selectedCategories: category } });
       if (settingsChanged) await db.collection('storeprofiles').updateOne({ _id: store._id }, store.description === undefined
         ? { $unset: { description: '' } } : { $set: { description: store.description } });
     } finally { await mongo.close(); }
@@ -45,6 +50,12 @@ test('only the eligible owner can update a studio draft at its current revision'
   await db.collection('plans').insertOne({ _id: plan, type: 'store', features: { customization: true, advancedCustomization: true } });
   await db.collection('storesubscriptions').updateOne({ _id: subscription._id }, { $set: { planId: plan } });
   const id = String(store._id);
+  await db.collection('categories').insertOne({ _id: category, slug: `studio-fixture-${category}`, name: 'Fixture Studio Category', status: 'active' });
+  await db.collection('storeprofiles').updateOne({ _id: store._id }, { $addToSet: { selectedCategories: category } });
+  await db.collection('ads').insertOne({ _id: product, storeProfileId: store._id, userId: store.userId, categoryId: category,
+    title: 'Fixture Studio Product', status: 'approved', isDeleted: false, price: 10, currency: 'USD', images: [] });
+  assert.ok((await api.ownerStoreProfile('store', owner.accessToken)).categories.some(({ id }) => id === String(category)));
+  assert.ok((await api.ownerStoreProducts('store', 1, 'approved', 'Fixture Studio Product', owner.accessToken)).products.some(({ id }) => id === String(product)));
   await assert.rejects(api.studioDraft(id, member.accessToken), (error) => error.status === 404);
   const initial = await api.studioDraft(id, owner.accessToken);
   initial.draft.sections.push({ id: 'native-test-text', type: 'text', enabled: false, props: { title: 'اختبار' } });
@@ -65,10 +76,21 @@ test('only the eligible owner can update a studio draft at its current revision'
   await assert.rejects(api.studioImage(id, asset, 'thumb', member.accessToken), (error) => error.status === 404);
   const next = await api.studioDraft(id, owner.accessToken);
   next.draft.sections.push({ id: 'native-test-image', type: 'image', enabled: true, props: { image: asset } });
+  next.draft.sections.push({ id: 'native-test-slides', type: 'slideshow', enabled: true, props: {
+    autoplay: true, intervalMs: 9000, slides: [{ title: 'First', image: asset, alt: 'Fixture', buttonTarget: 'products' }, { title: 'Second' }],
+  } });
+  next.draft.sections.push({ id: 'native-test-story', type: 'story', enabled: true, props: { images: [asset] } });
+  next.draft.sections.push({ id: 'native-test-category', type: 'categories', enabled: true, props: { items: [{ categoryId: String(category), image: asset, alt: 'Fixture' }] } });
+  next.draft.sections.push({ id: 'native-test-products', type: 'productCollection', enabled: true, props: { productIds: [String(product)], source: 'manual' } });
   const preview = await api.previewStudio(id, next.draft, owner.accessToken);
   assert.equal(preview.view.sections.find((item) => item.id === 'native-test-image')?.props.image,
     `store-design-preview/${id}/${asset}/med`);
+  assert.deepEqual(preview.view.sections.find((item) => item.id === 'native-test-story')?.props.images, [`store-design-preview/${id}/${asset}/med`]);
+  assert.equal(preview.view.sections.find((item) => item.id === 'native-test-slides')?.props.slides[0].image, `store-design-preview/${id}/${asset}/med`);
+  assert.equal(preview.view.sections.find((item) => item.id === 'native-test-category')?.props.items[0].image, `store-design-preview/${id}/${asset}/med`);
+  assert.deepEqual(preview.view.sections.find((item) => item.id === 'native-test-products')?.props.productIds, [String(product)]);
   const edited = await api.saveStudioDraft(id, next.revision, next.draft, owner.accessToken);
+  assert.equal(edited.draft.sections.find((item) => item.id === 'native-test-slides').props.intervalMs, 9000);
   releases.push(`${id}:native-publish-${edited.revision}`);
   const published = await api.publishStudioDraft(id, edited.revision, owner.accessToken);
   releases.push(`${id}:native-restore-${published}`);
