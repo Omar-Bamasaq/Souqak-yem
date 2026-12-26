@@ -11,7 +11,7 @@ function expoMultipart(body: FormData) {
       const file = new File(value.uri);
       const name = 'name' in value && typeof value.name === 'string' ? value.name : file.name;
       const type = 'type' in value && typeof value.type === 'string' ? value.type : file.type;
-      form.append(field, { name, type, bytes: () => file.bytes() } as Blob);
+      form.append(field, { name, type, bytes: () => file.bytes() } as unknown as Blob);
     } else {
       form.append(field, value);
     }
