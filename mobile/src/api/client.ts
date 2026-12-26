@@ -208,6 +208,15 @@ export function createApiClient({
     submitQuoteOffer: (id: string, body: Record<string, string>, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/commerce/quotes/${id}/offer`, record, signal, false, { bearer, body })
       : Promise.reject(new ApiError('missing')),
+    ownQuotes: (offers: boolean, bearer: string, signal?: AbortSignal) =>
+      read(`/api/auth/native/commerce/quotes/${offers ? 'offers/mine' : 'mine'}`, records, signal, false, { bearer }),
+    createQuote: (formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/quotes', record, signal, false, { bearer, formData }),
+    quoteAction: (id: string, action: { reason: string } | { status: 'closed' | 'cancelled' } | { offerId: string }, bearer: string, signal?: AbortSignal) => {
+      if (!isPublicId(id) || ('offerId' in action && !isPublicId(action.offerId))) return Promise.reject(new ApiError('missing'));
+      const suffix = 'offerId' in action ? `select-offer/${action.offerId}` : 'reason' in action ? 'report' : 'status';
+      return read(`/api/auth/native/commerce/quotes/${id}/${suffix}`, record, signal, false, { bearer, body: action });
+    },
     sellerFollow: (id: string, bearer: string, toggle = false, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/sellers/${id}/follow`, (value) => {
         const following = asRecord(value)?.following;

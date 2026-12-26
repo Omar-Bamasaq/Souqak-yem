@@ -38,7 +38,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
     <AppText variant="title">{referrals ? 'سفراء سوقك' : 'المحفظة'}</AppText>
     {!userId ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض بيانات حسابك.</AppText> : <>
-      {overview.isPending ? <LoadingState /> : overview.isError ? <ErrorState title="???? ???????" description="???? ??? ????." onRetry={() => void overview.refetch()} /> : null}
+      {overview.isPending ? <LoadingState /> : overview.isError ? <ErrorState title="تعذر التحميل" description="حاول مرة أخرى." onRetry={() => void overview.refetch()} /> : null}
       {referrals && summary.data ? <AppCard>
         <AppText>رمز الإحالة {code}</AppText>
         <AppText>الإحالات {amount(summary.data.totalReferredUsers)}</AppText>
@@ -55,7 +55,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
         <AppText>المعلق {amount(balance.pendingBalance)}</AppText>
       </AppCard>)}
       <AppText variant="subtitle">{referrals ? 'سجل العمولات' : 'سجل العمليات'}</AppText>
-      {history.isPending ? <LoadingState /> : history.isError ? <ErrorState title="???? ???????" description="???? ??? ????." onRetry={() => void history.refetch()} /> : history.data?.length === 0 ? <AppText>لا توجد عمليات في هذه الصفحة.</AppText> : null}
+      {history.isPending ? <LoadingState /> : history.isError ? <ErrorState title="تعذر تحميل السجل" description="حاول مرة أخرى." onRetry={() => void history.refetch()} /> : history.data?.length === 0 ? <AppText>لا توجد عمليات في هذه الصفحة.</AppText> : null}
       {history.data?.map((row) => <AppCard key={label(row._id)}>
         <AppText>{amount(referrals ? row.commissionAmount : row.amount)} {label(row.currency)}</AppText>
         <AppText>{label(row.description) || label(row.platformRevenueType) || label(row.type)}</AppText>

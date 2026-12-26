@@ -16,10 +16,11 @@ test('native booking and quote writes retain moderation, ownership and duplicate
   const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
   const db = mongo.db();
   const quote = new ObjectId();
+  const createdQuoteIds = [];
   let booking;
   t.after(async () => {
     try {
-      await db.collection('quoterequests').deleteOne({ _id: quote });
+      await db.collection('quoterequests').deleteMany({ _id: { $in: [quote, ...createdQuoteIds] } });
       if (booking) {
         await db.collection('bookingservices').deleteOne({ _id: booking });
         await db.collection('bookingserviceratings').deleteMany({ bookingServiceId: booking });
@@ -38,7 +39,27 @@ test('native booking and quote writes retain moderation, ownership and duplicate
   await api.submitQuoteOffer(String(quote), offer, member);
   await assert.rejects(api.submitQuoteOffer(String(quote), offer, member), { status: 409 });
   assert.equal((await api.quote(String(quote))).offers.length, 0);
-  assert.equal((await api.quote(String(quote), undefined, owner)).offers.length, 1);
+  const detail = await api.quote(String(quote), undefined, owner);
+  assert.equal(detail.offers.length, 1);
+  assert.equal(detail.offers[0].contactPhone, '');
+  assert.ok((await api.ownQuotes(true, member)).some(({ _id }) => _id === String(quote)));
+  assert.ok(!(await api.ownQuotes(false, member)).some(({ _id }) => _id === String(quote)));
+  const selection = { offerId: detail.offers[0]._id };
+  await assert.rejects(api.quoteAction(String(quote), selection, member), { status: 403 });
+  assert.equal((await api.quoteAction(String(quote), selection, owner)).status, 'awarded');
+  await assert.rejects(api.quoteAction(String(quote), selection, owner), { status: 409 });
+  assert.equal((await api.quote(String(quote), undefined, member)).offers.length, 0);
+  const newQuote = new FormData();
+  for (const [key, value] of Object.entries({ itemName: 'Fixture lifecycle', quantity: '2', governorateId: String(area._id), cityId: String(city._id) })) newQuote.set(key, value);
+  const createdQuote = await api.createQuote(newQuote, owner);
+  createdQuoteIds.push(new ObjectId(createdQuote._id));
+  await assert.rejects(api.quoteAction(createdQuote._id, { status: 'closed' }, member), { status: 403 });
+  assert.equal((await api.quoteAction(createdQuote._id, { status: 'closed' }, owner)).status, 'closed');
+  const flagged = await api.createQuote(newQuote, owner);
+  createdQuoteIds.push(new ObjectId(flagged._id));
+  await assert.rejects(api.quoteAction(flagged._id, { reason: 'Fixture' }, owner), { status: 400 });
+  assert.deepEqual(Object.keys(await api.quoteAction(flagged._id, { reason: 'Fixture' }, member)).sort(), ['message', 'ok']);
+  await assert.rejects(api.quote(flagged._id), { status: 404 });
 
   const image = await require('sharp')({ create: { width: 48, height: 48, channels: 3, background: 'blue' } }).jpeg().toBuffer();
   const [type] = await api.bookingTypes();

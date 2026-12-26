@@ -9,7 +9,8 @@ import StoreProfile from "../models/StoreProfile.js";
 import { auctionBidPipeline } from "./auctions.js";
 import { readWalletBalance, readWalletTransactions } from "./wallets.js";
 import { readReferralSummary, readReferralCommissions } from "./referrals.js";
-import { readQuoteRequest, submitQuoteOffer } from "./quoteRequests.js";
+import { createQuoteRequest, listOwnQuoteOffers, listOwnQuotes, quoteUpload, readQuoteRequest, reportQuoteRequest,
+  selectQuoteOffer, submitQuoteOffer, updateQuoteStatus } from "./quoteRequests.js";
 import { acceptDigitalQuote, createDigitalOrder, digitalPaymentMiddleware, readDigitalOrders, submitDigitalPayment } from "./walletServices.js";
 import { bookingUpload, listOwnBookingServices, listOwnBookingRatings, submitBookingService, rateBookingService } from "./bookings.js";
 import { listNativeAdminMessages, markNativeAdminMessageRead } from "./adminMessages.js";
@@ -82,7 +83,8 @@ router.use((req, res, next) => {
   }
   const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$|^\/studio-assets\/[a-f\d]{24}\/media$/i.test(req.path);
   const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
-  if (req.method === "POST" && !req.is("application/json") && !((multipartPath || digitalPayment || req.path === "/bookings") && req.is("multipart/form-data"))) {
+  const commerceUpload = digitalPayment || req.path === "/commerce/quotes";
+  if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
   next();
@@ -234,7 +236,13 @@ router.post("/commerce/digital-orders/:id/payment", requireSession, resourceId, 
 router.get("/commerce/wallet/transactions", requireSession, readWalletTransactions);
 router.get("/commerce/referrals", requireSession, readReferralSummary);
 router.get("/commerce/referrals/commissions", requireSession, safe(readReferralCommissions));
-router.get("/commerce/quotes/:id", requireSession, resourceId, readQuoteRequest);
+router.get("/commerce/quotes/mine", requireSession, listOwnQuotes);
+router.get("/commerce/quotes/offers/mine", requireSession, listOwnQuoteOffers);
+router.get("/commerce/quotes/:id", requireSession, resourceId, (req, res) => readQuoteRequest(req, res, { selectedContactOnly: true }));
+router.post("/commerce/quotes", requireSession, ...quoteUpload, createQuoteRequest);
+router.post("/commerce/quotes/:id/report", requireSession, resourceId, (req, res) => reportQuoteRequest(req, res, { includeItem: false }));
+router.post("/commerce/quotes/:id/status", requireSession, resourceId, updateQuoteStatus);
+router.post("/commerce/quotes/:id/select-offer/:offerId", requireSession, resourceId, selectQuoteOffer);
 router.post("/commerce/quotes/:id/offer", requireSession, resourceId, submitQuoteOffer);
 router.get("/bookings/my-ratings", requireSession, listOwnBookingRatings);
 router.post("/bookings", requireSession, bookingUpload, submitBookingService);

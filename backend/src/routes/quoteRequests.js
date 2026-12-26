@@ -113,7 +113,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.get("/mine", auth, async (req, res) => {
+export async function listOwnQuotes(req, res) {
   try {
     const items = await QuoteRequest.find({ ownerId: req.user.id })
       .populate("governorateId", "name").populate("cityId", "name").populate("categoryId", "name")
@@ -123,9 +123,10 @@ router.get("/mine", auth, async (req, res) => {
     console.error("My quote requests failed:", error);
     res.status(500).json({ error: "تعذر تحميل طلباتك." });
   }
-});
+}
+router.get("/mine", auth, listOwnQuotes);
 
-router.get("/offers/mine", auth, async (req, res) => {
+export async function listOwnQuoteOffers(req, res) {
   try {
     const items = await QuoteRequest.find({ "offers.userId": req.user.id })
       .populate("governorateId", "name").populate("cityId", "name").populate("categoryId", "name")
@@ -138,9 +139,10 @@ router.get("/offers/mine", auth, async (req, res) => {
     console.error("My quote offers failed:", error);
     res.status(500).json({ error: "تعذر تحميل عروضك." });
   }
-});
+}
+router.get("/offers/mine", auth, listOwnQuoteOffers);
 
-router.post("/", auth, uploadImages.array("images", 1), processImages("ads"), validateProcessedImages, async (req, res) => {
+export async function createQuoteRequest(req, res) {
   try {
     const itemName = String(req.body.itemName || "").trim();
     const quantity = Number(req.body.quantity);
@@ -179,9 +181,11 @@ router.post("/", auth, uploadImages.array("images", 1), processImages("ads"), va
     console.error("Quote request creation failed:", error);
     res.status(500).json({ error: "تعذر إنشاء طلب التسعير." });
   }
-});
+}
+export const quoteUpload = [uploadImages.array("images", 1), processImages("ads"), validateProcessedImages];
+router.post("/", auth, ...quoteUpload, createQuoteRequest);
 
-router.post("/:id/report", auth, async (req, res) => {
+export async function reportQuoteRequest(req, res, { includeItem = true } = {}) {
   try {
     if (!validId(req.params.id)) return res.status(400).json({ error: "معرّف الطلب غير صحيح." });
     const reason = String(req.body?.reason || "").trim();
@@ -218,20 +222,21 @@ router.post("/:id/report", auth, async (req, res) => {
       data: { quoteRequestId: req.params.id, url: `/quote-requests/${req.params.id}` }
     }).catch(() => {});
 
-    res.json({ ok: true, item: updated, message: "تم إرسال البلاغ للإدارة." });
+    res.json({ ok: true, ...(includeItem ? { item: updated } : {}), message: "تم إرسال البلاغ للإدارة." });
   } catch (error) {
     console.error("Quote request report failed:", error);
     res.status(500).json({ error: "تعذر إرسال البلاغ." });
   }
-});
+}
+router.post("/:id/report", auth, reportQuoteRequest);
 
-export async function readQuoteRequest(req, res) {
+export async function readQuoteRequest(req, res, { selectedContactOnly = false } = {}) {
   try {
     if (!validId(req.params.id)) return res.status(400).json({ error: "معرّف الطلب غير صحيح." });
     const item = await QuoteRequest.findById(req.params.id)
       .populate("governorateId", "name").populate("cityId", "name").populate("categoryId", "name")
       .populate("ownerId", "name avatar")
-      .populate({ path: "offers.userId", select: "name phone" }).lean();
+      .populate({ path: "offers.userId", select: selectedContactOnly ? "name" : "name phone" }).lean();
     if (!item) return res.status(404).json({ error: "الطلب غير موجود." });
     const isOwner = String(item.ownerId?._id || item.ownerId) === req.user?.id;
     const isAdmin = req.user?.role === "admin";
@@ -240,7 +245,8 @@ export async function readQuoteRequest(req, res) {
     }
     if (!isOwner && !isAdmin) item.offers = [];
     else if (item.offers.length) {
-      const offererIds = item.offers.map((offer) => offer.userId?._id).filter(Boolean);
+      const contactOffers = selectedContactOnly ? item.offers.filter((offer) => String(offer._id) === String(item.selectedOfferId)) : item.offers;
+      const offererIds = contactOffers.map((offer) => offer.userId?._id).filter(Boolean);
       const users = await User.find({ _id: { $in: offererIds } }).select("_id phone").lean();
       const phones = new Map(users.map((user) => [String(user._id), user.phone || ""]));
       item.offers = item.offers.map((offer) => ({
@@ -310,7 +316,7 @@ export async function submitQuoteOffer(req, res) {
 }
 router.post("/:id/offers", auth, submitQuoteOffer);
 
-router.patch("/:id/status", auth, async (req, res) => {
+export async function updateQuoteStatus(req, res) {
   try {
     const status = req.body?.status;
     if (!validId(req.params.id)) return res.status(400).json({ error: "معرّف الطلب غير صحيح." });
@@ -333,9 +339,10 @@ router.patch("/:id/status", auth, async (req, res) => {
     console.error("Quote request closing failed:", error);
     res.status(500).json({ error: "تعذر إغلاق الطلب." });
   }
-});
+}
+router.patch("/:id/status", auth, updateQuoteStatus);
 
-router.patch("/:id/select-offer/:offerId", auth, async (req, res) => {
+export async function selectQuoteOffer(req, res) {
   try {
     if (!validId(req.params.id) || !validId(req.params.offerId)) return res.status(400).json({ error: "معرّف الطلب أو العرض غير صحيح." });
 
@@ -368,6 +375,7 @@ router.patch("/:id/select-offer/:offerId", auth, async (req, res) => {
     console.error("Quote offer selection failed:", error);
     res.status(500).json({ error: "تعذر اختيار العرض." });
   }
-});
+}
+router.patch("/:id/select-offer/:offerId", auth, selectQuoteOffer);
 
 export default router;
