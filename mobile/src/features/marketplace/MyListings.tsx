@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
 import type { decodeOwnAd } from '../../api/marketplace';
 import { useAuth } from '../../auth/AuthProvider';
+import { AppInput } from '../../components/AppInput';
 import { AppButton } from '../../components/AppButton';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
@@ -40,6 +41,7 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
   const { session } = useAuth();
   const { colors } = useAppTheme();
   const { online } = useDataState();
+  const [titleSearch, setTitleSearch] = useState('');
   const [status, selectStatus] = useState<Status>('');
   const [pending, setPending] = useState<string>();
   const submitting = useRef(false);
@@ -74,12 +76,17 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
     ]);
   }
 
+  const searchTerm = titleSearch.trim().toLocaleLowerCase('ar');
+  const listings = (query.data ?? []).filter((item) => !searchTerm || item.title.toLocaleLowerCase('ar').includes(searchTerm));
   return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-    <FlatList data={query.data ?? []} keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
+    <FlatList data={listings} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
       refreshing={query.isRefetching} onRefresh={() => { if (online !== false) void query.refetch(); }}
       ListHeaderComponent={<>
         <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
         <AppText variant="title" accessibilityRole="header">إعلاناتي</AppText>
+        <AppButton label="إضافة إعلان" icon="add-outline" onPress={() => router.push('/add')} />
+        <AppInput label="ابحث في إعلاناتك" icon="search-outline" value={titleSearch}
+          onChangeText={setTitleSearch} maxLength={120} />
         <View style={styles.actions}>
           {filters.map((filter) => <AppButton key={filter} label={filter ? statusText(filter) : 'الكل'}
             tone={status === filter ? 'primary' : 'secondary'} onPress={() => selectStatus(filter)} />)}
@@ -89,7 +96,10 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
       ListEmptyComponent={query.isError || online === false
         ? <ErrorState title="تعذّر تحميل إعلاناتك" description="تحقق من الاتصال ثم أعد المحاولة."
           onRetry={online === false ? undefined : () => void query.refetch()} />
-        : query.isPending ? <LoadingState /> : <AppText>لا توجد إعلانات في هذه القائمة.</AppText>}
+        : query.isPending ? <LoadingState /> : searchTerm && query.data?.length ? <View style={styles.actions}>
+          <AppText>لا توجد إعلانات بهذا العنوان.</AppText>
+          <AppButton label="مسح البحث" tone="secondary" onPress={() => setTitleSearch('')} />
+        </View> : <AppText>لا توجد إعلانات في هذه القائمة.</AppText>}
       renderItem={({ item }) => {
         const disabled = online === false || !!pending || query.isError;
         return <View style={[styles.listing, { backgroundColor: colors.surface }]}>

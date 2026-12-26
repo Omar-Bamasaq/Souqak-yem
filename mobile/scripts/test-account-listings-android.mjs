@@ -57,6 +57,18 @@ try {
       assert.match(xml(), /إعلاناتي/);
       await capture(theme + '-my-listings');
     });
+    await verify(theme + '-edit', async () => {
+      await open('market/my-listings');
+      for (let attempt = 0; attempt < 5 && !xml().includes('content-desc="تعديل"'); attempt++) {
+        shell('input', 'swipe', '550', '1800', '550', '780', '400');
+      }
+      tap('content-desc', 'تعديل');
+      await sleep(1100);
+      const editor = xml();
+      assert.match(editor, /تعديل الإعلان/);
+      assert.match(editor, /معلومات الإعلان والموقع/);
+      await capture(theme + '-edit');
+    });
     await verify(theme + '-composer', async () => {
       await open('add');
       const initial = xml();
