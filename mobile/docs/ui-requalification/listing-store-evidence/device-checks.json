@@ -1,0 +1,46 @@
+[
+  {
+    "name": "light-ad",
+    "ok": true
+  },
+  {
+    "name": "light-store",
+    "ok": true
+  },
+  {
+    "name": "light-family-production",
+    "ok": true
+  },
+  {
+    "name": "dark-ad",
+    "ok": true
+  },
+  {
+    "name": "dark-store",
+    "ok": true
+  },
+  {
+    "name": "dark-family-production",
+    "ok": true
+  },
+  {
+    "name": "store-product",
+    "ok": true
+  },
+  {
+    "name": "owner-route",
+    "ok": true
+  },
+  {
+    "name": "light-directory",
+    "ok": true
+  },
+  {
+    "name": "dark-directory",
+    "ok": true
+  },
+  {
+    "name": "owner-roles",
+    "ok": true
+  }
+]
