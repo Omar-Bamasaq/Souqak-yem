@@ -9,7 +9,7 @@ import { requireRole } from "../middleware/roles.js";
 
 const router = Router();
 
-router.get("/overview", auth, requireRole(["seller", "user", "admin"]), async (req, res) => {
+export async function readSellerAnalytics(req, res) {
   try {
     const sellerId = req.user.id;
 
@@ -48,7 +48,7 @@ router.get("/overview", auth, requireRole(["seller", "user", "admin"]), async (r
     const ordersStats = await Order.aggregate([
       { $match: { seller: new mongoose.Types.ObjectId(sellerId) } },
       { $group: {
-        _id: "$status",
+        _id: { status: "$status", currency: "$currency" },
         count: { $sum: 1 },
         revenue: { $sum: { $cond: [{ $eq: ["$status", "COMPLETED"] }, "$sellerAmount", 0] } },
         pendingRevenue: { $sum: { $cond: [{ $in: ["$status", ["PAID_CONFIRMED", "SHIPPED"]] }, "$sellerAmount", 0] } }
@@ -66,20 +66,28 @@ router.get("/overview", auth, requireRole(["seller", "user", "admin"]), async (r
       pendingRevenue: 0
     };
 
+    const currencyTotals = new Map();
     ordersStats.forEach(stat => {
+      const { status, currency } = stat._id;
+      if (typeof currency === "string") {
+        const currencyTotal = currencyTotals.get(currency) || { currency, revenue: 0, pendingRevenue: 0 };
+        currencyTotal.revenue += stat.revenue;
+        currencyTotal.pendingRevenue += stat.pendingRevenue;
+        currencyTotals.set(currency, currencyTotal);
+      }
       ordersBreakdown.total += stat.count;
-      if (stat._id === "COMPLETED") {
-        ordersBreakdown.completed = stat.count;
+      if (status === "COMPLETED") {
+        ordersBreakdown.completed += stat.count;
         ordersBreakdown.revenue += stat.revenue;
-      } else if (["PAID_CONFIRMED", "SHIPPED"].includes(stat._id)) {
+      } else if (["PAID_CONFIRMED", "SHIPPED"].includes(status)) {
         ordersBreakdown.escrow += stat.count;
         ordersBreakdown.pendingRevenue += stat.pendingRevenue;
-      } else if (stat._id === "DELIVERED") {
-        ordersBreakdown.delivered = stat.count;
-      } else if (["PENDING_SELLER_APPROVAL", "AWAITING_PAYMENT", "AWAITING_PAYMENT_CONFIRMATION"].includes(stat._id)) {
+      } else if (status === "DELIVERED") {
+        ordersBreakdown.delivered += stat.count;
+      } else if (["PENDING_SELLER_APPROVAL", "AWAITING_PAYMENT", "AWAITING_PAYMENT_CONFIRMATION"].includes(status)) {
         ordersBreakdown.pending += stat.count;
-      } else if (stat._id === "CANCELLED") {
-        ordersBreakdown.cancelled = stat.count;
+      } else if (status === "CANCELLED") {
+        ordersBreakdown.cancelled += stat.count;
       }
     });
 
@@ -87,47 +95,8 @@ router.get("/overview", auth, requireRole(["seller", "user", "admin"]), async (r
     const followerCount = await Follow.countDocuments({ sellerId });
 
     // 4. Wallet Info
-    const wallet = await Wallet.findOne({ user: new mongoose.Types.ObjectId(sellerId) });
-    
-    // تصحيح الرصيد المعلق تلقائياً في حال وجود اختلاف (Self-healing logic)
-    if (wallet && wallet.balances) {
-      let walletModified = false;
-      for (const balance of wallet.balances) {
-        // حساب الرصيد المعلق الفعلي من الطلبات الحالية
-        const actualPendingStats = await Order.aggregate([
-          { $match: { 
-            seller: new mongoose.Types.ObjectId(sellerId), 
-            currency: balance.currency,
-            status: { $in: ["PAID_CONFIRMED", "SHIPPED"] } 
-          }},
-          { $group: {
-            _id: null,
-            total: { $sum: "$sellerAmount" },
-            shipping: { $sum: { $cond: [
-              { $and: [
-                { $gt: ["$shippingFee", 0] },
-                { $eq: ["$shippingPayer", "buyer"] },
-                { $eq: [{ $ifNull: ["$shippingCurrency", "$currency"] }, balance.currency] }
-              ]},
-              "$shippingFee",
-              0
-            ]}}
-          }}
-        ]);
+    const wallet = await Wallet.findOne({ user: sellerId }).lean();
 
-        const actualPending = actualPendingStats.length > 0 ? (actualPendingStats[0].total + actualPendingStats[0].shipping) : 0;
-        
-        if (Math.abs(balance.pendingBalance - actualPending) > 0.01) {
-          console.log(`[WALLET_FIX] Correcting pending balance for user ${sellerId} (${balance.currency}): ${balance.pendingBalance} -> ${actualPending}`);
-          balance.pendingBalance = actualPending;
-          walletModified = true;
-        }
-      }
-      if (walletModified) {
-        await wallet.save();
-      }
-    }
-    
     // Get the most relevant balance:
     // 1. Prefer the one with actual money (availableBalance > 0)
     // 2. Otherwise prefer the currency used in the last completed order
@@ -140,17 +109,9 @@ router.get("/overview", auth, requireRole(["seller", "user", "admin"]), async (r
                           wallet?.balances?.find(b => b.currency === "YER") || 
                           wallet?.balances?.[0];
 
-    // Calculate revenue per currency for accuracy
-    const revenuePerCurrency = {};
-    ordersStats.forEach(stat => {
-      if (stat._id === "COMPLETED") {
-        // Note: aggregation doesn't split by currency, so we need a separate aggregate for that if we want perfect accuracy
-      }
-    });
-
     res.json({
       ads: adsBreakdown,
-      orders: ordersBreakdown,
+      orders: { ...ordersBreakdown, currencyTotals: [...currencyTotals.values()] },
       followers: followerCount,
       wallet: {
         availableBalance: selectedBalance?.availableBalance || 0,
@@ -163,6 +124,7 @@ router.get("/overview", auth, requireRole(["seller", "user", "admin"]), async (r
     console.error("Seller analytics error:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+router.get("/overview", auth, requireRole(["seller", "user", "admin"]), readSellerAnalytics);
 
 export default router;

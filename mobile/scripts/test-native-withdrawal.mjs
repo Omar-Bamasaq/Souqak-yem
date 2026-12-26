@@ -19,6 +19,8 @@ test('wallet withdrawal is atomic, replayable and serialized against available f
   const wallets = db.collection('wallets');
   const withdrawals = db.collection('withdrawals');
   const transactions = db.collection('transactions');
+  const orders = db.collection('orders');
+  const sampleOrder = new ObjectId();
   const originalWallet = await wallets.findOne({ user });
   const marker = `withdrawal-fixture-${new ObjectId()}`;
   const bankFilter = { user, 'bankDetails.bankName': marker };
@@ -34,12 +36,22 @@ test('wallet withdrawal is atomic, replayable and serialized against available f
     try {
       await restoreValidator();
       await transactions.deleteMany(ledgerFilter);
+      await orders.deleteOne({ _id: sampleOrder });
       await withdrawals.deleteMany({ $or: [bankFilter, { fixtureInit: marker }] });
       if (originalWallet) await wallets.replaceOne({ user }, originalWallet, { upsert: true });
       else await wallets.deleteOne({ user });
     } finally { await mongo.close(); }
   });
-  await wallets.updateOne({ user }, { $set: { balances: [{ currency: 'USD', availableBalance: 30, pendingBalance: 0 }] } }, { upsert: true });
+  await wallets.updateOne({ user }, { $set: { balances: [{ currency: 'USD', availableBalance: 30, pendingBalance: 4 }] } }, { upsert: true });
+  const initialStatistics = await api.accountStatistics(member);
+  const otherStatistics = await api.accountStatistics(owner);
+  await orders.insertOne({ _id: sampleOrder, seller: user, buyer: new ObjectId(), status: 'COMPLETED', sellerAmount: 19, currency: 'SAR' });
+  const statistics = await api.accountStatistics(member);
+  assert.equal(statistics.wallet.pendingBalance, 4);
+  assert.equal((await wallets.findOne({ user })).balances[0].pendingBalance, 4);
+  assert.equal(statistics.currencyTotals.find((item) => item.currency === 'SAR').revenue,
+    (initialStatistics.currencyTotals.find((item) => item.currency === 'SAR')?.revenue ?? 0) + 19);
+  assert.deepEqual(await api.accountStatistics(owner), otherStatistics);
   const balance = async () => (await wallets.findOne({ user })).balances[0].availableBalance;
   const form = (amount, key, accountName = 'Fixture') => {
     const data = new FormData();

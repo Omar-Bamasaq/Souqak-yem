@@ -103,6 +103,7 @@ export function AccountScreen() {
       <AppButton label="إدارة النشاط" onPress={() => router.push('/market/my-store')} tone="secondary" icon="storefront-outline" />
       <AppButton label="سلة المتجر" onPress={() => router.push('/market/store-cart')} tone="secondary" icon="cart-outline" />
       <AppButton label="المحفظة" onPress={() => router.push('/market/wallet')} tone="secondary" />
+      <AppButton label="الإحصائيات" onPress={() => router.push('/market/account-statistics')} tone="secondary" />
       <AppButton label="طلبات الشراء الآمن" onPress={() => router.push('/market/secure-orders')} tone="secondary" />
       <AppButton label="الترويج المدفوع" onPress={() => router.push('/market/promotions')} tone="secondary" />
       <AppButton label="سفراء سوقك" onPress={() => router.push('/market/referrals')} tone="secondary" />

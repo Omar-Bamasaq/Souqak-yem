@@ -196,6 +196,11 @@ export function createApiClient({
     submitBooking: (formData: FormData, bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/bookings', (data) => decodeBookings([asRecord(data)?.item])[0], signal, false, { bearer, formData }),
     wallet: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet', decodeWallet, signal, false, { bearer }),
+    accountStatistics: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/account-statistics', (value) => {
+      const stats = record(value);
+      const orders = record(stats.orders);
+      return { wallet: record(stats.wallet), orders, ads: record(stats.ads), followers: stats.followers, currencyTotals: records(orders.currencyTotals) };
+    }, signal, false, { bearer }),
     withdrawals: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet/withdrawals', records, signal, false, { bearer }),
     withdrawalAccounts: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/wallet/bank-accounts', records, signal, false, { bearer }),
     createWithdrawalAccount: (body: Record<string, string>, bearer: string, signal?: AbortSignal) =>

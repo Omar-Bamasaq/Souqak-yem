@@ -15,6 +15,7 @@ import { findWalletWithdrawal, isWithdrawalKey } from "../services/walletWithdra
 import { readBuyerOrders, readSellerOrders, readSecureOrder, openSecureOrderConversation, readSecureReceipt, requireSecureReviewOrder, secureOrderCreate, secureOrderApprove, secureOrderReject,
   secureOrderPay, secureOrderShip, secureOrderDelivery, secureOrderDispute } from "./orders.js";
 import { submitReview } from "./reviews.js";
+import { readSellerAnalytics } from "./sellerAnalytics.js";
 import { readPurchaseRequests, submitPurchaseRequest } from "./purchaseRequests.js";
 import { deleteDraftAction, readDraftActions, saveDraftAction } from "./draftActions.js";
 import { uploadReceipt } from "../middleware/upload.js";
@@ -274,6 +275,7 @@ const useAccountRole = (req, _res, next) => {
   next();
 };
 router.post("/commerce/wallet/withdrawals", requireSession, useAccountRole, ...withdrawalMiddleware, (req, res) => requestWithdrawal(req, res, { requireKey: true }));
+router.get("/commerce/account-statistics", requireSession, useAccountRole, requireRole(["seller", "user", "admin"]), readSellerAnalytics);
 router.get("/commerce/promotions", requireSession, readPurchaseRequests);
 router.get("/commerce/promotions/welcome", requireSession, readWelcomePromotion);
 router.post("/commerce/promotions/welcome", requireSession, body(z.strictObject({ adId: objectId })), activateWelcomePromotion);
