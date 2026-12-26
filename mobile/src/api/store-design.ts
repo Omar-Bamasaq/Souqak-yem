@@ -6,6 +6,27 @@ export type StoreSection = { id: string; type: SectionType; props: Record<string
 export const designText = (value: unknown, max = 1200) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 export const designColor = (value: unknown) => typeof value === 'string' && /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(value) ? value : undefined;
 
+export type StudioDraft = { schemaVersion: 1; templateId: string; sections: (StoreSection & { enabled: boolean })[];
+  theme: Record<string, unknown> | null };
+
+export function decodeStudioDraft(value: unknown) {
+  const data = asRecord(value);
+  const draft = asRecord(data?.draft);
+  const draftRevision = data?.draftRevision;
+  if (typeof draftRevision !== 'number' || !Number.isSafeInteger(draftRevision) || draftRevision < 0 ||
+    draft?.schemaVersion !== 1 || typeof draft.templateId !== 'string' || !Array.isArray(draft.sections)) {
+    throw new Error('Invalid studio draft');
+  }
+  const raw: StudioDraft = { schemaVersion: 1, templateId: draft.templateId, theme: asRecord(draft.theme) ?? null,
+    sections: draft.sections.map((entry) => {
+      const section = asRecord(entry);
+      const type = sections.find((item) => item === section?.type);
+      if (!section || !type || typeof section.id !== 'string' || !asRecord(section.props)) throw new Error('Invalid studio section');
+      return { id: section.id, type, enabled: section.enabled !== false, props: asRecord(section.props)! };
+    }) };
+  return { draft: raw, revision: draftRevision };
+}
+
 export function decodeStoreDesign(input: unknown) {
   const data = asRecord(input);
   if (data?.schemaVersion !== 1 || !Array.isArray(data.sections)) return null;

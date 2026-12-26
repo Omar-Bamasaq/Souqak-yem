@@ -6,6 +6,8 @@ import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
+import { publishStoreDesign, readStoreDesign, saveStoreDesign, StoreDesignError } from "../services/storeDesigns.js";
+import { storeDesignContract } from "../utils/storeDesignContract.js";
 import { addStoreCartItem, checkoutStoreCart, storeCheckoutReceiptUpload, listOwnerStoreOrders, markOwnerStoreOrderNotificationsRead, readOwnerStoreOrder,
   readOwnerStoreOrderReceipt, readStoreCart, removeStoreCartItem, updateOwnerStoreOrderStatus, updateStoreCartItem } from "./storeCommerce.js";
 import { securityHeaders, botDetection } from "../middleware/security.js";
@@ -76,7 +78,11 @@ router.use((req, res, next) => {
   }
   next();
 });
-router.use(limit(90, 60_000), json({ limit: "4kb" }));
+const accountJSON = json({ limit: "4kb" });
+const studioJSON = json({ limit: "96kb" });
+router.use(limit(90, 60_000), (req, res, next) =>
+  (req.method === "POST" && /^\/store-studio\/[a-f\d]{24}\/draft$/i.test(req.path)
+    ? studioJSON : accountJSON)(req, res, next));
 
 const loginLimit = limit(20, 15 * 60_000);
 const body = (schema) => (req, res, next) => {
@@ -164,6 +170,23 @@ router.post("/favorites/:adId", requireSession, favoriteAdId, body(z.strictObjec
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const resourceId = (req, res, next) => objectId.safeParse(req.params.id).success
   ? next() : fail(res, 400, "INVALID_INPUT");
+const studioRequest = (handler) => safe(async (req, res) => {
+  try { res.json(await handler(req)); }
+  catch (error) {
+    if (error instanceof StoreDesignError) return fail(res, error.status, error.code);
+    throw error;
+  }
+});
+router.get("/store-studio/:id/draft", requireSession, resourceId,
+  studioRequest((req) => readStoreDesign(req.params.id, req.user.id)));
+router.post("/store-studio/:id/draft", requireSession, resourceId,
+  body(z.strictObject({ expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1), design: storeDesignContract })),
+  studioRequest((req) => saveStoreDesign(req.params.id, req.user.id, req.body)));
+router.post("/store-studio/:id/publish", requireSession, resourceId,
+  body(z.strictObject({ expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1) })),
+  studioRequest((req) => publishStoreDesign(req.params.id, req.user.id, {
+    expectedRevision: req.body.expectedRevision, key: `native-publish-${req.body.expectedRevision}`,
+  })));
 router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, validateAdReport, reportAd);
 router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, validateAdComment, postNativeAdComment);
 router.post("/ads/:id/contact-click", requireSession, resourceId,

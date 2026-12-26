@@ -9,6 +9,7 @@ import { decodeExchangeRates } from './exchange-rates.ts';
 import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, decodeRenewalPlans, type OwnerQuickEdit } from './store-owner.ts';
 import { decodeStoreOrder, decodeStoreOrders, type OrderTransition } from './store-orders.ts';
 import { decodeCartOrder, decodeStoreCart } from './store-cart.ts';
+import { decodeStudioDraft, type StudioDraft } from './store-design.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
@@ -342,6 +343,18 @@ export function createApiClient({
       read(`/api/plans?type=${type}`, decodeRenewalPlans, signal),
     storeCart: (bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/store-cart', decodeStoreCart, signal, false, { bearer }),
+    studioDraft: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-studio/${id}/draft`, decodeStudioDraft, signal, false, { bearer })
+      : Promise.reject(new ApiError('missing')),
+    saveStudioDraft: (id: string, expectedRevision: number, design: StudioDraft, bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) ? read(`/api/auth/native/store-studio/${id}/draft`, decodeStudioDraft, signal, false,
+        { bearer, body: { expectedRevision, design } }) : Promise.reject(new ApiError('missing')),
+    publishStudioDraft: (id: string, expectedRevision: number, bearer: string, signal?: AbortSignal) =>
+      isPublicId(id) ? read(`/api/auth/native/store-studio/${id}/publish`, (value) => {
+        const revision = asRecord(value)?.draftRevision;
+        if (typeof revision !== 'number' || revision !== expectedRevision + 1) throw new Error('Invalid release revision');
+        return revision;
+      }, signal, false, { bearer, body: { expectedRevision } }) : Promise.reject(new ApiError('missing')),
     checkoutStoreCart: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/store-cart/checkout/${id}`, decodeCartOrder, signal, false, { bearer, formData })
       : Promise.reject(new ApiError('missing')),

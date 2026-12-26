@@ -16,7 +16,9 @@ export function decodeOwnerStore(value: unknown) {
   const capabilities = asRecord(store.capabilities);
   const subscription = asRecord(store.subscription);
   const plan = asRecord(subscription?.plan);
-  return { name: store.storeName, slug: typeof store.slug === 'string' ? store.slug : '',
+  return { id: isPublicId(store._id) ? store._id : null,
+    studio: store.advancedCustomizationEnabled === true,
+    name: store.storeName, slug: typeof store.slug === 'string' ? store.slug : '',
     status: store.status, active: store.effectiveStatus === 'active',
     renewalPending: Boolean(store.pendingRenewal),
     rejection: typeof store.rejectedReason === 'string' ? store.rejectedReason : '',

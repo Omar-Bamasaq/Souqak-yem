@@ -127,6 +127,8 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
     {store.orders && <AppButton label="الطلبات" icon="receipt-outline" tone="secondary"
       onPress={() => router.push({ pathname: '/market/store-orders', params: { type } })} />}
     <AppButton label="الاشتراك" tone="secondary" onPress={() => router.push({ pathname: '/market/store-subscription', params: { type } })} />
+    {store.studio && store.id && <AppButton label="استوديو المتجر" tone="secondary"
+      onPress={() => router.push({ pathname: '/market/store-studio', params: { id: store.id! } })} />}
     <View style={styles.actions}>
       <AppButton label="ملخص النشاط" tone={showProducts ? 'secondary' : 'primary'} onPress={() => setShowProducts(false)} />
       <AppButton label="المنتجات" tone={showProducts ? 'primary' : 'secondary'} onPress={() => openProducts()} />
