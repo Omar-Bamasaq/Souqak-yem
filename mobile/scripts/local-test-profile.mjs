@@ -7,6 +7,7 @@ const profiles = {
   account: [5104, 27114],
   commerce: [5105, 27115],
   marketplace: [5106, 27116],
+  brokerage: [5107, 27117],
 };
 
 export function localTestProfile(profile, run) {

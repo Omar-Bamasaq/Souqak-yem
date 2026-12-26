@@ -9,7 +9,8 @@ const names = process.argv.slice(2);
 if (!names.length || names.some((name) => !name)) throw new Error('Specify one or more local test profiles.');
 for (const name of names) localTestProfile(name);
 
-for (const name of names) {
+const selected = names.flatMap((name) => name === 'commerce' ? ['commerce', 'brokerage'] : [name]);
+for (const name of new Set(selected)) {
   const { origin } = localTestProfile(name);
   const env = { ...process.env, SOUQAK_LOCAL_TEST_PROFILE: name, SOUQAK_LOCAL_TEST_RUN: randomBytes(16).toString('hex') };
   const supervisor = fork(fileURLToPath(new URL('./local-api.mjs', import.meta.url)),
@@ -27,9 +28,13 @@ for (const name of names) {
       if (status?.ok && (await status.json()).ok === true) break;
       await sleep(500);
     }
-    const file = name === 'marketplace' ? 'test-marketplace.mjs' : `test-native-${name}.mjs`;
-    const test = spawn(process.execPath, ['--test', '--test-concurrency=1', fileURLToPath(new URL(file, import.meta.url))],
-      { env, stdio: 'inherit' });
+    const suite = name === 'brokerage' ? 'commerce' : name;
+    const brokerageCase = '^seller owns campaign writes';
+    const filters = name === 'brokerage' ? ['--test-name-pattern=' + brokerageCase]
+      : name === 'commerce' ? ['--test-skip-pattern=' + brokerageCase] : [];
+    const file = suite === 'marketplace' ? 'test-marketplace.mjs' : `test-native-${suite}.mjs`;
+    const test = spawn(process.execPath, ['--test', '--test-concurrency=1', ...filters,
+      fileURLToPath(new URL(file, import.meta.url))], { env, stdio: 'inherit' });
     const [code] = await once(test, 'exit');
     if (code !== 0) process.exitCode = 1;
   } finally {

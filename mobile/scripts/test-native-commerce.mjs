@@ -5,18 +5,18 @@ import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
 import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const profile = currentLocalTestProfile();
+const fixture = currentLocalTestProfile();
 
-const origin = profile.origin;
-const api = createApiClient({ development: true, transport: profile.transport });
+const origin = fixture.origin;
+const api = createApiClient({ development: true, transport: fixture.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 
 test('native booking and quote writes retain moderation, ownership and duplicate controls', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', fixture.local), 'utf8'));
   const owner = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const member = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
-  const mongo = await MongoClient.connect(profile.mongo);
+  const mongo = await MongoClient.connect(fixture.mongo);
   const db = mongo.db();
   const quote = new ObjectId();
   const createdQuoteIds = [];
@@ -91,10 +91,10 @@ test('native booking and quote writes retain moderation, ownership and duplicate
 });
 
 test('digital catalog hides inactive services and orders are scoped to their owner', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', fixture.local), 'utf8'));
   const owner = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const member = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
-  const mongo = await MongoClient.connect(profile.mongo);
+  const mongo = await MongoClient.connect(fixture.mongo);
   const db = mongo.db();
   const category = new ObjectId();
   const service = new ObjectId();
@@ -109,7 +109,7 @@ test('digital catalog hides inactive services and orders are scoped to their own
       const filter = { $or: [{ _id: order }, { idempotencyKey: key }] };
       for (const row of await db.collection('walletserviceorders').find(filter).toArray()) {
         if (/^receipts\/[\w.-]+$/.test(row.paymentReceipt ?? '')) {
-          await rm(new URL(`server/uploads/${row.paymentReceipt}`, profile.local), { force: true });
+          await rm(new URL(`server/uploads/${row.paymentReceipt}`, fixture.local), { force: true });
         }
       }
       await db.collection('walletserviceorders').deleteMany(filter);
@@ -157,10 +157,10 @@ test('digital catalog hides inactive services and orders are scoped to their own
 });
 
 test('native support shares the existing inbox and restricts attachment access to its owner', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', fixture.local), 'utf8'));
   const owner = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const member = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
-  const mongo = await MongoClient.connect(profile.mongo);
+  const mongo = await MongoClient.connect(fixture.mongo);
   let messageId;
   t.after(async () => {
     try { if (messageId) await mongo.db().collection('supportmessages').deleteOne({ _id: new ObjectId(messageId) }); }
@@ -183,9 +183,9 @@ test('native support shares the existing inbox and restricts attachment access t
 });
 
 test('native brokerage observes the server switch and preserves the native token boundary', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', fixture.local), 'utf8'));
   const token = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
-  const mongo = await MongoClient.connect(profile.mongo);
+  const mongo = await MongoClient.connect(fixture.mongo);
   const settings = mongo.db().collection('systemsettings');
   const previous = await settings.findOne({});
   assert.ok(previous);
@@ -211,11 +211,11 @@ test('native brokerage observes the server switch and preserves the native token
 });
 
 test('seller owns campaign writes and both parties complete a manual brokerage membership', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', fixture.local), 'utf8'));
   const seller = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const broker = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
   const buyer = (await api.nativeLogin({ identifier: 'Nat-Family', mode: 'identifier', password })).accessToken;
-  const mongo = await MongoClient.connect(profile.mongo);
+  const mongo = await MongoClient.connect(fixture.mongo);
   const db = mongo.db();
   const settings = await db.collection('systemsettings').findOne({});
   const sellerId = new ObjectId((await api.nativeMe(seller)).id);
@@ -282,7 +282,7 @@ test('seller owns campaign writes and both parties complete a manual brokerage m
   assert.equal(profile.successfulDealCount, before.successfulDealCount + 1);
   assert.equal(await db.collection('brokerageauditlogs').countDocuments({ entityId: new ObjectId(deal._id), action: 'DEAL_CONFIRMED' }), 1);
   t.after(async () => {
-    const cleanup = await MongoClient.connect(profile.mongo);
+    const cleanup = await MongoClient.connect(fixture.mongo);
     try {
       for (const name of ['brokeragecomplaints', 'brokeragereviews']) await cleanup.db().collection(name).deleteMany({ dealId: new ObjectId(deal._id) });
     } finally { await cleanup.close(); }
