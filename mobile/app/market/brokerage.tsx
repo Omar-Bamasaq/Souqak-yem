@@ -8,16 +8,19 @@ import { useAuth } from '../../src/auth/AuthProvider';
 import { AppButton } from '../../src/components/AppButton';
 import { AppCard } from '../../src/components/AppCard';
 import { AppInput } from '../../src/components/AppInput';
+import { AppModal } from '../../src/components/AppModal';
+import { AppOptionPicker } from '../../src/components/AppOptionPicker';
 import { AppScreen } from '../../src/components/AppScreen';
 import { AppText } from '../../src/components/AppText';
 import { LoadingState } from '../../src/components/ScreenStates';
 
 const tabs = {
   'campaigns': 'حملات الوساطة', 'memberships/my': 'عضوياتي', 'deals/my': 'صفقاتي',
-  'achievements/my': 'إنجازاتي', 'badges/my': 'شاراتي', 'profiles/me': 'ملف الوسيط',
+  'achievements/my': 'إنجازاتي', 'badges/my': 'شاراتي', 'profiles/me': 'ملف الوسيط', 'complaints/my': 'الشكاوى',
 } as const;
 type Tab = keyof typeof tabs;
 type Row = Record<string, unknown>;
+type Feedback = { kind: 'complaints' | 'reviews'; dealId: string; parties: { id: string; name: string; userId: string }[] };
 const object = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {};
 const label = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const stateLabels: Record<string, string> = {
@@ -47,9 +50,14 @@ function BrokerageAccount({ userId, seller }: { userId: string; seller: boolean 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [referralCode, setReferralCode] = useState('');
+  const [feedback, setFeedback] = useState<Feedback>();
+  const [partyId, setPartyId] = useState('');
+  const [comment, setComment] = useState('');
+  const [rating, setRating] = useState('5');
   const lock = useRef(false);
   const scope = ['private', 'native', userId, 'brokerage'] as const;
-  const path = tab === 'campaigns' ? `campaigns?state=ACTIVE&page=${page}` : ['memberships/my', 'deals/my'].includes(tab) ? `${tab}?page=${page}` : tab;
+  const paginated = ['campaigns', 'memberships/my', 'deals/my', 'complaints/my'].includes(tab);
+  const path = tab === 'campaigns' ? `campaigns?state=ACTIVE&page=${page}` : paginated ? `${tab}?page=${page}` : tab;
   const query = useQuery({ queryKey: [...scope, path], queryFn: ({ signal }) => session.read((token) => api.brokerageRead(path, token, signal)) });
   const rows = Array.isArray(query.data) ? query.data : tab === 'campaigns'
     ? (Array.isArray(query.data?.items) ? query.data.items.map(object) : []) : query.data ? [query.data] : [];
@@ -63,9 +71,20 @@ function BrokerageAccount({ userId, seller }: { userId: string; seller: boolean 
       await session.mutate((token, signal) => api.brokerageAction(path, body, token, signal));
       if (path.endsWith('/join')) { setTab('memberships/my'); setPage(1); }
       if (path === 'evidence') { setReferralCode(''); Alert.alert('تم تسجيل رمز الإحالة'); }
+      if (path === 'complaints' || path === 'reviews') { setFeedback(undefined); Alert.alert('تم الإرسال للمراجعة'); }
       await cache.invalidateQueries({ queryKey: scope });
     } catch (failure) { setError(failure instanceof ApiError ? failure.message : 'تعذّر تنفيذ الإجراء.'); }
     finally { lock.current = false; setBusy(false); }
+  }
+
+  function openFeedback(kind: Feedback['kind'], dealId: string, row: Row) {
+    const parties = [
+      { id: 'SELLER', name: 'البائع', userId: label(object(row.sellerId)._id) },
+      { id: 'BROKER', name: 'الوسيط', userId: label(object(object(row.brokerProfileId).userId)._id) },
+      { id: 'BUYER', name: 'المشتري', userId: label(object(row.buyerId)._id) },
+    ].filter((party) => party.userId && party.userId !== userId && (kind === 'complaints' || party.id !== 'BUYER'));
+    setPartyId(parties[0]?.id ?? ''); setComment(''); setRating('5'); setError('');
+    setFeedback({ kind, dealId, parties });
   }
 
   return <AppScreen>
@@ -88,9 +107,11 @@ function BrokerageAccount({ userId, seller }: { userId: string; seller: boolean 
       const link = code ? label(row.referralLink) : '';
       const isBroker = object(object(row.brokerProfileId).userId)._id === userId;
       const isBuyer = object(row.buyerId)._id === userId;
+      const isSeller = object(row.sellerId)._id === userId;
       return <AppCard key={id || index}>
         <AppText variant="subtitle">{label(ad.title) || label(row.name) || label(row.title) || tabs[tab]}</AppText>
         {status !== '' && <AppText>{stateLabels[status] ?? status}</AppText>}
+        {tab === 'complaints/my' && <AppText>{label(row.reason)}</AppText>}
         {typeof campaign.rewardValue === 'number' && <AppText>المكافأة {campaign.rewardValue}{campaign.rewardType === 'PERCENTAGE' ? '%' : ` ${label(campaign.rewardCurrency)}`}</AppText>}
         {code !== '' && <AppText selectable>{code}</AppText>}
         {code !== '' && <AppButton label="مشاركة الإحالة" tone="secondary" onPress={() => void Share.share({ message: link || code }).catch(() => setError('تعذّرت المشاركة.'))} />}
@@ -105,9 +126,24 @@ function BrokerageAccount({ userId, seller }: { userId: string; seller: boolean 
         {tab === 'deals/my' && isBroker && status === 'PENDING_BROKER_CONFIRM' && <AppButton label="تأكيد الوسيط" disabled={busy} onPress={() => void act(`deals/${id}/confirm-broker`)} />}
         {tab === 'deals/my' && isBuyer && status === 'PENDING_BUYER_CONFIRM' && <AppButton label="تأكيد المشتري" disabled={busy}
           onPress={() => Alert.alert('تأكيد الصفقة', 'هل تؤكد إتمام الصفقة؟', [{ text: 'إلغاء', style: 'cancel' }, { text: 'تأكيد', onPress: () => void act(`deals/${id}/confirm-buyer`) }])} />}
+        {tab === 'deals/my' && (isBuyer || isSeller || isBroker) && <AppButton label="تقديم شكوى" tone="secondary" disabled={busy} onPress={() => openFeedback('complaints', id, row)} />}
+        {tab === 'deals/my' && (isBuyer || isSeller) && status === 'CONFIRMED' && <AppButton label="إرسال تقييم" tone="secondary" disabled={busy} onPress={() => openFeedback('reviews', id, row)} />}
       </AppCard>;
     })}
     {page > 1 && <AppButton label="الصفحة السابقة" tone="secondary" disabled={busy} onPress={() => setPage(page - 1)} />}
-    {['campaigns', 'memberships/my', 'deals/my'].includes(tab) && rows.length === 20 && <AppButton label="الصفحة التالية" tone="secondary" disabled={busy} onPress={() => setPage(page + 1)} />}
+    {paginated && rows.length === 20 && <AppButton label="الصفحة التالية" tone="secondary" disabled={busy} onPress={() => setPage(page + 1)} />}
+    {feedback && <AppModal open title={feedback.kind === 'complaints' ? 'تقديم شكوى' : 'تقييم الصفقة'} onClose={() => { if (!busy) setFeedback(undefined); }}>
+      <AppOptionPicker label="اختر الطرف" options={feedback.parties} value={partyId} change={setPartyId} disabled={busy} allowEmpty={false} />
+      {feedback.kind === 'reviews' && <AppOptionPicker label="التقييم" options={['1', '2', '3', '4', '5'].map((id) => ({ id, name: `${id} من 5` }))} value={rating} change={setRating} disabled={busy} allowEmpty={false} />}
+      <AppInput label={feedback.kind === 'complaints' ? 'سبب الشكوى' : 'نص التقييم'} value={comment} onChangeText={setComment} maxLength={1000} multiline editable={!busy} />
+      {error !== '' && <AppText accessibilityRole="alert">{error}</AppText>}
+      <AppButton label="إرسال" disabled={busy || !partyId || comment.trim().length < 10} onPress={() => {
+        const party = feedback.parties.find(({ id }) => id === partyId);
+        if (!party) return;
+        void act(feedback.kind, feedback.kind === 'complaints'
+          ? { dealId: feedback.dealId, againstUserId: party.userId, againstParty: party.id, reason: comment.trim() }
+          : { dealId: feedback.dealId, subjectId: party.userId, subjectType: party.id, rating: Number(rating), text: comment.trim() });
+      }} />
+    </AppModal>}
   </AppScreen>;
 }

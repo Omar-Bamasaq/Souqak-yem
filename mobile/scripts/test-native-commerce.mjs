@@ -278,4 +278,17 @@ test('seller owns campaign writes and both parties complete a manual brokerage m
   const profile = await db.collection('brokerprofiles').findOne({ userId: brokerId });
   assert.equal(profile.successfulDealCount, before.successfulDealCount + 1);
   assert.equal(await db.collection('brokerageauditlogs').countDocuments({ entityId: new ObjectId(deal._id), action: 'DEAL_CONFIRMED' }), 1);
+  t.after(async () => {
+    const cleanup = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+    try {
+      for (const name of ['brokeragecomplaints', 'brokeragereviews']) await cleanup.db().collection(name).deleteMany({ dealId: new ObjectId(deal._id) });
+    } finally { await cleanup.close(); }
+  });
+  const complaint = { dealId: deal._id, againstParty: 'SELLER', againstUserId: String(sellerId), reason: 'Complaint integration fixture' };
+  await assert.rejects(api.brokerageAction('complaints', { ...complaint, againstUserId: String(brokerId) }, buyer), { status: 403 });
+  assert.equal((await api.brokerageAction('complaints', complaint, buyer)).complainantParty, 'BUYER');
+  const review = { dealId: deal._id, subjectId: String(brokerId), subjectType: 'BROKER', rating: 4, text: 'Broker review integration fixture.' };
+  await assert.rejects(api.brokerageAction('reviews', review, broker), { status: 403 });
+  assert.equal((await api.brokerageAction('reviews', review, buyer)).state, 'SUBMITTED');
+  await assert.rejects(api.brokerageAction('reviews', review, buyer), { status: 400 });
 });

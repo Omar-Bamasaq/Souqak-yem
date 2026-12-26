@@ -723,18 +723,25 @@ const createComplaintSchema = Joi.object({
   evidenceUrls: Joi.array().items(Joi.string()).optional()
 });
 
-router.post("/complaints", auth, validateBody(createComplaintSchema), async (req, res) => {
+registerBrokerageRoute("post", "/complaints", validateBody(createComplaintSchema), async (req, res) => {
   try {
     const { dealId, membershipId, campaignId, againstUserId, againstParty, reason, evidenceUrls } = req.body;
 
     // Determine complainant party
     let complainantParty = "BUYER";
-    const brokerProfile = await BrokerProfile.findOne({ userId: req.user.id });
-
-    // Check if user is a seller with active campaigns
-    const sellerCampaigns = await BrokerageCampaign.countDocuments({ sellerId: req.user.id });
-    if (sellerCampaigns > 0) complainantParty = "SELLER";
-    else if (brokerProfile) complainantParty = "BROKER";
+    if (req.account) {
+      if (!dealId || membershipId || campaignId || evidenceUrls) return res.status(400).json({ error: "اختر صفقة للإبلاغ عنها." });
+      const deal = await BrokerageDeal.findById(dealId).populate("brokerProfileId", "userId");
+      if (!deal) return res.sendStatus(404);
+      const parties = { SELLER: String(deal.sellerId), BUYER: String(deal.buyerId), BROKER: String(deal.brokerProfileId?.userId) };
+      complainantParty = Object.keys(parties).find(party => parties[party] === req.user.id);
+      if (!complainantParty || againstUserId === req.user.id || parties[againstParty] !== againstUserId) return res.sendStatus(403);
+    } else {
+      const brokerProfile = await BrokerProfile.findOne({ userId: req.user.id });
+      const sellerCampaigns = await BrokerageCampaign.countDocuments({ sellerId: req.user.id });
+      if (sellerCampaigns > 0) complainantParty = "SELLER";
+      else if (brokerProfile) complainantParty = "BROKER";
+    }
 
     const complaint = await BrokerageComplaint.create({
       dealId,
@@ -766,7 +773,7 @@ router.post("/complaints", auth, validateBody(createComplaintSchema), async (req
   }
 });
 
-router.get("/complaints/my", auth, async (req, res) => {
+registerBrokerageRoute("get", "/complaints/my", async (req, res) => {
   try {
     const { state, page = 1, limit = 20 } = req.query;
     const filter = {
@@ -896,7 +903,7 @@ const createReviewSchema = Joi.object({
   text: Joi.string().min(10).max(1000).required()
 });
 
-router.post("/reviews", auth, validateBody(createReviewSchema), async (req, res) => {
+registerBrokerageRoute("post", "/reviews", validateBody(createReviewSchema), async (req, res) => {
   try {
     const { dealId, subjectId, subjectType, rating, title, text } = req.body;
     
@@ -911,6 +918,12 @@ router.post("/reviews", auth, validateBody(createReviewSchema), async (req, res)
       return res.status(403).json({ error: "Not authorized to review this deal" });
     }
     
+    if (req.account) {
+      const broker = await BrokerProfile.findById(deal.brokerProfileId).select("userId");
+      const expected = subjectType === "BROKER" ? String(broker?.userId) : String(deal.sellerId);
+      if (deal.state !== "CONFIRMED" || subjectId !== expected || subjectId === req.user.id) return res.sendStatus(403);
+    }
+
     // Check if review already exists
     const existingReview = await BrokerageReview.findOne({ dealId, authorId: req.user.id });
     if (existingReview) return res.status(400).json({ error: "Review already submitted for this deal" });
