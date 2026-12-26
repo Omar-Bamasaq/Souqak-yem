@@ -11,6 +11,7 @@ import { AppInput } from '../src/components/AppInput';
 import { AppScreen } from '../src/components/AppScreen';
 import { AppText } from '../src/components/AppText';
 import { LoadingState } from '../src/components/ScreenStates';
+import { supportMessagesKey } from '../src/features/messages/realtime';
 import { appendImages, type SelectedImage } from '../src/storage/upload-images';
 
 export default function SupportScreen() {
@@ -22,7 +23,7 @@ export default function SupportScreen() {
 }
 
 function SupportConversation({ userId }: { userId: string }) {
-  const { session } = useAuth();
+  const { session, liveMessages } = useAuth();
   const cache = useQueryClient();
   const [text, setText] = useState('');
   const [images, setImages] = useState<SelectedImage[]>([]);
@@ -31,9 +32,9 @@ function SupportConversation({ userId }: { userId: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const key = ['private', 'native', userId, 'support'] as const;
-  const faqs = useQuery({ queryKey: [...key, 'faqs'], queryFn: ({ signal }) => session.read((token) => api.supportFaqs(token, signal)) });
-  const messages = useQuery({ queryKey: key, enabled: active, refetchInterval: 15_000, queryFn: ({ signal }) => session.read((token) => api.supportMessages(token, signal)) });
+  const key = supportMessagesKey(userId);
+  const faqs = useQuery({ queryKey: ['private', 'native', userId, 'support', 'faqs'], queryFn: ({ signal }) => session.read((token) => api.supportFaqs(token, signal)) });
+  const messages = useQuery({ queryKey: key, enabled: active, refetchInterval: liveMessages ? false : 15_000, queryFn: ({ signal }) => session.read((token) => api.supportMessages(token, signal)) });
 
   async function run(action: () => Promise<void>) {
     if (lock.current) return;

@@ -11,6 +11,7 @@ import { appendImages, type SelectedImage } from '../../storage/upload-images';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
+import { LocationMap } from '../../components/LocationMap';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
@@ -271,6 +272,7 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
         {field('tagNames', 'الوسوم مفصولة بفاصلة', 500)}
         {field('lat', 'خط العرض', 24)}
         {field('lng', 'خط الطول', 24)}
+        <LocationMap lat={form.lat} lng={form.lng} disabled={busy} onSelect={(lat, lng) => setForm((current) => ({ ...current, lat, lng }))} />
       </> : null}
       {optionsError && <AppButton label="إعادة تحميل الحقول" tone="secondary" disabled={busy || online === false}
         onPress={() => {

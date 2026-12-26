@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
+import { LocationMap } from '../../components/LocationMap';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
@@ -113,6 +114,7 @@ export function RegisterStore() {
       <AppOptionPicker label="المحافظة" value={form.governorateId} disabled={busy} options={areas.data ?? []} change={(governorateId) => setForm({ ...form, governorateId, cityId: '' })} />
       {form.governorateId ? <AppOptionPicker label="المدينة" value={form.cityId} disabled={busy} options={cities.data ?? []} change={(cityId) => setForm({ ...form, cityId, customCityName: '' })} /> : null}
       {!form.cityId ? <AppInput label="اسم المدينة الأخرى" value={form.customCityName} editable={!busy} onChangeText={(customCityName) => setForm({ ...form, customCityName })} /> : null}
+      <LocationMap lat={form.lat} lng={form.lng} disabled={busy} onSelect={(lat, lng) => setForm((current) => ({ ...current, lat, lng }))} />
       <AppInput label="أرقام الهاتف (تفصل بفاصلة)" value={phones} editable={!busy} onChangeText={setPhones} />
       <AppInput label="أرقام واتساب (تفصل بفاصلة)" value={whatsapp} editable={!busy} onChangeText={setWhatsapp} />
       <AppOptionPicker label="إضافة قسم" allowEmpty={false} disabled={busy || (limit > 0 && selected.length >= limit)} options={categories.filter((row) => !selected.includes(label(row._id))).map((row) => ({ id: label(row._id), name: label(row.name) }))} change={(id) => setSelected([...selected, id])} />

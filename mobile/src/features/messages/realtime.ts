@@ -5,6 +5,8 @@ import { io } from 'socket.io-client';
 import { api } from '../../api/api';
 import type { createSession } from '../../auth/session';
 
+export const supportMessagesKey = (userId: string) => ['private', 'native', userId, 'support', 'messages'] as const;
+
 export function useConversationSocket(userId: string | null, session: ReturnType<typeof createSession>, online: boolean | null) {
   const client = useQueryClient();
   const [connected, setConnected] = useState(false);
@@ -20,6 +22,7 @@ export function useConversationSocket(userId: string | null, session: ReturnType
     let retryIn = 1000;
     let authorizing = false;
     const refresh = () => void client.invalidateQueries({ queryKey: ['private', 'native', userId, 'conversations'] });
+    const refreshSupport = () => void client.invalidateQueries({ queryKey: supportMessagesKey(userId), exact: true });
     function schedule() {
       if (!live || !active || retry) return;
       retry = setTimeout(() => { retry = undefined; void connect(); }, retryIn);
@@ -46,6 +49,7 @@ export function useConversationSocket(userId: string | null, session: ReturnType
       setConnected(true);
       retryIn = 1000;
       refresh();
+      refreshSupport();
     });
     socket.on('disconnect', () => { setConnected(false); schedule(); });
     socket.on('connect_error', () => {
@@ -55,6 +59,8 @@ export function useConversationSocket(userId: string | null, session: ReturnType
     socket.on('conversation:new_message', refresh);
     socket.on('conversation:read', refresh);
     socket.on('conversation:favorite_notice', refresh);
+    socket.on('support:my_new_message', refreshSupport);
+    socket.on('support:admin_message', refreshSupport);
     socket.on('notification:new', () => void client.invalidateQueries({ queryKey: ['private', 'native', userId, 'notifications'] }));
     const subscription = AppState.addEventListener('change', (status) => {
       active = status === 'active';

@@ -59,7 +59,13 @@ test('native Socket.IO carries message and read events only after scoped authent
   const { nat005Fixture, ...listing } = fixture;
   await listings.insertOne({ ...listing, _id: adId, storeProfileId: null,
     userId: new ObjectId(sellerProfile.id), title: 'اختبار رسائل سوقك المحلية' });
-  t.after(async () => { await listings.deleteOne({ _id: adId }); await mongo.close(); });
+  let supportMessageId;
+  t.after(async () => {
+    try {
+      if (supportMessageId) await mongo.db().collection('supportmessages').deleteOne({ _id: new ObjectId(supportMessageId) });
+      await listings.deleteOne({ _id: adId });
+    } finally { await mongo.close(); }
+  });
   const common = { autoConnect: false, reconnection: false, transports: ['websocket'],
     extraHeaders: { Origin: 'https://souqak-yem.com', 'X-Souqak-Native-Socket': '1' } };
   const rejected = io(origin, { ...common, auth: { token: seller.accessToken } });
@@ -75,6 +81,12 @@ test('native Socket.IO carries message and read events only after scoped authent
   receiver.connect();
   sender.connect();
   await connect;
+  const support = waitForEvent(sender, 'support:my_new_message');
+  const supportForm = new FormData();
+  supportForm.set('text', 'اختبار التحديث الفوري للدعم');
+  const supportMessage = await api.sendSupportMessage(supportForm, buyer.accessToken);
+  supportMessageId = supportMessage._id;
+  assert.equal((await support).message._id, supportMessage._id);
   const id = await api.openConversation(String(adId), buyer.accessToken);
   const receive = waitForEvent(receiver, 'conversation:new_message');
   const sent = await api.sendMessage(id, 'اختبار وصول الرسالة', buyer.accessToken);

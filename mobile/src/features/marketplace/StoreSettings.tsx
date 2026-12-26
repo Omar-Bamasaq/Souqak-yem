@@ -11,6 +11,7 @@ import { designColor } from '../../api/store-design';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
+import { LocationMap } from '../../components/LocationMap';
 import { AppCard } from '../../components/AppCard';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
@@ -144,6 +145,7 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
         onChangeText={(customCityName) => setForm({ ...form, customCityName })} /> : null}
       {(['lat', 'lng'] as const).map((key) => <AppInput key={key} label={key === 'lat' ? 'خط العرض' : 'خط الطول'} value={form[key]}
         maxLength={24} editable={!busy} onChangeText={(value) => setForm({ ...form, [key]: value })} />)}
+      <LocationMap lat={form.lat} lng={form.lng} disabled={busy} onSelect={(lat, lng) => setForm((current) => ({ ...current, lat, lng }))} />
       {areas.isError || cities.isError ? <AppButton label="إعادة تحميل بيانات الموقع" tone="secondary" onPress={() => {
         void areas.refetch(); if (form.governorateId) void cities.refetch();
       }} /> : null}
