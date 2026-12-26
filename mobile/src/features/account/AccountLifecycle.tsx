@@ -59,8 +59,8 @@ export function AccountPolicies() {
   );
 }
 
-export function AccountLifecycle({ page, login, close }: {
-  page: Page; login: Omit<Login, 'password'>; close: (message?: string) => void;
+export function AccountLifecycle({ page, login, close, initialReferralCode = '' }: {
+  page: Page; login: Omit<Login, 'password'>; close: (message?: string) => void; initialReferralCode?: string;
 }) {
   const { session, state } = useAuth();
   const { colors } = useAppTheme();
@@ -68,7 +68,7 @@ export function AccountLifecycle({ page, login, close }: {
   const [values, setValues] = useState<Fields>((): Fields => page === 'profile' && state.kind === 'authenticated'
     ? { name: state.user.name, phone: state.user.phone ?? '' } : {});
   const [accepted, setAccepted] = useState(false);
-  const [referralCode, setReferralCode] = useState('');
+  const [referralCode, setReferralCode] = useState(initialReferralCode);
   const [showPasswords, setShowPasswords] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');

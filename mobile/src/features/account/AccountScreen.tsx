@@ -115,6 +115,7 @@ export function AccountScreen() {
       <AppButton label="توثيق رقم الهاتف" onPress={() => open('phone')} tone="secondary" />
       <AppButton label="تغيير كلمة المرور" onPress={() => open('change-password')} tone="secondary" />
       <AccountPolicies />
+      <AppButton label="دليل الشراء الآمن والاسترداد" onPress={() => router.push('/refund-escrow')} tone="secondary" />
       <AppButton label="تسجيل الخروج" onPress={signOut} tone="secondary" />
       <AppButton label="طلب حذف الحساب" onPress={() => open('delete-account')} tone="secondary" />
     </AppScreen>
