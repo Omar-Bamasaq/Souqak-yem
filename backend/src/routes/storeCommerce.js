@@ -229,6 +229,7 @@ export async function readStoreCart(req, res) {
         whatsappOrderingEnabled: featuresForCart.whatsappOrdering
       },
       ordersEnabled: featuresForCart.orders,
+      ...(req.nativeAccount ? { checkoutId: new mongoose.Types.ObjectId() } : {}),
       whatsappOrderingEnabled: featuresForCart.whatsappOrdering
     });
   } catch (error) {
@@ -346,7 +347,8 @@ export async function removeStoreCartItem(req, res) {
 
 router.delete("/cart/items/:productId", auth, requireRole(customerRoles), removeStoreCartItem);
 
-router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderReceipt, async (req, res) => {
+export async function checkoutStoreCart(req, res) {
+  const checkoutId = req.nativeAccount ? req.params.orderId : null;
   let session;
   let notificationStore = null;
   let orderEmailStore = null;
@@ -362,7 +364,15 @@ router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderRecei
     }
     session = await mongoose.startSession();
     let order;
+    let replayed = false;
     await session.withTransaction(async () => {
+      notificationStore = null;
+      orderEmailStore = null;
+      if (checkoutId) {
+        order = await Order.findOne({ _id: checkoutId, buyer: req.user.id, orderType: "store" }).session(session);
+        if (order) { replayed = true; return; }
+      }
+      replayed = false;
       const cart = await StoreCart.findOne({ buyer: req.user.id }).session(session);
       if (!cart?.items?.length) {
         const error = new Error("السلة فارغة.");
@@ -494,7 +504,17 @@ router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderRecei
         error.code = "STORE_ORDER_INVALID";
         throw error;
       }
+      const itemSnapshot = checkoutId ? items.map(({ productId, quantity, unitPrice }) =>
+        `${productId}:${quantity}:${unitPrice}`).sort().join(",") : null;
+      if (checkoutId && (String(store._id) !== req.body?.storeId || req.body.expectedItems !== itemSnapshot ||
+          !req.body?.expectedTotal?.trim() || Number(req.body.expectedTotal) !== total ||
+          req.body.expectedCurrency !== items[0].currency)) {
+        const error = new Error("تغيّر إجمالي الطلب أو المتجر. حدّث السلة وراجع الطلب مجددًا.");
+        error.code = "STORE_PRODUCT_UNAVAILABLE";
+        throw error;
+      }
       const createdOrders = await Order.create([{
+        ...(checkoutId ? { _id: checkoutId } : {}),
         orderType: "store",
         storeProfileId: store._id,
         buyer: req.user.id,
@@ -544,7 +564,11 @@ router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderRecei
       cart.items = [];
       await cart.save({ session });
     });
-    checkoutSucceeded = true;
+    checkoutSucceeded = !replayed;
+    if (replayed) {
+      await removeStoreOrderReceipt(processedReceiptPath);
+      await removeStoreOrderReceipt(uploadedReceiptPath);
+    }
     if (notificationStore) {
       try {
         const buyer = await User.findById(req.user.id).select("name").lean();
@@ -566,7 +590,7 @@ router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderRecei
         });
       });
     }
-    return res.status(201).json({
+    return res.status(replayed ? 200 : 201).json({
       _id: order._id,
       status: order.status,
       total: order.total,
@@ -591,7 +615,10 @@ router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderRecei
   } finally {
     if (session) await session.endSession();
   }
-});
+}
+
+router.post("/checkout", auth, requireRole(customerRoles), uploadStoreOrderReceipt, checkoutStoreCart);
+export const storeCheckoutReceiptUpload = uploadStoreOrderReceipt;
 
 export async function listOwnerStoreOrders(req, res) {
   try {

@@ -8,7 +8,7 @@ import { decodeNotification, decodeNotificationPage, decodeUnreadCount } from '.
 import { decodeExchangeRates } from './exchange-rates.ts';
 import { decodeOwnerOverview, decodeOwnerProducts, decodeOwnerStore, decodeRenewalPlans, type OwnerQuickEdit } from './store-owner.ts';
 import { decodeStoreOrder, decodeStoreOrders, type OrderTransition } from './store-orders.ts';
-import { decodeStoreCart } from './store-cart.ts';
+import { decodeCartOrder, decodeStoreCart } from './store-cart.ts';
 import { decodeFollowerCount, decodeListingComment, decodeListingComments, decodeSellerProfile, decodeSellerReviews } from './listing-social.ts';
 import {
   decodeAd, decodeAdDetail, decodeAds, decodeAuctionDetail, decodeAuctions, decodeCampaigns, decodeListingEditor, decodeOwnAd,
@@ -342,6 +342,9 @@ export function createApiClient({
       read(`/api/plans?type=${type}`, decodeRenewalPlans, signal),
     storeCart: (bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/store-cart', decodeStoreCart, signal, false, { bearer }),
+    checkoutStoreCart: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/store-cart/checkout/${id}`, decodeCartOrder, signal, false, { bearer, formData })
+      : Promise.reject(new ApiError('missing')),
     changeStoreCart: (id: string, operation: 'add' | 'quantity' | 'remove', quantity: number, bearer: string,
       signal?: AbortSignal) => isPublicId(id) ? read(
       operation === 'add' ? '/api/auth/native/store-cart/items' : `/api/auth/native/store-cart/items/${id}/${operation}`,

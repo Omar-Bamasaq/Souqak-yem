@@ -6,7 +6,7 @@ import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
-import { addStoreCartItem, listOwnerStoreOrders, markOwnerStoreOrderNotificationsRead, readOwnerStoreOrder,
+import { addStoreCartItem, checkoutStoreCart, storeCheckoutReceiptUpload, listOwnerStoreOrders, markOwnerStoreOrderNotificationsRead, readOwnerStoreOrder,
   readOwnerStoreOrderReceipt, readStoreCart, removeStoreCartItem, updateOwnerStoreOrderStatus, updateStoreCartItem } from "./storeCommerce.js";
 import { securityHeaders, botDetection } from "../middleware/security.js";
 import { createAuthSession, isAuthSessionActive, revokeNativeRefreshSession, rotateRefreshSession } from "../services/authSessions.js";
@@ -70,7 +70,7 @@ router.use((req, res, next) => {
       req.headers["sec-fetch-site"] !== undefined || req.headers["x-souqak-store-pwa-id"] !== undefined) {
     return fail(res, 403, "NATIVE_REQUEST_REQUIRED");
   }
-  const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$/i.test(req.path);
+  const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$/i.test(req.path);
   if (req.method === "POST" && !req.is("application/json") && !(multipartPath && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -179,6 +179,9 @@ router.post("/conversations/:id/read", requireSession, resourceId, body(z.strict
 const emptyBody = body(z.strictObject({}));
 const cartQuantity = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 router.get("/store-cart", requireSession, requireStoreOwnerRole, readStoreCart);
+router.post("/store-cart/checkout/:orderId", requireSession, requireStoreOwnerRole,
+  (req, res, next) => objectId.safeParse(req.params.orderId).success ? next() : fail(res, 400, "INVALID_INPUT"),
+  storeCheckoutReceiptUpload, checkoutStoreCart);
 router.post("/store-cart/items", requireSession, requireStoreOwnerRole,
   body(z.strictObject({ productId: objectId, quantity: cartQuantity })), addStoreCartItem);
 router.post("/store-cart/items/:productId/quantity", requireSession, requireStoreOwnerRole,
