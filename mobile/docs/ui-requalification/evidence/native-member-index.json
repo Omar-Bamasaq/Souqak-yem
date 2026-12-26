@@ -1,0 +1,262 @@
+[
+  {
+    "scheme": "light",
+    "id": "account",
+    "path": "/account"
+  },
+  {
+    "scheme": "light",
+    "id": "listings",
+    "path": "/market/my-listings"
+  },
+  {
+    "scheme": "light",
+    "id": "add",
+    "path": "/add"
+  },
+  {
+    "scheme": "light",
+    "id": "wallet",
+    "path": "/market/wallet"
+  },
+  {
+    "scheme": "light",
+    "id": "digital",
+    "path": "/market/digital-services"
+  },
+  {
+    "scheme": "light",
+    "id": "messages",
+    "path": "/messages"
+  },
+  {
+    "scheme": "light",
+    "id": "notifications",
+    "path": "/market/notifications"
+  },
+  {
+    "scheme": "light",
+    "id": "favorites",
+    "path": "/market/favorites"
+  },
+  {
+    "scheme": "light",
+    "id": "referrals",
+    "path": "/market/referrals"
+  },
+  {
+    "scheme": "light",
+    "id": "promotion",
+    "path": "/market/promotions"
+  },
+  {
+    "scheme": "light",
+    "id": "verification",
+    "path": "/market/seller-verification"
+  },
+  {
+    "scheme": "light",
+    "id": "subscriptions",
+    "path": "/market/subscriptions"
+  },
+  {
+    "scheme": "light",
+    "id": "storeCreate",
+    "path": "/market/register-store"
+  },
+  {
+    "scheme": "light",
+    "id": "studio",
+    "path": "/market/store-studio"
+  },
+  {
+    "scheme": "light",
+    "id": "settings",
+    "path": "/market/store-settings"
+  },
+  {
+    "scheme": "light",
+    "id": "cart",
+    "path": "/market/store-cart"
+  },
+  {
+    "scheme": "light",
+    "id": "escrow",
+    "path": "/market/secure-orders"
+  },
+  {
+    "scheme": "light",
+    "id": "brokerage",
+    "path": "/market/brokerage"
+  },
+  {
+    "scheme": "light",
+    "id": "support",
+    "path": "/support"
+  },
+  {
+    "scheme": "light",
+    "id": "filters",
+    "path": "/market/search-filters"
+  },
+  {
+    "scheme": "light",
+    "id": "blocked",
+    "path": "/market/blocked-users"
+  },
+  {
+    "scheme": "light",
+    "id": "statistics",
+    "path": "/market/account-statistics"
+  },
+  {
+    "scheme": "light",
+    "id": "auctionEditor",
+    "path": "/market/auction-editor"
+  },
+  {
+    "scheme": "light",
+    "id": "myAuctions",
+    "path": "/market/my-auctions"
+  },
+  {
+    "scheme": "light",
+    "id": "adminInbox",
+    "path": "/market/admin-inbox"
+  },
+  {
+    "scheme": "light",
+    "id": "results",
+    "path": "/market/results?q=phone"
+  },
+  {
+    "scheme": "dark",
+    "id": "account",
+    "path": "/account"
+  },
+  {
+    "scheme": "dark",
+    "id": "listings",
+    "path": "/market/my-listings"
+  },
+  {
+    "scheme": "dark",
+    "id": "add",
+    "path": "/add"
+  },
+  {
+    "scheme": "dark",
+    "id": "wallet",
+    "path": "/market/wallet"
+  },
+  {
+    "scheme": "dark",
+    "id": "digital",
+    "path": "/market/digital-services"
+  },
+  {
+    "scheme": "dark",
+    "id": "messages",
+    "path": "/messages"
+  },
+  {
+    "scheme": "dark",
+    "id": "notifications",
+    "path": "/market/notifications"
+  },
+  {
+    "scheme": "dark",
+    "id": "favorites",
+    "path": "/market/favorites"
+  },
+  {
+    "scheme": "dark",
+    "id": "referrals",
+    "path": "/market/referrals"
+  },
+  {
+    "scheme": "dark",
+    "id": "promotion",
+    "path": "/market/promotions"
+  },
+  {
+    "scheme": "dark",
+    "id": "verification",
+    "path": "/market/seller-verification"
+  },
+  {
+    "scheme": "dark",
+    "id": "subscriptions",
+    "path": "/market/subscriptions"
+  },
+  {
+    "scheme": "dark",
+    "id": "storeCreate",
+    "path": "/market/register-store"
+  },
+  {
+    "scheme": "dark",
+    "id": "studio",
+    "path": "/market/store-studio"
+  },
+  {
+    "scheme": "dark",
+    "id": "settings",
+    "path": "/market/store-settings"
+  },
+  {
+    "scheme": "dark",
+    "id": "cart",
+    "path": "/market/store-cart"
+  },
+  {
+    "scheme": "dark",
+    "id": "escrow",
+    "path": "/market/secure-orders"
+  },
+  {
+    "scheme": "dark",
+    "id": "brokerage",
+    "path": "/market/brokerage"
+  },
+  {
+    "scheme": "dark",
+    "id": "support",
+    "path": "/support"
+  },
+  {
+    "scheme": "dark",
+    "id": "filters",
+    "path": "/market/search-filters"
+  },
+  {
+    "scheme": "dark",
+    "id": "blocked",
+    "path": "/market/blocked-users"
+  },
+  {
+    "scheme": "dark",
+    "id": "statistics",
+    "path": "/market/account-statistics"
+  },
+  {
+    "scheme": "dark",
+    "id": "auctionEditor",
+    "path": "/market/auction-editor"
+  },
+  {
+    "scheme": "dark",
+    "id": "myAuctions",
+    "path": "/market/my-auctions"
+  },
+  {
+    "scheme": "dark",
+    "id": "adminInbox",
+    "path": "/market/admin-inbox"
+  },
+  {
+    "scheme": "dark",
+    "id": "results",
+    "path": "/market/results?q=phone"
+  }
+]

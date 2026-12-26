@@ -1,0 +1,34 @@
+[
+  {
+    "scheme": "light",
+    "id": "homeStable",
+    "path": "/",
+    "actual": "/",
+    "heading": [
+      "بيع واشترِ بكل سهولة وأمان",
+      "خلّ إعلانك يلفت الانتباه",
+      "مزادات تنتهي خلال 24 ساعة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "auth",
+    "error": "TimeoutError"
+  },
+  {
+    "scheme": "dark",
+    "id": "homeStable",
+    "path": "/",
+    "actual": "/",
+    "heading": [
+      "بيع واشترِ بكل سهولة وأمان",
+      "خلّ إعلانك يلفت الانتباه",
+      "مزادات تنتهي خلال 24 ساعة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "auth",
+    "error": "TimeoutError"
+  }
+]

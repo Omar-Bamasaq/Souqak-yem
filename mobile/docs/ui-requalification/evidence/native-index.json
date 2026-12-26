@@ -1,0 +1,342 @@
+[
+  {
+    "scheme": "light",
+    "id": "home",
+    "path": "/"
+  },
+  {
+    "scheme": "light",
+    "id": "search",
+    "path": "/search"
+  },
+  {
+    "scheme": "light",
+    "id": "categories",
+    "path": "/market/categories"
+  },
+  {
+    "scheme": "light",
+    "id": "ad",
+    "path": "/market/ad/6b2fc40009a30f5cfd3f51d7"
+  },
+  {
+    "scheme": "light",
+    "id": "stores",
+    "path": "/market/stores"
+  },
+  {
+    "scheme": "light",
+    "id": "family",
+    "path": "/market/store-directory?type=family"
+  },
+  {
+    "scheme": "light",
+    "id": "auctions",
+    "path": "/market/auctions"
+  },
+  {
+    "scheme": "light",
+    "id": "quotes",
+    "path": "/market/quotes"
+  },
+  {
+    "scheme": "light",
+    "id": "bookings",
+    "path": "/market/bookings"
+  },
+  {
+    "scheme": "light",
+    "id": "terms",
+    "path": "/policy/terms"
+  },
+  {
+    "scheme": "light",
+    "id": "privacy",
+    "path": "/policy/privacy"
+  },
+  {
+    "scheme": "light",
+    "id": "partners",
+    "path": "/partners"
+  },
+  {
+    "scheme": "light",
+    "id": "guide",
+    "path": "/how-it-works"
+  },
+  {
+    "scheme": "light",
+    "id": "refund",
+    "path": "/refund-escrow"
+  },
+  {
+    "scheme": "light",
+    "id": "reviews",
+    "path": "/market/platform-reviews"
+  },
+  {
+    "scheme": "light",
+    "id": "account",
+    "path": "/account"
+  },
+  {
+    "scheme": "light",
+    "id": "listings",
+    "path": "/market/my-listings"
+  },
+  {
+    "scheme": "light",
+    "id": "add",
+    "path": "/add"
+  },
+  {
+    "scheme": "light",
+    "id": "wallet",
+    "path": "/market/wallet"
+  },
+  {
+    "scheme": "light",
+    "id": "digital",
+    "path": "/market/digital-services"
+  },
+  {
+    "scheme": "light",
+    "id": "messages",
+    "path": "/messages"
+  },
+  {
+    "scheme": "light",
+    "id": "notifications",
+    "path": "/market/notifications"
+  },
+  {
+    "scheme": "light",
+    "id": "favorites",
+    "path": "/market/favorites"
+  },
+  {
+    "scheme": "light",
+    "id": "referrals",
+    "path": "/market/referrals"
+  },
+  {
+    "scheme": "light",
+    "id": "promotion",
+    "path": "/market/promotions"
+  },
+  {
+    "scheme": "light",
+    "id": "verification",
+    "path": "/market/seller-verification"
+  },
+  {
+    "scheme": "light",
+    "id": "subscriptions",
+    "path": "/market/subscriptions"
+  },
+  {
+    "scheme": "light",
+    "id": "storeCreate",
+    "path": "/market/register-store"
+  },
+  {
+    "scheme": "light",
+    "id": "studio",
+    "path": "/market/store-studio"
+  },
+  {
+    "scheme": "light",
+    "id": "settings",
+    "path": "/market/store-settings"
+  },
+  {
+    "scheme": "light",
+    "id": "cart",
+    "path": "/market/store-cart"
+  },
+  {
+    "scheme": "light",
+    "id": "escrow",
+    "path": "/market/secure-orders"
+  },
+  {
+    "scheme": "light",
+    "id": "brokerage",
+    "path": "/market/brokerage"
+  },
+  {
+    "scheme": "light",
+    "id": "support",
+    "path": "/support"
+  },
+  {
+    "scheme": "dark",
+    "id": "home",
+    "path": "/"
+  },
+  {
+    "scheme": "dark",
+    "id": "search",
+    "path": "/search"
+  },
+  {
+    "scheme": "dark",
+    "id": "categories",
+    "path": "/market/categories"
+  },
+  {
+    "scheme": "dark",
+    "id": "ad",
+    "path": "/market/ad/6b2fc40009a30f5cfd3f51d7"
+  },
+  {
+    "scheme": "dark",
+    "id": "stores",
+    "path": "/market/stores"
+  },
+  {
+    "scheme": "dark",
+    "id": "family",
+    "path": "/market/store-directory?type=family"
+  },
+  {
+    "scheme": "dark",
+    "id": "auctions",
+    "path": "/market/auctions"
+  },
+  {
+    "scheme": "dark",
+    "id": "quotes",
+    "path": "/market/quotes"
+  },
+  {
+    "scheme": "dark",
+    "id": "bookings",
+    "path": "/market/bookings"
+  },
+  {
+    "scheme": "dark",
+    "id": "terms",
+    "path": "/policy/terms"
+  },
+  {
+    "scheme": "dark",
+    "id": "privacy",
+    "path": "/policy/privacy"
+  },
+  {
+    "scheme": "dark",
+    "id": "partners",
+    "path": "/partners"
+  },
+  {
+    "scheme": "dark",
+    "id": "guide",
+    "path": "/how-it-works"
+  },
+  {
+    "scheme": "dark",
+    "id": "refund",
+    "path": "/refund-escrow"
+  },
+  {
+    "scheme": "dark",
+    "id": "reviews",
+    "path": "/market/platform-reviews"
+  },
+  {
+    "scheme": "dark",
+    "id": "account",
+    "path": "/account"
+  },
+  {
+    "scheme": "dark",
+    "id": "listings",
+    "path": "/market/my-listings"
+  },
+  {
+    "scheme": "dark",
+    "id": "add",
+    "path": "/add"
+  },
+  {
+    "scheme": "dark",
+    "id": "wallet",
+    "path": "/market/wallet"
+  },
+  {
+    "scheme": "dark",
+    "id": "digital",
+    "path": "/market/digital-services"
+  },
+  {
+    "scheme": "dark",
+    "id": "messages",
+    "path": "/messages"
+  },
+  {
+    "scheme": "dark",
+    "id": "notifications",
+    "path": "/market/notifications"
+  },
+  {
+    "scheme": "dark",
+    "id": "favorites",
+    "path": "/market/favorites"
+  },
+  {
+    "scheme": "dark",
+    "id": "referrals",
+    "path": "/market/referrals"
+  },
+  {
+    "scheme": "dark",
+    "id": "promotion",
+    "path": "/market/promotions"
+  },
+  {
+    "scheme": "dark",
+    "id": "verification",
+    "path": "/market/seller-verification"
+  },
+  {
+    "scheme": "dark",
+    "id": "subscriptions",
+    "path": "/market/subscriptions"
+  },
+  {
+    "scheme": "dark",
+    "id": "storeCreate",
+    "path": "/market/register-store"
+  },
+  {
+    "scheme": "dark",
+    "id": "studio",
+    "path": "/market/store-studio"
+  },
+  {
+    "scheme": "dark",
+    "id": "settings",
+    "path": "/market/store-settings"
+  },
+  {
+    "scheme": "dark",
+    "id": "cart",
+    "path": "/market/store-cart"
+  },
+  {
+    "scheme": "dark",
+    "id": "escrow",
+    "path": "/market/secure-orders"
+  },
+  {
+    "scheme": "dark",
+    "id": "brokerage",
+    "path": "/market/brokerage"
+  },
+  {
+    "scheme": "dark",
+    "id": "support",
+    "path": "/support"
+  }
+]

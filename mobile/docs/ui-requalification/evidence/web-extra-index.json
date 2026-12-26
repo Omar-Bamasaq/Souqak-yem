@@ -1,0 +1,421 @@
+[
+  {
+    "scheme": "light",
+    "id": "home",
+    "path": "/",
+    "actual": "/",
+    "heading": [
+      "بيع واشترِ بكل سهولة وأمان",
+      "خلّ إعلانك يلفت الانتباه",
+      "مزادات تنتهي خلال 24 ساعة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "recovery",
+    "path": "/forgot-password",
+    "actual": "/forgot-password",
+    "heading": [
+      "نسيت كلمة المرور؟"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "phoneRecovery",
+    "path": "/phone-forgot-password",
+    "actual": "/phone-forgot-password",
+    "heading": [
+      "استعادة كلمة المرور"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "pricing",
+    "path": "/pricing",
+    "actual": "/login",
+    "heading": [
+      "تسجيل الدخول"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "secureGuide",
+    "path": "/secure-deal-explanation",
+    "actual": "/secure-deal-explanation",
+    "heading": [
+      "شراء منتج من خارج سوقك؟",
+      "كيف يعمل هذا؟",
+      "5 خطوات سهلة وآمنة",
+      "لماذا هذا آمن؟",
+      "تعرّف على خدمة أمانة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "accountSettings",
+    "path": "/account-settings",
+    "actual": "/account-settings",
+    "heading": [
+      "إعدادات الحساب",
+      "QA-Seller",
+      "الإعدادات والأمان",
+      "الدعم والضمان",
+      "عن سوقك"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "following",
+    "path": "/following",
+    "actual": "/following",
+    "heading": [
+      "البائعون الذين أتابعهم"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "stats",
+    "path": "/account/statistics",
+    "actual": "/account/statistics",
+    "heading": [
+      "الإحصائيات",
+      "الرصيد المتاح",
+      "إجمالي المبيعات",
+      "مشاهدات الإعلانات",
+      "طلبات الشحن"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "cart",
+    "path": "/cart",
+    "actual": "/cart",
+    "heading": [
+      "سلة المتجر"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "brokerage",
+    "path": "/brokerage",
+    "actual": "/brokerage",
+    "heading": [
+      "لوحة الوسيط",
+      "لوحة الوسيط",
+      "QA-Seller"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "studio",
+    "path": "/my-store/studio",
+    "actual": "/my-store/studio",
+    "heading": [
+      "تصميم المتجر"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "settings",
+    "path": "/my-store/settings",
+    "actual": "/my-store/settings",
+    "heading": [
+      "تعذّر فتح لوحة الإدارة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "orders",
+    "path": "/my-store/orders",
+    "actual": "/my-store/orders",
+    "heading": [
+      "تعذّر فتح لوحة الإدارة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "products",
+    "path": "/my-store/products",
+    "actual": "/my-store/products",
+    "heading": [
+      "تعذّر فتح لوحة الإدارة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "storePlan",
+    "path": "/my-store/subscription",
+    "actual": "/my-store/subscription",
+    "heading": [
+      "تعذّر فتح لوحة الإدارة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "familyCreate",
+    "path": "/family-production/register",
+    "actual": "/family-production/register",
+    "heading": [
+      "التسجيل في صناعات سوقك",
+      "لا توجد باقات لصناعات سوقك متاحة حاليًا"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "newAuction",
+    "path": "/auctions/new",
+    "actual": "/auctions/new",
+    "heading": [
+      "إنشاء مزاد",
+      "السعر ومدة المزاد",
+      "التسليم والاستلام"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "myAuctions",
+    "path": "/my-auctions",
+    "actual": "/my-auctions",
+    "heading": [
+      "مزاداتي"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "newQuote",
+    "path": "/quote-requests/new",
+    "actual": "/quote-requests/new",
+    "heading": [
+      "إنشاء طلب تسعيرة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "digitalOrders",
+    "path": "/wallet-services/my-orders",
+    "actual": "/wallet-services/my-orders",
+    "heading": [
+      "طلباتي"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "addType",
+    "path": "/choose-add-type",
+    "actual": "/choose-add-type",
+    "heading": [
+      "ماذا تريد أن تفعل اليوم؟",
+      "بيع غرض",
+      "طلب غرض"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "home",
+    "path": "/",
+    "actual": "/",
+    "heading": [
+      "بيع واشترِ بكل سهولة وأمان",
+      "خلّ إعلانك يلفت الانتباه"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "recovery",
+    "path": "/forgot-password",
+    "actual": "/forgot-password",
+    "heading": [
+      "نسيت كلمة المرور؟"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "phoneRecovery",
+    "path": "/phone-forgot-password",
+    "actual": "/phone-forgot-password",
+    "heading": [
+      "استعادة كلمة المرور"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "pricing",
+    "path": "/pricing",
+    "actual": "/login",
+    "heading": [
+      "تسجيل الدخول"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "secureGuide",
+    "path": "/secure-deal-explanation",
+    "actual": "/secure-deal-explanation",
+    "heading": [
+      "شراء منتج من خارج سوقك؟",
+      "كيف يعمل هذا؟",
+      "5 خطوات سهلة وآمنة",
+      "لماذا هذا آمن؟",
+      "تعرّف على خدمة أمانة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "accountSettings",
+    "path": "/account-settings",
+    "actual": "/account-settings",
+    "heading": [
+      "إعدادات الحساب",
+      "QA-Seller",
+      "الإعدادات والأمان",
+      "الدعم والضمان",
+      "عن سوقك"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "following",
+    "path": "/following",
+    "actual": "/following",
+    "heading": [
+      "البائعون الذين أتابعهم"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "stats",
+    "path": "/account/statistics",
+    "actual": "/account/statistics",
+    "heading": [
+      "الإحصائيات",
+      "الرصيد المتاح",
+      "إجمالي المبيعات",
+      "مشاهدات الإعلانات",
+      "طلبات الشحن"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "cart",
+    "path": "/cart",
+    "actual": "/cart",
+    "heading": [
+      "سلة المتجر"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "brokerage",
+    "path": "/brokerage",
+    "actual": "/brokerage",
+    "heading": [
+      "لوحة الوسيط",
+      "لوحة الوسيط",
+      "QA-Seller"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "studio",
+    "path": "/my-store/studio",
+    "actual": "/my-store/studio",
+    "heading": [
+      "تصميم المتجر"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "settings",
+    "path": "/my-store/settings",
+    "actual": "/my-store/settings",
+    "heading": [
+      "تعذّر فتح لوحة الإدارة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "orders",
+    "path": "/my-store/orders",
+    "actual": "/my-store/orders",
+    "heading": [
+      "تعذّر فتح لوحة الإدارة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "products",
+    "path": "/my-store/products",
+    "actual": "/my-store/products",
+    "heading": [
+      "تعذّر فتح لوحة الإدارة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "storePlan",
+    "path": "/my-store/subscription",
+    "actual": "/my-store/subscription",
+    "heading": [
+      "تعذّر فتح لوحة الإدارة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "familyCreate",
+    "path": "/family-production/register",
+    "actual": "/family-production/register",
+    "heading": [
+      "التسجيل في صناعات سوقك",
+      "لا توجد باقات لصناعات سوقك متاحة حاليًا"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "newAuction",
+    "path": "/auctions/new",
+    "actual": "/auctions/new",
+    "heading": [
+      "إنشاء مزاد",
+      "السعر ومدة المزاد",
+      "التسليم والاستلام"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "myAuctions",
+    "path": "/my-auctions",
+    "actual": "/my-auctions",
+    "heading": [
+      "مزاداتي"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "newQuote",
+    "path": "/quote-requests/new",
+    "actual": "/quote-requests/new",
+    "heading": [
+      "إنشاء طلب تسعيرة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "digitalOrders",
+    "path": "/wallet-services/my-orders",
+    "actual": "/wallet-services/my-orders",
+    "heading": [
+      "طلباتي"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "addType",
+    "path": "/choose-add-type",
+    "actual": "/choose-add-type",
+    "heading": [
+      "ماذا تريد أن تفعل اليوم؟",
+      "بيع غرض",
+      "طلب غرض"
+    ]
+  }
+]

@@ -1,0 +1,627 @@
+[
+  {
+    "scheme": "light",
+    "id": "home",
+    "path": "/",
+    "actual": "/",
+    "heading": []
+  },
+  {
+    "scheme": "light",
+    "id": "search",
+    "path": "/search?q=phone",
+    "actual": "/search",
+    "heading": [
+      "نتائج البحث",
+      "عذراً، لم نجد نتائج!"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "categories",
+    "path": "/categories",
+    "actual": "/categories",
+    "heading": [
+      "تصفّح تصنيفات سوقك"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "category",
+    "path": "/category/nat005-phones",
+    "actual": "/category/nat005-phones",
+    "heading": [
+      "جوالات وإلكترونيات"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "ad",
+    "path": "/ad/6b2fc40009a30f5cfd3f51d7",
+    "actual": "/ad/6b2fc40009a30f5cfd3f51d7/%D9%85%D9%86%D8%AA%D8%AC-%D8%AA%D8%A3%D9%87%D9%8A%D9%84-store",
+    "heading": [
+      "منتج تأهيل store"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "stores",
+    "path": "/stores",
+    "actual": "/stores",
+    "heading": [
+      "متاجر سوقك",
+      "تصفية المتاجر",
+      "نشاط تأهيل store",
+      "متجر انتهى توثيقه",
+      "لمسة رقمية · 14"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "family",
+    "path": "/family-production",
+    "actual": "/family-production",
+    "heading": [
+      "الأسر المنتجة",
+      "تصفية المشاريع",
+      "نشاط تأهيل family-production",
+      "nat004a-owner-family-production",
+      "nat004a-family-family-production"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "auctions",
+    "path": "/auctions",
+    "actual": "/auctions",
+    "heading": [
+      "مزادات سوقك"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "quotes",
+    "path": "/quote-requests",
+    "actual": "/quote-requests",
+    "heading": [
+      "تسعيرة سوقك",
+      "طلب تسعيرة تأهيل المالك"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "bookings",
+    "path": "/bookings",
+    "actual": "/bookings",
+    "heading": [
+      "اعثر على خدمتك القادمة",
+      "الخدمات المتاحة",
+      "قاعة تأهيل المالك"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "terms",
+    "path": "/terms",
+    "actual": "/terms",
+    "heading": [
+      "الشروط والأحكام لمنصة سوقك",
+      "1. مقدمة",
+      "2. نظام الضمان والوساطة (Escrow)",
+      "3. المحتوى والإعلانات المحظورة",
+      "4. المحفظة والعمليات المالية"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "privacy",
+    "path": "/privacy",
+    "actual": "/privacy",
+    "heading": [
+      "سياسة الخصوصية لمنصة سوقك",
+      "1. البيانات التي نجمعها",
+      "2. كيف نستخدم معلوماتك",
+      "3. أمن وحماية البيانات",
+      "4. حذف البيانات"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "partners",
+    "path": "/partners",
+    "actual": "/partners",
+    "heading": [
+      "شركاؤنا",
+      "أمانة",
+      "تمام باي Tmam Pay"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "guide",
+    "path": "/how-it-works",
+    "actual": "/how-it-works",
+    "heading": [
+      "كيف يعمل سوقك؟",
+      "رحلة الشراء الآمن"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "refund",
+    "path": "/refund-escrow",
+    "actual": "/refund-escrow",
+    "heading": [
+      "الشراء الآمن عبر أمانة",
+      "مقدمة:",
+      "المسؤولية:",
+      "الحالات الاستثنائية:",
+      "تنويه:"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "reviews",
+    "path": "/platform-reviews",
+    "actual": "/platform-reviews",
+    "heading": [
+      "حائط الآراء"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "login",
+    "path": "/login",
+    "actual": "/login",
+    "heading": [
+      "تسجيل الدخول"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "register",
+    "path": "/register",
+    "actual": "/register",
+    "heading": [
+      "إنشاء حساب جديد"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "account",
+    "path": "/account",
+    "actual": "/account",
+    "heading": [
+      "QA-Seller",
+      "حسابي ونشاطي",
+      "البيع والخدمات",
+      "المتاجر والأسر المنتجة",
+      "الوساطة"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "listings",
+    "path": "/my-ads",
+    "actual": "/my-ads",
+    "heading": [
+      "إعلاناتي"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "add",
+    "path": "/add-product",
+    "actual": "/add-product",
+    "heading": [
+      "إضافة إعلان"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "wallet",
+    "path": "/wallet",
+    "actual": "/wallet",
+    "heading": [
+      "محفظتي المالية",
+      "٥٠٬٠٠٠",
+      "٠",
+      "٥٠٠",
+      "٠"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "digital",
+    "path": "/wallet-services",
+    "actual": "/wallet-services",
+    "heading": [
+      "اختر تصنيفًا"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "messages",
+    "path": "/messages",
+    "actual": "/messages",
+    "heading": []
+  },
+  {
+    "scheme": "light",
+    "id": "notifications",
+    "path": "/notifications",
+    "actual": "/notifications",
+    "heading": [
+      "الإشعارات"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "favorites",
+    "path": "/favorites",
+    "actual": "/favorites",
+    "heading": []
+  },
+  {
+    "scheme": "light",
+    "id": "referrals",
+    "path": "/referrals",
+    "actual": "/referrals",
+    "heading": [
+      "سفراء سوقك",
+      "رابطك الخاص",
+      "كيف يعمل؟",
+      "سجل المكافآت",
+      "ما هو نظام سفراء سوقك؟"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "promotion",
+    "path": "/seller/featured-ad",
+    "actual": "/seller/featured-ad",
+    "heading": [
+      "اختر طريقة الترويج المناسبة لإعلانك",
+      "تمييز الإعلانات"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "verification",
+    "path": "/seller/verification",
+    "actual": "/seller/verification",
+    "heading": [
+      "توثيق الحساب المجاني"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "subscriptions",
+    "path": "/seller/subscriptions",
+    "actual": "/seller/subscriptions",
+    "heading": [
+      "خدمات سوقك"
+    ]
+  },
+  {
+    "scheme": "light",
+    "id": "storeCreate",
+    "path": "/seller/store/create",
+    "actual": "/seller/store/create",
+    "heading": [
+      "إنشاء متجر"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "home",
+    "path": "/",
+    "actual": "/",
+    "heading": [
+      "بيع واشترِ بكل سهولة وأمان",
+      "خلّ إعلانك يلفت الانتباه",
+      "مزادات تنتهي خلال 24 ساعة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "search",
+    "path": "/search?q=phone",
+    "actual": "/search",
+    "heading": [
+      "نتائج البحث",
+      "عذراً، لم نجد نتائج!"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "categories",
+    "path": "/categories",
+    "actual": "/categories",
+    "heading": [
+      "تصفّح تصنيفات سوقك"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "category",
+    "path": "/category/nat005-phones",
+    "actual": "/category/nat005-phones",
+    "heading": [
+      "جوالات وإلكترونيات"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "ad",
+    "path": "/ad/6b2fc40009a30f5cfd3f51d7",
+    "actual": "/ad/6b2fc40009a30f5cfd3f51d7/%D9%85%D9%86%D8%AA%D8%AC-%D8%AA%D8%A3%D9%87%D9%8A%D9%84-store",
+    "heading": [
+      "منتج تأهيل store"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "stores",
+    "path": "/stores",
+    "actual": "/stores",
+    "heading": [
+      "متاجر سوقك",
+      "تصفية المتاجر",
+      "نشاط تأهيل store",
+      "متجر انتهى توثيقه",
+      "لمسة رقمية · 14"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "family",
+    "path": "/family-production",
+    "actual": "/family-production",
+    "heading": [
+      "الأسر المنتجة",
+      "تصفية المشاريع"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "auctions",
+    "path": "/auctions",
+    "actual": "/auctions",
+    "heading": [
+      "مزادات سوقك"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "quotes",
+    "path": "/quote-requests",
+    "actual": "/quote-requests",
+    "heading": [
+      "تسعيرة سوقك"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "bookings",
+    "path": "/bookings",
+    "actual": "/bookings",
+    "heading": [
+      "اعثر على خدمتك القادمة",
+      "الخدمات المتاحة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "terms",
+    "path": "/terms",
+    "actual": "/terms",
+    "heading": [
+      "الشروط والأحكام لمنصة سوقك",
+      "1. مقدمة",
+      "2. نظام الضمان والوساطة (Escrow)",
+      "3. المحتوى والإعلانات المحظورة",
+      "4. المحفظة والعمليات المالية"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "privacy",
+    "path": "/privacy",
+    "actual": "/privacy",
+    "heading": [
+      "سياسة الخصوصية لمنصة سوقك",
+      "1. البيانات التي نجمعها",
+      "2. كيف نستخدم معلوماتك",
+      "3. أمن وحماية البيانات",
+      "4. حذف البيانات"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "partners",
+    "path": "/partners",
+    "actual": "/partners",
+    "heading": [
+      "شركاؤنا",
+      "أمانة",
+      "تمام باي Tmam Pay"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "guide",
+    "path": "/how-it-works",
+    "actual": "/how-it-works",
+    "heading": [
+      "كيف يعمل سوقك؟",
+      "رحلة الشراء الآمن"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "refund",
+    "path": "/refund-escrow",
+    "actual": "/refund-escrow",
+    "heading": [
+      "الشراء الآمن عبر أمانة",
+      "مقدمة:",
+      "المسؤولية:",
+      "الحالات الاستثنائية:",
+      "تنويه:"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "reviews",
+    "path": "/platform-reviews",
+    "actual": "/platform-reviews",
+    "heading": [
+      "حائط الآراء"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "login",
+    "path": "/login",
+    "actual": "/login",
+    "heading": [
+      "تسجيل الدخول"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "register",
+    "path": "/register",
+    "actual": "/register",
+    "heading": [
+      "إنشاء حساب جديد"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "account",
+    "path": "/account",
+    "actual": "/account",
+    "heading": [
+      "QA-Seller",
+      "حسابي ونشاطي",
+      "البيع والخدمات",
+      "المتاجر والأسر المنتجة",
+      "الوساطة"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "listings",
+    "path": "/my-ads",
+    "actual": "/my-ads",
+    "heading": [
+      "إعلاناتي"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "add",
+    "path": "/add-product",
+    "actual": "/add-product",
+    "heading": [
+      "إضافة إعلان"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "wallet",
+    "path": "/wallet",
+    "actual": "/wallet",
+    "heading": [
+      "محفظتي المالية",
+      "٥٠٬٠٠٠",
+      "٠",
+      "٥٠٠",
+      "٠"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "digital",
+    "path": "/wallet-services",
+    "actual": "/wallet-services",
+    "heading": [
+      "اختر تصنيفًا"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "messages",
+    "path": "/messages",
+    "actual": "/messages",
+    "heading": []
+  },
+  {
+    "scheme": "dark",
+    "id": "notifications",
+    "path": "/notifications",
+    "actual": "/notifications",
+    "heading": [
+      "الإشعارات"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "favorites",
+    "path": "/favorites",
+    "actual": "/favorites",
+    "heading": []
+  },
+  {
+    "scheme": "dark",
+    "id": "referrals",
+    "path": "/referrals",
+    "actual": "/referrals",
+    "heading": [
+      "سفراء سوقك",
+      "رابطك الخاص",
+      "كيف يعمل؟",
+      "سجل المكافآت",
+      "ما هو نظام سفراء سوقك؟"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "promotion",
+    "path": "/seller/featured-ad",
+    "actual": "/seller/featured-ad",
+    "heading": [
+      "اختر طريقة الترويج المناسبة لإعلانك",
+      "تمييز الإعلانات"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "verification",
+    "path": "/seller/verification",
+    "actual": "/seller/verification",
+    "heading": [
+      "توثيق الحساب المجاني"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "subscriptions",
+    "path": "/seller/subscriptions",
+    "actual": "/seller/subscriptions",
+    "heading": [
+      "خدمات سوقك"
+    ]
+  },
+  {
+    "scheme": "dark",
+    "id": "storeCreate",
+    "path": "/seller/store/create",
+    "actual": "/seller/store/create",
+    "heading": [
+      "إنشاء متجر"
+    ]
+  }
+]
