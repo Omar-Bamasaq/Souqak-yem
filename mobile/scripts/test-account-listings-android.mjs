@@ -1,0 +1,78 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const sharp = createRequire(import.meta.url)('../../backend/node_modules/sharp');
+const directory = new URL('../docs/ui-requalification/account-listings-evidence/', import.meta.url);
+const adb = (...args) => execFileSync('adb', args, { maxBuffer: 16 * 1024 * 1024, timeout: 22_000 });
+const shell = (...args) => adb('shell', ...args).toString();
+const app = 'com.souqak.yem.qual';
+const night = shell('cmd', 'uimode', 'night').trim().split(' ').at(-1);
+const checks = [];
+const selected = process.argv.slice(2);
+await fs.mkdir(directory, { recursive: true });
+async function open(path) {
+  shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', 'souqak-local-test:///' + path, '-p', app);
+  await sleep(1600);
+  const foreground = shell('dumpsys', 'activity', 'activities').split('\n').find(line => line.includes('mResumedActivity'));
+  assert.ok(foreground?.includes(app));
+}
+function xml() {
+  shell('uiautomator', 'dump', '/data/local/tmp/souqak-listing-audit.xml');
+  return shell('cat', '/data/local/tmp/souqak-listing-audit.xml');
+}
+function tap(attribute, value) {
+  const node = [...xml().matchAll(/<node\s+[^>]+>/g)].map(match => match[0])
+    .find(entry => entry.includes(attribute + '="' + value + '"'));
+  assert.ok(node, 'Control not visible: ' + value);
+  const [left, top, right, bottom] = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number);
+  shell('input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
+}
+async function capture(name) {
+  const image = sharp(adb('exec-out', 'screencap', '-p'));
+  const { width, height } = await image.metadata();
+  await fs.writeFile(new URL(name + '.webp', directory), await image.extract({ left: 0, top: 90, width, height: height - 139 })
+    .resize({ width: 393 }).webp({ quality: 84 }).toBuffer());
+}
+async function verify(name, verifyScreen) {
+  if (selected.length && !selected.includes(name)) return;
+  try { await verifyScreen(); checks.push({ name, ok: true }); }
+  catch (error) { checks.push({ name, ok: false, error: error.message.split('\n')[0].slice(0, 150) }); }
+  const index = new URL('device-checks.json', directory);
+  const previous = selected.length ? await fs.readFile(index, 'utf8').then(JSON.parse).catch(() => []) : [];
+  const merged = [...previous.filter(item => !checks.some(check => check.name === item.name)), ...checks];
+  await fs.writeFile(index, JSON.stringify(merged, null, 2) + '\n');
+}
+try {
+  for (const theme of ['light', 'dark']) {
+    shell('cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
+    await verify(theme + '-account', async () => {
+      await open('account');
+      assert.match(xml(), /نشاطي في السوق/);
+      await capture(theme + '-account');
+      tap('content-desc', 'إعلاناتي');
+      await sleep(950);
+      assert.match(xml(), /إعلاناتي/);
+      await capture(theme + '-my-listings');
+    });
+    await verify(theme + '-composer', async () => {
+      await open('add');
+      const initial = xml();
+      if (!initial.includes('معلومات الإعلان والموقع')) tap('content-desc', 'بيع غرض');
+      await sleep(750);
+      assert.match(xml(), /معلومات الإعلان والموقع/);
+      await capture(theme + '-composer');
+      tap('content-desc', 'تغيير نوع الإعلان');
+      assert.match(xml(), /متابعة التحرير/);
+      await capture(theme + '-confirm-type');
+      tap('text', 'متابعة التحرير');
+      assert.match(xml(), /معلومات الإعلان والموقع/);
+    });
+  }
+} finally {
+  if (['yes', 'no', 'auto', 'custom'].includes(night)) shell('cmd', 'uimode', 'night', night);
+}
+console.log(checks);
+if (checks.some(check => !check.ok)) process.exitCode = 1;
