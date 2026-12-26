@@ -291,14 +291,17 @@ router.patch("/campaigns/:id", auth, requireRole(["admin"]), async (req, res) =>
   }
 });
 
-export async function readPurchaseRequests(req, res) {
+export async function readPurchaseRequests(req, res, { all = false } = {}) {
   try {
     const prs = await PurchaseRequest.find({ user: req.user.id })
       .populate("plan", "name type durationInDays price adServiceType adPositions socialPromotionIncluded socialPromotionPrice")
       .populate("product", "title")
       .sort({ createdAt: -1 })
       .lean();
-    res.json(req.nativeAccount ? prs.filter((item) => (item.planSnapshot?.type || item.plan?.type) === "featured") : prs);
+    if (!req.nativeAccount) return res.json(prs);
+    if (!all) return res.json(prs.filter((item) => (item.planSnapshot?.type || item.plan?.type) === "featured"));
+    return res.json(prs.map(({ _id, plan, planSnapshot, product, status, price, currency, createdAt, rejectionReason }) =>
+      ({ _id, plan, planSnapshot, product, status, price, currency, createdAt, rejectionReason })));
   } catch {
     res.status(500).json({ error: "Server error" });
   }

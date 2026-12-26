@@ -1,5 +1,7 @@
 import { Router } from "express";
 import path from "path";
+import { unlink } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import auth from "../middleware/auth.js";
 import { requireRole } from "../middleware/roles.js";
 import VerificationRequest from "../models/VerificationRequest.js";
@@ -13,17 +15,20 @@ import { isValidPhoneNumber, normalizePhone, phoneNumberQuery } from "../utils/s
 import { recordAdministrativeCampaignConversionSafely } from "../services/adminCampaignConversions.js";
 
 const router = Router();
+const nativeView = ({ _id, status, createdAt, updatedAt, rejectionReason }) => ({ _id, status, createdAt, updatedAt, rejectionReason });
 
-router.get("/mine", auth, async (req, res) => {
+export async function readVerificationRequests(req, res) {
   try {
     const items = await VerificationRequest.find({ user: req.user.id }).sort({ createdAt: -1 }).lean();
-    res.json(items);
+    res.json(req.nativeAccount ? items.map(nativeView) : items);
   } catch {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+router.get("/mine", auth, readVerificationRequests);
 
-router.post("/", auth, requireRole(["seller", "user"]), uploadVerificationDocs, async (req, res) => {
+export async function submitVerificationRequest(req, res) {
+  let keep = false;
   try {
     const { 
       fullName, idNumber, dateOfBirth, country, phone, 
@@ -33,6 +38,14 @@ router.post("/", auth, requireRole(["seller", "user"]), uploadVerificationDocs, 
     const frontFile = req.files?.idFrontImage?.[0];
     const backFile = req.files?.idBackImage?.[0];
     const selfieFile = req.files?.selfieImage?.[0];
+    const key = req.body?.idempotencyKey;
+    const native = req.nativeAccount === true;
+    if (native && (typeof key !== "string" || !/^[a-z\d-]{12,100}$/i.test(key))) return res.status(400).json({ error: "مفتاح الطلب غير صالح." });
+    const id = native ? createHash("sha256").update(`seller-verification:${req.user.id}:${key}`).digest("hex").slice(0, 24) : undefined;
+    if (native) {
+      const previous = await VerificationRequest.findOne({ _id: id, user: req.user.id }).lean();
+      if (previous) return res.json(nativeView(previous));
+    }
 
     if (!fullName || !idNumber || !dateOfBirth || !country || !phone || !frontFile) {
       return res.status(400).json({ error: "البيانات الأساسية وصورة الهوية الأمامية مطلوبة" });
@@ -43,19 +56,22 @@ router.post("/", auth, requireRole(["seller", "user"]), uploadVerificationDocs, 
     let selfieImage = null;
 
     if (frontFile) {
-      const processed = await processImage(frontFile.path, "ids");
+      const processed = native ? frontFile.path : await processImage(frontFile.path, "ids");
       idFrontImage = `ids/${path.basename(processed)}`;
     }
     if (backFile) {
-      const processed = await processImage(backFile.path, "ids");
+      const processed = native ? backFile.path : await processImage(backFile.path, "ids");
       idBackImage = `ids/${path.basename(processed)}`;
     }
     if (selfieFile) {
-      const processed = await processImage(selfieFile.path, "ids");
+      const processed = native ? selfieFile.path : await processImage(selfieFile.path, "ids");
       selfieImage = `ids/${path.basename(processed)}`;
     }
 
-    const vr = await VerificationRequest.create({
+    let vr;
+    try {
+    vr = await VerificationRequest.create({
+      ...(native ? { _id: id } : {}),
       user: req.user.id,
       fullName,
       idNumber,
@@ -70,6 +86,14 @@ router.post("/", auth, requireRole(["seller", "user"]), uploadVerificationDocs, 
       docType: docType === "passport" ? "passport" : "id_card",
       status: "pending"
     });
+    keep = true;
+    } catch (error) {
+      if (native && error.code === 11000) {
+        const previous = await VerificationRequest.findOne({ _id: id, user: req.user.id }).lean();
+        if (previous) return res.json(nativeView(previous));
+      }
+      throw error;
+    }
 
     const user = await User.findById(req.user.id).select("phone role");
     if (user) {
@@ -122,12 +146,15 @@ router.post("/", auth, requireRole(["seller", "user"]), uploadVerificationDocs, 
       });
     }).catch(err => console.error("فشل في جلب بيانات المستخدم للإشعار:", err));
 
-    res.status(201).json(vr);
+    res.status(201).json(native ? nativeView(vr) : vr);
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "Server error" });
+  } finally {
+    if (req.nativeAccount && !keep) await Promise.all(Object.values(req.files ?? {}).flat().map((file) => unlink(file.path).catch(() => {})));
   }
-});
+}
+router.post("/", auth, requireRole(["seller", "user"]), uploadVerificationDocs, submitVerificationRequest);
 
 router.get("/admin", auth, requireRole(["admin"]), async (req, res) => {
   try {

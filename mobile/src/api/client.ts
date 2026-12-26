@@ -236,6 +236,10 @@ export function createApiClient({
     digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),
     digitalBanks: (signal?: AbortSignal) => read('/api/bank-accounts', records, signal),
     promotionPlans: (signal?: AbortSignal) => read('/api/plans?type=featured', records, signal),
+    subscriptions: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/subscriptions', records, signal, false, { bearer }),
+    sellerVerification: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/seller-verification', records, signal, false, { bearer }),
+    submitSellerVerification: (formData: FormData, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/seller-verification', record, signal, false, { bearer, formData }),
     welcomePromotion: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/promotions/welcome', record, signal, false, { bearer }),
     activateWelcomePromotion: (adId: string, bearer: string, signal?: AbortSignal) =>
       read('/api/auth/native/commerce/promotions/welcome', record, signal, false, { bearer, body: { adId } }),

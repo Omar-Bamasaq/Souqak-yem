@@ -18,7 +18,8 @@ import { submitReview } from "./reviews.js";
 import { readSellerAnalytics } from "./sellerAnalytics.js";
 import { readPurchaseRequests, submitPurchaseRequest } from "./purchaseRequests.js";
 import { deleteDraftAction, readDraftActions, saveDraftAction } from "./draftActions.js";
-import { uploadReceipt } from "../middleware/upload.js";
+import { uploadReceipt, uploadVerificationDocs } from "../middleware/upload.js";
+import { readVerificationRequests, submitVerificationRequest } from "./verificationRequests.js";
 import { requireRole } from "../middleware/roles.js";
 import { draftActionWritePauseMiddleware } from "../services/draftActionWritePause.js";
 import { readReferralSummary, readReferralCommissions } from "./referrals.js";
@@ -98,7 +99,7 @@ router.use((req, res, next) => {
   const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
   const secureOrderUpload = /^\/commerce\/secure-orders\/[a-f\d]{24}\/(pay|ship|review)$/i.test(req.path);
   const auctionUpload = /^\/auctions(?:\/[a-f\d]{24}\/(?:edit|documents))?$/i.test(req.path);
-  const commerceUpload = digitalPayment || secureOrderUpload || auctionUpload || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals" || req.path === "/commerce/promotions" || req.path === "/store-owner/settings/media";
+  const commerceUpload = digitalPayment || secureOrderUpload || auctionUpload || ["/commerce/quotes", "/commerce/wallet/withdrawals", "/commerce/promotions", "/store-owner/settings/media", "/seller-verification"].includes(req.path);
   if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -277,6 +278,9 @@ const useAccountRole = (req, _res, next) => {
 router.post("/commerce/wallet/withdrawals", requireSession, useAccountRole, ...withdrawalMiddleware, (req, res) => requestWithdrawal(req, res, { requireKey: true }));
 router.get("/commerce/account-statistics", requireSession, useAccountRole, requireRole(["seller", "user", "admin"]), readSellerAnalytics);
 router.get("/commerce/promotions", requireSession, readPurchaseRequests);
+router.get("/subscriptions", requireSession, (req, res) => readPurchaseRequests(req, res, { all: true }));
+router.get("/seller-verification", requireSession, readVerificationRequests);
+router.post("/seller-verification", requireSession, useAccountRole, requireRole(["seller", "user"]), uploadVerificationDocs, submitVerificationRequest);
 router.get("/commerce/promotions/welcome", requireSession, readWelcomePromotion);
 router.post("/commerce/promotions/welcome", requireSession, body(z.strictObject({ adId: objectId })), activateWelcomePromotion);
 router.get("/commerce/promotion-drafts", requireSession, readDraftActions);
