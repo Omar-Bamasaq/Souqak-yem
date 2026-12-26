@@ -97,28 +97,44 @@ export function AccountScreen() {
         {state.user.phone && <AppText color={colors.muted}>{state.user.phone}</AppText>}
         <AppText color={colors.muted}>{state.user.phoneVerifiedAt ? 'رقم الهاتف موثّق' : 'رقم الهاتف غير موثّق'}</AppText>
       </AppCard>
-      <AppButton label="تعديل البيانات الشخصية" onPress={() => open('profile')} tone="secondary" />
-      <AppButton label="المفضلة" onPress={() => router.push('/market/favorites')} tone="secondary" icon="heart-outline" />
-      <AppButton label="إعلاناتي" onPress={() => router.push('/market/my-listings')} tone="secondary" icon="pricetags-outline" />
-      <AppButton label="إدارة النشاط" onPress={() => router.push('/market/my-store')} tone="secondary" icon="storefront-outline" />
-      <AppButton label="سلة المتجر" onPress={() => router.push('/market/store-cart')} tone="secondary" icon="cart-outline" />
-      <AppButton label="المحفظة" onPress={() => router.push('/market/wallet')} tone="secondary" />
-      <AppButton label="الإحصائيات" onPress={() => router.push('/market/account-statistics')} tone="secondary" />
-      <AppButton label="توثيق البائع" onPress={() => router.push('/market/seller-verification')} tone="secondary" />
-      <AppButton label="الاشتراكات والطلبات" onPress={() => router.push('/market/subscriptions')} tone="secondary" />
-      <AppButton label="طلبات الشراء الآمن" onPress={() => router.push('/market/secure-orders')} tone="secondary" />
-      <AppButton label="الترويج المدفوع" onPress={() => router.push('/market/promotions')} tone="secondary" />
-      <AppButton label="سفراء سوقك" onPress={() => router.push('/market/referrals')} tone="secondary" />
-      <AppButton label="تقييمات سوقك" onPress={() => router.push('/market/platform-reviews')} tone="secondary" />
-      <AppButton label="المستخدمون المحظورون" onPress={() => router.push('/market/blocked-users')} tone="secondary" icon="ban-outline" />
-      <NotificationEntry />
-      <AppButton label="توثيق رقم الهاتف" onPress={() => open('phone')} tone="secondary" />
-      <AppButton label="تغيير كلمة المرور" onPress={() => open('change-password')} tone="secondary" />
-      <AccountPolicies />
-      <AppButton label="الدعم الفني" onPress={() => router.push('/support')} tone="secondary" />
-      <AppButton label="دليل الشراء الآمن والاسترداد" onPress={() => router.push('/refund-escrow')} tone="secondary" />
-      <AppButton label="تسجيل الخروج" onPress={signOut} tone="secondary" />
-      <AppButton label="طلب حذف الحساب" onPress={() => open('delete-account')} tone="secondary" />
+      <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">نشاطي في السوق</AppText>
+        <AppButton label="إعلاناتي" onPress={() => router.push('/market/my-listings')} tone="secondary" icon="pricetags-outline" />
+        <AppButton label="المفضلة" onPress={() => router.push('/market/favorites')} tone="secondary" icon="heart-outline" />
+        <AppButton label="إدارة النشاط" onPress={() => router.push('/market/my-store')} tone="secondary" icon="storefront-outline" />
+        <AppButton label="مزاداتي" onPress={() => router.push('/market/my-auctions')} tone="secondary" />
+        <AppButton label="الإحصائيات" onPress={() => router.push('/market/account-statistics')} tone="secondary" />
+        <AppButton label="سفراء سوقك" onPress={() => router.push('/market/referrals')} tone="secondary" />
+        <AppButton label="تقييمات سوقك" onPress={() => router.push('/market/platform-reviews')} tone="secondary" />
+      </AppCard>
+      <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">الطلبات والخدمات</AppText>
+        <AppButton label="سلة المتجر" onPress={() => router.push('/market/store-cart')} tone="secondary" icon="cart-outline" />
+        <AppButton label="الخدمات الرقمية" onPress={() => router.push('/market/digital-services')} tone="secondary" />
+        <AppButton label="التسعيرة" onPress={() => router.push('/market/quotes')} tone="secondary" />
+        <AppButton label="المحفظة" onPress={() => router.push('/market/wallet')} tone="secondary" />
+        <AppButton label="توثيق البائع" onPress={() => router.push('/market/seller-verification')} tone="secondary" />
+        <AppButton label="الاشتراكات والطلبات" onPress={() => router.push('/market/subscriptions')} tone="secondary" />
+        <AppButton label="طلبات الشراء الآمن" onPress={() => router.push('/market/secure-orders')} tone="secondary" />
+        <AppButton label="الترويج المدفوع" onPress={() => router.push('/market/promotions')} tone="secondary" />
+      </AppCard>
+      <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">الرسائل والمساعدة</AppText>
+        <NotificationEntry />
+        <AppButton label="الرسائل" onPress={() => router.push('/messages')} tone="secondary" icon="chatbubble-outline" />
+        <AppButton label="الدعم الفني" onPress={() => router.push('/support')} tone="secondary" />
+        <AppButton label="دليل الشراء الآمن والاسترداد" onPress={() => router.push('/refund-escrow')} tone="secondary" />
+        <AppButton label="المستخدمون المحظورون" onPress={() => router.push('/market/blocked-users')} tone="secondary" icon="ban-outline" />
+      </AppCard>
+      <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">الملف والأمان</AppText>
+        <AppButton label="تعديل البيانات الشخصية" onPress={() => open('profile')} tone="secondary" />
+        <AppButton label="توثيق رقم الهاتف" onPress={() => open('phone')} tone="secondary" />
+        <AppButton label="تغيير كلمة المرور" onPress={() => open('change-password')} tone="secondary" />
+        <AccountPolicies />
+        <AppButton label="تسجيل الخروج" onPress={signOut} tone="secondary" />
+        <AppButton label="طلب حذف الحساب" onPress={() => open('delete-account')} tone="secondary" />
+      </AppCard>
     </AppScreen>
   );
   if (state.kind === 'unavailable') return (

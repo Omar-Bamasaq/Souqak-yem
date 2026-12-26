@@ -9,6 +9,7 @@ import { isPublicId, type decodeListingEditor, type DirectoryType } from '../../
 import type { decodeOwnerStore } from '../../api/store-owner';
 import { appendImages, type SelectedImage } from '../../storage/upload-images';
 import { useAuth } from '../../auth/AuthProvider';
+import { AppCard } from '../../components/AppCard';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { LocationMap } from '../../components/LocationMap';
@@ -265,85 +266,100 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
         setImages(draft.data.images);
       }} />}
     </> : <>
-      {!existing && !store && <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => { setForm(blank()); setImages([]); }} />}
-      {field('title', 'عنوان الإعلان', 120)}
-      {field('description', 'الوصف', 2000)}
-      {!store ? <>
-        {field('tagNames', 'الوسوم مفصولة بفاصلة', 500)}
-        {field('lat', 'خط العرض', 24)}
-        {field('lng', 'خط الطول', 24)}
-        <LocationMap lat={form.lat} lng={form.lng} disabled={busy} onSelect={(lat, lng) => setForm((current) => ({ ...current, lat, lng }))} />
-      </> : null}
-      {optionsError && <AppButton label="إعادة تحميل الحقول" tone="secondary" disabled={busy || online === false}
-        onPress={() => {
-          for (const query of [categories, children, attributes, governorates, cities]) if (query.isError) void query.refetch();
-        }} />}
-      <AppOptionPicker label={store ? 'تصنيف المنتج' : 'الفئة الرئيسية'} options={store?.categories ?? (categories.data ?? []).filter((option) => option.slug !== 'purchase-orders')}
-        value={form.category} disabled={busy} change={(value) => {
-          setForm((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([name]) => !name.startsWith('attr_'))),
-            category: value, subcategory: '' }));
-        }} />
-      {!!children.data?.length && <AppOptionPicker label="الفئة الفرعية" options={children.data}
-        value={form.subcategory} disabled={busy} change={(value) => {
-          setForm((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([name]) => !name.startsWith('attr_'))),
-            subcategory: value }));
-        }} />}
-      {showAttributes && attributes.data?.map((attribute) => attribute.type === 'select'
-        ? <AppOptionPicker key={attribute.id} label={attribute.name} options={attribute.options.map((name) => ({ id: name, name }))}
-          value={form['attr_' + attribute.id]} disabled={busy} change={(value) => set('attr_' + attribute.id, value)} />
-        : <View key={attribute.id}>{field('attr_' + attribute.id, attribute.name, 200,
-          attribute.type === 'number' ? 'decimal-pad' : 'default')}</View>)}
-      {!store && <><AppOptionPicker label="المحافظة" options={governorates.data ?? []} value={form.governorate}
-        disabled={busy} change={(value) => setForm((current) => ({ ...current, governorate: value, city: '' }))} />
-      <AppOptionPicker label="المدينة" options={cities.data ?? []} value={form.city}
-        disabled={busy || !cities.data?.length} change={(value) => set('city', value)} />
-      <AppOptionPicker label="الحالة" options={conditions} value={form.condition}
-        disabled={busy} change={(value) => set('condition', value)} /></>}
-      <AppButton label="السعر عند التواصل" tone={form.onContact ? 'primary' : 'secondary'}
-        disabled={busy} onPress={() => set('onContact', form.onContact ? '' : '1')} />
-      {!form.onContact && <>
-        {field('price', sell ? 'السعر' : 'السعر التقريبي', 16, 'decimal-pad')}
-        <AppOptionPicker label="العملة" options={currencies} value={form.currency}
-          disabled={busy} change={(value) => set('currency', value)} />
-      </>}
-      <AppButton label="قابل للتفاوض" tone={form.negotiable ? 'primary' : 'secondary'}
-        disabled={busy} onPress={() => set('negotiable', form.negotiable ? '' : '1')} />
-      {!store ? <>
-        {field('phone', 'رقم الهاتف الظاهر للتواصل، اختياري', 24, 'phone-pad')}
-        {field('whatsapp', 'رقم واتساب الظاهر للتواصل، اختياري', 24, 'phone-pad')}
-      </> : <>
-        <AppButton label="متاح للبيع" tone={form.available ? 'primary' : 'secondary'}
-          disabled={busy} onPress={() => set('available', form.available ? '' : '1')} />
-        {store.delivery && <AppButton label="التوصيل متاح" tone={form.delivery ? 'primary' : 'secondary'}
-          disabled={busy} onPress={() => set('delivery', form.delivery ? '' : '1')} />}
-        {store.inventory && <AppButton label="إدارة المخزون" tone={form.inventory ? 'primary' : 'secondary'}
-          disabled={busy} onPress={() => set('inventory', form.inventory ? '' : '1')} />}
-        {store.inventory && !!form.inventory && field('stock', 'كمية المخزون', 10, 'decimal-pad')}
-        {store.discounts && !form.onContact && <AppButton label="تفعيل الخصم" tone={form.discount ? 'primary' : 'secondary'}
-          disabled={busy} onPress={() => set('discount', form.discount ? '' : '1')} />}
-        {store.discounts && !!form.discount && !form.onContact && <>
-          <AppOptionPicker label="نوع الخصم" options={[{ id: 'percentage', name: 'نسبة' }, { id: 'fixed', name: 'مبلغ' }]}
-            value={form.discountType || 'percentage'} allowEmpty={false} disabled={busy} change={(value) => set('discountType', value)} />
-          {field('discountValue', 'قيمة الخصم', 12, 'decimal-pad')}
+      {!existing && !store && <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => Alert.alert('تغيير نوع الإعلان؟', 'سيُعاد فتح اختيار النوع وتُمسح المدخلات الحالية.', [
+          { text: 'متابعة التحرير', style: 'cancel' },
+          { text: 'تغيير النوع', onPress: () => { setForm(blank()); setImages([]); } },
+        ])} />}
+      <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">معلومات الإعلان والموقع</AppText>
+        {field('title', 'عنوان الإعلان', 120)}
+        {field('description', 'الوصف', 2000)}
+        {!store ? <>
+          {field('tagNames', 'الوسوم مفصولة بفاصلة', 500)}
+          {field('lat', 'خط العرض', 24)}
+          {field('lng', 'خط الطول', 24)}
+          <LocationMap lat={form.lat} lng={form.lng} disabled={busy} onSelect={(lat, lng) => setForm((current) => ({ ...current, lat, lng }))} />
+        </> : null}
+      </AppCard>
+      <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">التصنيف والمواصفات</AppText>
+        {optionsError && <AppButton label="إعادة تحميل الحقول" tone="secondary" disabled={busy || online === false}
+          onPress={() => {
+            for (const query of [categories, children, attributes, governorates, cities]) if (query.isError) void query.refetch();
+          }} />}
+        <AppOptionPicker label={store ? 'تصنيف المنتج' : 'الفئة الرئيسية'} options={store?.categories ?? (categories.data ?? []).filter((option) => option.slug !== 'purchase-orders')}
+          value={form.category} disabled={busy} change={(value) => {
+            setForm((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([name]) => !name.startsWith('attr_'))),
+              category: value, subcategory: '' }));
+          }} />
+        {!!children.data?.length && <AppOptionPicker label="الفئة الفرعية" options={children.data}
+          value={form.subcategory} disabled={busy} change={(value) => {
+            setForm((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([name]) => !name.startsWith('attr_'))),
+              subcategory: value }));
+          }} />}
+        {showAttributes && attributes.data?.map((attribute) => attribute.type === 'select'
+          ? <AppOptionPicker key={attribute.id} label={attribute.name} options={attribute.options.map((name) => ({ id: name, name }))}
+            value={form['attr_' + attribute.id]} disabled={busy} change={(value) => set('attr_' + attribute.id, value)} />
+          : <View key={attribute.id}>{field('attr_' + attribute.id, attribute.name, 200,
+            attribute.type === 'number' ? 'decimal-pad' : 'default')}</View>)}
+        {!store && <><AppOptionPicker label="المحافظة" options={governorates.data ?? []} value={form.governorate}
+          disabled={busy} change={(value) => setForm((current) => ({ ...current, governorate: value, city: '' }))} />
+        <AppOptionPicker label="المدينة" options={cities.data ?? []} value={form.city}
+          disabled={busy || !cities.data?.length} change={(value) => set('city', value)} />
+        <AppOptionPicker label="الحالة" options={conditions} value={form.condition}
+          disabled={busy} change={(value) => set('condition', value)} /></>}
+      </AppCard>
+      <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">السعر والتواصل والتوفر</AppText>
+        <AppButton label="السعر عند التواصل" tone={form.onContact ? 'primary' : 'secondary'}
+          disabled={busy} onPress={() => set('onContact', form.onContact ? '' : '1')} />
+        {!form.onContact && <>
+          {field('price', sell ? 'السعر' : 'السعر التقريبي', 16, 'decimal-pad')}
+          <AppOptionPicker label="العملة" options={currencies} value={form.currency}
+            disabled={busy} change={(value) => set('currency', value)} />
         </>}
-      </>}
-      {oldImages.map((image, index) => <View key={image + index} style={styles.photoRow}>
-        <View style={styles.photo}><MarketImage image={image} /></View>
-        <AppButton label="حذف الصورة المنشورة" tone="secondary" disabled={busy || online === false}
-          onPress={() => Alert.alert('حذف الصورة المنشورة؟', undefined, [
-            { text: 'إلغاء', style: 'cancel' },
-            { text: 'حذف', style: 'destructive', onPress: () => void removeImage(image) },
-          ])} />
-      </View>)}
-      {images.map((image, index) => <View key={image.uri + index} style={styles.photoRow}>
-        <Image source={{ uri: image.uri }} style={styles.photo} accessibilityLabel={`الصورة ${index + 1}`} />
-        <AppButton label="إزالة الصورة" tone="secondary" disabled={busy}
-          onPress={() => setImages((current) => current.filter((_, position) => position !== index))} />
-      </View>)}
-      <AppButton label="اختيار صور" icon="images-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
-        onPress={() => void chooseImages(false)} />
-      <AppButton label="التقاط صورة" icon="camera-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
-        onPress={() => void chooseImages(true)} />
+        <AppButton label="قابل للتفاوض" tone={form.negotiable ? 'primary' : 'secondary'}
+          disabled={busy} onPress={() => set('negotiable', form.negotiable ? '' : '1')} />
+        {!store ? <>
+          {field('phone', 'رقم الهاتف الظاهر للتواصل، اختياري', 24, 'phone-pad')}
+          {field('whatsapp', 'رقم واتساب الظاهر للتواصل، اختياري', 24, 'phone-pad')}
+        </> : <>
+          <AppButton label="متاح للبيع" tone={form.available ? 'primary' : 'secondary'}
+            disabled={busy} onPress={() => set('available', form.available ? '' : '1')} />
+          {store.delivery && <AppButton label="التوصيل متاح" tone={form.delivery ? 'primary' : 'secondary'}
+            disabled={busy} onPress={() => set('delivery', form.delivery ? '' : '1')} />}
+          {store.inventory && <AppButton label="إدارة المخزون" tone={form.inventory ? 'primary' : 'secondary'}
+            disabled={busy} onPress={() => set('inventory', form.inventory ? '' : '1')} />}
+          {store.inventory && !!form.inventory && field('stock', 'كمية المخزون', 10, 'decimal-pad')}
+          {store.discounts && !form.onContact && <AppButton label="تفعيل الخصم" tone={form.discount ? 'primary' : 'secondary'}
+            disabled={busy} onPress={() => set('discount', form.discount ? '' : '1')} />}
+          {store.discounts && !!form.discount && !form.onContact && <>
+            <AppOptionPicker label="نوع الخصم" options={[{ id: 'percentage', name: 'نسبة' }, { id: 'fixed', name: 'مبلغ' }]}
+              value={form.discountType || 'percentage'} allowEmpty={false} disabled={busy} change={(value) => set('discountType', value)} />
+            {field('discountValue', 'قيمة الخصم', 12, 'decimal-pad')}
+          </>}
+        </>}
+      </AppCard>
+      <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">صور الإعلان</AppText>
+        {oldImages.map((image, index) => <View key={image + index} style={styles.photoRow}>
+          <View style={styles.photo}><MarketImage image={image} /></View>
+          <AppButton label="حذف الصورة المنشورة" tone="secondary" disabled={busy || online === false}
+            onPress={() => Alert.alert('حذف الصورة المنشورة؟', undefined, [
+              { text: 'إلغاء', style: 'cancel' },
+              { text: 'حذف', style: 'destructive', onPress: () => void removeImage(image) },
+            ])} />
+        </View>)}
+        {images.map((image, index) => <View key={image.uri + index} style={styles.photoRow}>
+          <Image source={{ uri: image.uri }} style={styles.photo} accessibilityLabel={`الصورة ${index + 1}`} />
+          <AppButton label="إزالة الصورة" tone="secondary" disabled={busy}
+            onPress={() => setImages((current) => current.filter((_, position) => position !== index))} />
+        </View>)}
+        <AppButton label="اختيار صور" icon="images-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
+          onPress={() => void chooseImages(false)} />
+        <AppButton label="التقاط صورة" icon="camera-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
+          onPress={() => void chooseImages(true)} />
+      </AppCard>
       {!existing && !store && <AppButton label="حفظ المسودة" tone="secondary" disabled={busy} onPress={() => {
         if (editing.current) return;
         editing.current = true;
