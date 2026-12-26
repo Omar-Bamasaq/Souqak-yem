@@ -1,14 +1,17 @@
 import { useScreenFocused } from '../../navigation/focus';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, Share, StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Alert, FlatList, Image, Pressable, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
 import { isPublicId } from '../../api/marketplace';
 import { searchFilters } from '../../api/search';
 import { AppIcon } from '../../components/AppIcon';
 import { AppButton } from '../../components/AppButton';
+import { AppInput } from '../../components/AppInput';
+import { AppOptionPicker } from '../../components/AppOptionPicker';
+import { searchSorts, searchTypes } from '../foundation/SearchScreen';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -27,6 +30,7 @@ import { AuctionDetails } from './AuctionDetails';
 import { FavoriteButton } from './Favorites';
 import { OpenListingConversation } from '../messages/Conversations';
 import { MarketplaceFeed } from './HomeScreen';
+import { categoryIconBySlug, categoryIcons } from './site-icons';
 import { auctionTime, marketMoney } from './presentation';
 import { freshness, useClock, useMarketplaceSections, useVerifiedDirectory } from './queries';
 
@@ -56,6 +60,7 @@ export function ResultsScreen() {
   const search = typeof params.search === 'string' ? params.search.trim().slice(0, 50) : undefined;
   const featured = params.featured === '1';
   const smart = params.mode === 'search';
+  const showControls = smart || Boolean(category) || params.mode === 'browse';
   const filters = searchFilters(params);
   const clearLabels: Record<string, string> = {
     minPrice: 'الحد الأدنى للسعر', maxPrice: 'الحد الأعلى للسعر', governorateId: 'المحافظة',
@@ -66,30 +71,64 @@ export function ResultsScreen() {
   const title = typeof params.title === 'string' ? params.title.slice(0, 80) : undefined;
   const label = featured ? 'الإعلانات المميزة' : search ? `نتائج «${search}»`
     : title && category ? title : 'إعلانات السوق';
+  function openFilters() {
+    router.push({ pathname: '/market/search-filters',
+      params: { edit: '1', search, category, title, featured: featured ? '1' : '', ...filters } });
+  }
+
+  function update(remaining: Record<string, string>, options: { clearCategory?: boolean; clearFeatured?: boolean } = {}) {
+    router.replace({ pathname: '/market/results', params: {
+      ...(search ? { search } : {}),
+      ...(category && !options.clearCategory ? { category, title } : {}),
+      ...(showControls ? { mode: smart ? 'search' : 'browse' } : {}),
+      ...(featured && !options.clearFeatured ? { featured: '1' } : {}),
+      ...remaining,
+    } });
+  }
+
+  function select(name: string, value: string) {
+    if (value) update({ ...filters, [name]: value });
+    else remove(name);
+  }
+
+  function remove(name: string) {
+    const remaining = { ...filters };
+    delete remaining[name];
+    if (name === 'governorateId') delete remaining.cityId;
+    if (name === 'subCategoryId' || name === 'category') {
+      if (name === 'category') delete remaining.subCategoryId;
+      for (const key of Object.keys(remaining)) if (key.startsWith('attr_')) delete remaining[key];
+    }
+    update(remaining, { clearCategory: name === 'category', clearFeatured: name === 'featured' });
+  }
+
   return <MarketplaceFeed category={category} search={search} featured={featured} filters={filters} smart={smart}
     onCorrection={(suggestion) => router.setParams({ search: suggestion })}
     heading={<>
       <Title label={label} />
-      {(smart || category) && <AppButton label="تعديل البحث والفلاتر" tone="secondary" icon="options-outline"
-        onPress={() => router.push({ pathname: '/market/search-filters',
-          params: { edit: '1', search, category, featured: featured ? '1' : '', ...filters } })} />}
-      {activeFilters.length > 0 && <View style={styles.catalog}>
-        {activeFilters.map(([name, value]) =>
-          <AppButton key={name} label={`إزالة ${clearLabels[name] ?? 'خاصية الفئة'}${name === 'minPrice' || name === 'maxPrice' || name.startsWith('attr_') ? ' · ' + value : ''}`}
-            tone="secondary" icon="close-outline" onPress={() => {
-              const remaining = { ...filters };
-              delete remaining[name];
-              if (name === 'governorateId') delete remaining.cityId;
-              if (name === 'subCategoryId') {
-                for (const key of Object.keys(remaining)) if (key.startsWith('attr_')) delete remaining[key];
-              }
-              router.replace({ pathname: '/market/results', params: {
-                ...(search ? { search } : {}), ...(category ? { category } : {}),
-                ...(title ? { title } : {}),
-                ...(smart ? { mode: 'search' } : {}), ...(featured ? { featured: '1' } : {}), ...remaining,
-              } });
-            }} />)}
-      </View>}
+      {showControls && <>
+        <View style={styles.searchControls}>
+          <View style={styles.flex}><AppButton label="البحث والفلاتر" tone="secondary" icon="options-outline"
+            onPress={openFilters} /></View>
+          <View style={styles.flex}><AppOptionPicker label="الترتيب" options={searchSorts} value={filters.sort}
+            change={(value) => select('sort', value)} /></View>
+        </View>
+        <View style={styles.searchControls}>
+          {[{ id: '', name: 'الكل' }, ...searchTypes].map(({ id, name }) => <View key={id} style={styles.flex}>
+            <AppButton label={name} tone={(filters.adType ?? '') === id ? 'primary' : 'secondary'}
+              onPress={() => select('adType', id)} />
+          </View>)}
+        </View>
+        {(activeFilters.length > 0 || category || featured) && <View style={styles.catalog}>
+          {category && <AppButton label="إزالة القسم" tone="secondary" icon="close-outline" onPress={() => remove('category')} />}
+          {featured && <AppButton label="إزالة المميزة فقط" tone="secondary" icon="close-outline" onPress={() => remove('featured')} />}
+          {activeFilters.map(([name, value]) =>
+            <AppButton key={name} label={`إزالة ${clearLabels[name] ?? 'خاصية الفئة'}${name === 'minPrice' || name === 'maxPrice' || name.startsWith('attr_') ? ' · ' + value : ''}`}
+              tone="secondary" icon="close-outline" onPress={() => remove(name)} />)}
+          <AppButton label="مسح الفلاتر" tone="secondary"
+            onPress={() => update({}, { clearCategory: true, clearFeatured: true })} />
+        </View>}
+      </>}
     </>} />;
 }
 
@@ -99,24 +138,39 @@ export function CategoriesScreen() {
   const parent = isPublicId(params.parent) ? params.parent : undefined;
   const { colors } = useAppTheme();
   const focused = useScreenFocused();
+  const [term, setTerm] = useState('');
   const query = useQuery({ queryKey: [...readKey, 'categories', parent], enabled: focused,
     queryFn: ({ signal }) => parent ? api.categoryChildren(parent, signal) : api.categories(signal) });
+  const visible = query.data?.filter((item) => item.name.includes(term.trim()));
   const openResults = (category: string, title?: string, subCategoryId?: string) =>
     router.push({ pathname: '/market/results', params: { category, title, subCategoryId } });
   return <AppScreen standalone>
-    <Title label={parent && params.title ? params.title : 'أقسام السوق'} />
-    {parent && <Pressable accessibilityRole="link" onPress={() => openResults(parent, params.title)}
-      style={[styles.category, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-      <AppText variant="label">عرض جميع إعلانات القسم</AppText>
-    </Pressable>}
+    <View style={styles.categoryHeading}>
+      <Title label={parent && params.title ? params.title : 'أقسام السوق'} />
+      <AppText color={colors.muted}>{parent ? 'اختر فئة فرعية أو تصفّح القسم بالكامل.' : 'اختر قسمًا لتصفّح الفئات والإعلانات.'}</AppText>
+      <AppInput label={parent ? 'ابحث عن فئة فرعية' : 'ابحث عن قسم'} icon="search-outline"
+        value={term} onChangeText={setTerm} />
+    </View>
+    {parent && <AppButton label="عرض جميع إعلانات القسم" icon="grid-outline"
+      onPress={() => openResults(parent, params.title)} />}
     {query.isPending ? <LoadingState /> : query.isError && !query.data ? <Fail retry={() => void query.refetch()} /> :
-      query.data?.map((item) => <Pressable key={item.id} accessibilityRole="link"
-        onPress={() => parent ? openResults(parent, item.name, item.id)
-          : router.push({ pathname: '/market/categories', params: { parent: item.id, title: item.name } })}
-        style={({ pressed }) => [styles.category, { borderColor: colors.border, backgroundColor: pressed ? colors.pressed : colors.surface }]}>
-        <AppText variant="label" style={styles.flex}>{item.name}</AppText>
-        <AppIcon name="chevron-back" color={colors.selected} />
-      </Pressable>)}
+      visible?.length ? <View style={styles.categoryGrid}>
+        {visible.map((item) => <Pressable key={item.id} accessibilityRole="link"
+          onPress={() => parent ? openResults(parent, item.name, item.id)
+            : router.push({ pathname: '/market/categories', params: { parent: item.id, title: item.name } })}
+          style={({ pressed }) => [styles.categoryTile, { borderColor: colors.border,
+            backgroundColor: pressed ? colors.pressed : colors.surface }]}>
+          <View style={[styles.categoryGlyph, { backgroundColor: colors.tint }]}>
+            <Image accessible={false} source={categoryIcons[categoryIconBySlug[item.slug] ?? categoryIconBySlug[item.slug.replace(/^nat005-/, '')]] ?? categoryIcons.other}
+              style={styles.categoryImage} resizeMode="contain" />
+          </View>
+          <AppText variant="label">{item.name}</AppText>
+          <AppText variant="caption" color={colors.muted}>{`${item.adCount.toLocaleString('ar')} إعلان`}</AppText>
+        </Pressable>)}
+      </View> : <View style={styles.categoryHeading}>
+        <AppText variant="subtitle">{term.trim() ? 'لا توجد نتائج مطابقة' : parent ? 'لا توجد فئات فرعية' : 'لا توجد أقسام متاحة'}</AppText>
+        {!!term.trim() && <AppButton label="مسح البحث" tone="secondary" onPress={() => setTerm('')} />}
+      </View>}
   </AppScreen>;
 }
 
@@ -286,6 +340,13 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
 }
 
 const styles = StyleSheet.create({
+  searchControls: { direction: 'rtl', flexDirection: 'row', alignItems: 'stretch', gap: space.sm },
+  categoryHeading: { gap: space.md },
+  categoryGrid: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  categoryTile: { width: '48%', borderWidth: 1, borderRadius: radius.card, padding: space.md,
+    minHeight: 112, gap: space.sm, alignItems: 'flex-start' },
+  categoryGlyph: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  categoryImage: { width: 32, height: 32 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1, minWidth: 0 },
   back: { width: size.touch, height: size.touch, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center' },

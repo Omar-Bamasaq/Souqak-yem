@@ -1,0 +1,22 @@
+[
+  {
+    "name": "light-search",
+    "ok": true
+  },
+  {
+    "name": "light-categories",
+    "ok": true
+  },
+  {
+    "name": "dark-categories",
+    "ok": true
+  },
+  {
+    "name": "search-empty-and-sort",
+    "ok": true
+  },
+  {
+    "name": "dark-search",
+    "ok": true
+  }
+]
