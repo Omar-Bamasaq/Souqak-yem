@@ -6,7 +6,9 @@ import { verifyAccessToken } from "../config/jwt.js";
 import User from "../models/User.js";
 import Ad from "../models/Ad.js";
 import StoreProfile from "../models/StoreProfile.js";
-import { auctionBidPipeline, auctionMinePipeline, auctionCancelPipeline, auctionCompletionPipeline } from "./auctions.js";
+import { auctionBidPipeline, auctionMinePipeline, auctionCancelPipeline, auctionCompletionPipeline,
+  auctionCreatePipeline, auctionDocumentPipeline, auctionSubmitPipeline, auctionEditPipeline, readOwnAuction } from "./auctions.js";
+import { readWelcomePromotion, activateWelcomePromotion } from "./ads.js";
 import { readWalletBalance, readWalletTransactions, readWithdrawals, requestWithdrawal, withdrawalMiddleware } from "./wallets.js";
 import { createUserBankAccount, listUserBankAccounts } from "./userBankAccounts.js";
 import { findWalletWithdrawal, isWithdrawalKey } from "../services/walletWithdrawal.js";
@@ -94,7 +96,8 @@ router.use((req, res, next) => {
   const multipartPath = /^\/listings(?:\/[a-f\d]{24}\/edit)?$|^\/conversations\/[a-f\d]{24}\/messages$|^\/store-owner\/(?:products\/[a-f\d]{24}\/edit|renew)$|^\/store-cart\/checkout\/[a-f\d]{24}$|^\/studio-assets\/[a-f\d]{24}\/media$/i.test(req.path);
   const digitalPayment = /^\/commerce\/digital-orders\/[a-f\d]{24}\/payment$/i.test(req.path);
   const secureOrderUpload = /^\/commerce\/secure-orders\/[a-f\d]{24}\/(pay|ship|review)$/i.test(req.path);
-  const commerceUpload = digitalPayment || secureOrderUpload || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals" || req.path === "/commerce/promotions";
+  const auctionUpload = /^\/auctions(?:\/[a-f\d]{24}\/(?:edit|documents))?$/i.test(req.path);
+  const commerceUpload = digitalPayment || secureOrderUpload || auctionUpload || req.path === "/commerce/quotes" || req.path === "/commerce/wallet/withdrawals" || req.path === "/commerce/promotions";
   if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
@@ -239,6 +242,11 @@ router.post("/ads/:id/report", requireSession, adReportLimit, resourceId, valida
 router.post("/ads/:id/comments", requireSession, adCommentLimit, resourceId, validateAdComment, postNativeAdComment);
 router.post("/auctions/:id/bids", requireSession, ...auctionBidPipeline);
 router.get("/auctions/mine", requireSession, ...auctionMinePipeline);
+router.get("/auctions/mine/:id", requireSession, resourceId, readOwnAuction);
+router.post("/auctions", requireSession, ...auctionCreatePipeline);
+router.post("/auctions/:id/edit", requireSession, ...auctionEditPipeline);
+router.post("/auctions/:id/documents", requireSession, ...auctionDocumentPipeline);
+router.post("/auctions/:id/submit", requireSession, ...auctionSubmitPipeline);
 router.post("/auctions/:id/cancel", requireSession, ...auctionCancelPipeline);
 router.post("/auctions/:id/completion", requireSession, ...auctionCompletionPipeline);
 router.get("/bookings/mine", requireSession, listOwnBookingServices);
@@ -259,6 +267,8 @@ const useAccountRole = (req, _res, next) => {
 };
 router.post("/commerce/wallet/withdrawals", requireSession, useAccountRole, ...withdrawalMiddleware, (req, res) => requestWithdrawal(req, res, { requireKey: true }));
 router.get("/commerce/promotions", requireSession, readPurchaseRequests);
+router.get("/commerce/promotions/welcome", requireSession, readWelcomePromotion);
+router.post("/commerce/promotions/welcome", requireSession, body(z.strictObject({ adId: objectId })), activateWelcomePromotion);
 router.get("/commerce/promotion-drafts", requireSession, readDraftActions);
 router.post("/commerce/promotion-drafts", requireSession, body(z.strictObject({ id: objectId.optional(), adId: objectId, planId: objectId })),
   (req, _res, next) => { req.body = { ...req.body, type: "featured_ad_upgrade", currentStep: 2, data: {} }; next(); }, saveDraftAction);

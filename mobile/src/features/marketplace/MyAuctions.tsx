@@ -51,6 +51,7 @@ export function MyAuctions() {
     <AppText variant="title">مزاداتي</AppText>
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : !enabled ? <AppText>يلزم الاتصال ببيانات المزادات.</AppText> : <>
       {message ? <AppText accessibilityRole="alert">{message}</AppText> : null}
+      <AppButton label="إنشاء مزاد" onPress={() => router.push('/market/auction-editor')} />
       {listing.isPending ? <LoadingState /> : listing.isError ? <ErrorState title="تعذر تحميل مزاداتك" description="حاول مرة أخرى." onRetry={() => void listing.refetch()} /> : !listing.data.items.length ? <AppText>لا توجد مزادات في هذه الصفحة.</AppText> : null}
       {listing.data?.items.map((item) => {
         const id = label(item.id);
@@ -66,6 +67,8 @@ export function MyAuctions() {
           <AppText variant="subtitle">{label(item.title)}</AppText>
           <AppText>{translate(item.status)} · {label(item.currentPrice)} {label(item.currency)} · العروض {String(item.bidCount ?? 0)}</AppText>
           {label(item.rejectionReason) ? <AppText>{label(item.rejectionReason)}</AppText> : null}
+          {seller && <AppButton label={['draft', 'rejected'].includes(label(item.reviewStatus)) ? 'تعديل بيانات المزاد' : 'عرض بيانات المراجعة'} tone="secondary" disabled={disabled}
+            onPress={() => router.push({ pathname: '/market/auction-editor', params: { id } })} />}
           {item.status === 'scheduled' || item.status === 'live' ? <AppButton label="عرض المزاد" tone="secondary" onPress={() => router.push({ pathname: '/market/auction/[id]', params: { id } })} /> : null}
           {seller && (item.status === 'draft' || (item.status === 'scheduled' && Date.parse(label(item.startAt)) > Date.now())) ?
             <AppButton label="إلغاء المزاد" tone="secondary" disabled={disabled} onPress={() => confirm(id, 'cancel', 'إلغاء المزاد')} /> : null}

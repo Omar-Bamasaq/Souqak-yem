@@ -25,6 +25,7 @@ import rateLimit from "../middleware/rateLimit.js";
 import optionalAuth from "../middleware/optionalAuth.js";
 import AdView from "../models/AdView.js";
 import SystemSettings from "../models/SystemSettings.js";
+import { withFinancialTransaction } from "../services/walletService.js";
 import Commission from "../models/Commission.js";
 import Joi from "joi";
 import { validateBody, validateParams, validateQuery } from "../middleware/validate.js";
@@ -1310,7 +1311,7 @@ router.post("/welcome-promotion/summary/:id/promote-click", auth, async (req, re
 });
 
 // Check Welcome Promotion Eligibility
-router.get("/welcome-promotion/eligibility", auth, async (req, res) => {
+export async function readWelcomePromotion(req, res) {
   try {
     const settings = await SystemSettings.getSettings();
     const user = await User.findById(req.user.id);
@@ -1340,67 +1341,66 @@ router.get("/welcome-promotion/eligibility", auth, async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+router.get("/welcome-promotion/eligibility", auth, readWelcomePromotion);
 
 // Activate Welcome Promotion (Trial) for a specific Ad
-router.post("/welcome-promotion/activate", auth, async (req, res) => {
+export async function activateWelcomePromotion(req, res) {
   try {
-    const { adId } = req.body;
-    if (!adId) return res.status(400).json({ error: "معرف الإعلان مطلوب" });
+    const { adId } = req.body ?? {};
+    if (typeof adId !== "string" || !/^[a-f\d]{24}$/i.test(adId)) return res.status(400).json({ error: "معرف الإعلان مطلوب" });
 
-    const settings = await SystemSettings.getSettings();
-    const wp = settings.welcomePromotion;
+    const result = await withFinancialTransaction(async (session) => {
+      const settings = await SystemSettings.getSettings(session);
+      const wp = settings.welcomePromotion;
 
-    if (!wp || !wp.enabled) {
-      return res.status(400).json({ error: "التجربة المجانية غير مفعلة حالياً." });
-    }
+      if (!wp || !wp.enabled) {
+        return { error: "التجربة المجانية غير مفعلة حالياً." };
+      }
 
-    const now = new Date();
-    if (wp.endDate && now > new Date(wp.endDate)) {
-      return res.status(400).json({ error: "انتهت فترة عرض التجربة المجانية." });
-    }
+      const now = new Date();
+      if (wp.endDate && now > new Date(wp.endDate)) {
+        return { error: "انتهت فترة عرض التجربة المجانية." };
+      }
 
-    if (wp.usedCount >= wp.maxBeneficiaries) {
-      return res.status(400).json({ error: "عذراً، انتهت جميع التجارب المجانية المتاحة حالياً." });
-    }
+      if (wp.usedCount >= wp.maxBeneficiaries) {
+        return { error: "عذراً، انتهت جميع التجارب المجانية المتاحة حالياً." };
+      }
 
-    const user = await User.findById(req.user.id);
-    if (user.hasUsedWelcomePromotion) {
-      return res.status(400).json({ error: "لقد استخدمت التجربة المجانية مسبقاً." });
-    }
+      const user = await User.findById(req.user.id).session(session);
+      if (!user) return { status: 404, error: "الحساب غير موجود." };
+      if (user.hasUsedWelcomePromotion) {
+        return { error: "لقد استخدمت التجربة المجانية مسبقاً." };
+      }
 
-    const ad = await Ad.findOne({ _id: adId, userId: req.user.id, isDeleted: false });
-    if (!ad) return res.status(404).json({ error: "الإعلان غير موجود." });
+      const ad = await Ad.findOne({ _id: adId, userId: req.user.id, isDeleted: false }).session(session);
+      if (!ad) return { status: 404, error: "الإعلان غير موجود." };
 
-    if (ad.status !== "approved") {
-      return res.status(400).json({ error: "يجب أن يكون الإعلان مقبولاً أولاً لتتمكن من تمييزه." });
-    }
+      if (ad.status !== "approved") {
+        return { error: "يجب أن يكون الإعلان مقبولاً أولاً لتتمكن من تمييزه." };
+      }
 
-    // Activate Promotion
-    ad.featured = true;
-    ad.isWelcomePromoted = true;
-    ad.welcomePromotionStartDate = now;
-    ad.welcomePromotionEndDate = new Date(now.getTime() + wp.durationHours * 60 * 60 * 1000);
-    await ad.save();
+      // Activate Promotion
+      const endDate = new Date(now.getTime() + wp.durationHours * 60 * 60 * 1000);
+      await Ad.updateOne({ _id: ad._id }, { $set: { featured: true, isWelcomePromoted: true,
+        welcomePromotionStartDate: now, welcomePromotionEndDate: endDate } }, { session });
+      await User.updateOne({ _id: user._id }, { $set: { hasUsedWelcomePromotion: true, welcomePromotionUsedAt: now } }, { session });
+      await SystemSettings.updateOne({ _id: settings._id }, { $inc: { "welcomePromotion.usedCount": 1 } }, { session });
 
-    // Update User
-    user.hasUsedWelcomePromotion = true;
-    user.welcomePromotionUsedAt = now;
-    await user.save();
-
-    // Update Global Counter
-    settings.welcomePromotion.usedCount += 1;
-    await settings.save();
-
-    res.json({
-      success: true,
-      message: "تم تفعيل التجربة المجانية بنجاح لمدة 6 ساعات!",
-      endDate: ad.welcomePromotionEndDate
+      return {
+        success: true,
+        message: `تم تفعيل التجربة المجانية لمدة ${wp.durationHours} ساعة.`,
+        endDate
+      };
     });
+    if (result.error) return res.status(result.status ?? 400).json({ error: result.error });
+    return res.json(result);
   } catch (error) {
+    console.error("Welcome promotion activation failed:", error);
     res.status(500).json({ error: "Server error" });
   }
-});
+}
+router.post("/welcome-promotion/activate", auth, activateWelcomePromotion);
 
 export const adCommentLimit = rateLimit({ windowMs: 60_000, max: 8 });
 export const validateAdComment = validateBody(Joi.object({ text: Joi.string().trim().min(1).max(1000).required() }));

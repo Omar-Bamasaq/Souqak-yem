@@ -561,9 +561,7 @@ router.get(
   }
 );
 
-router.post(
-  "/:id/documents",
-  auth,
+export const auctionDocumentPipeline = [
   auctionIdParams,
   uploadPrivateAuctionDocument,
   cleanupPrivateAuctionDocument,
@@ -650,7 +648,8 @@ router.post(
       sendError(res, error);
     }
   }
-);
+];
+router.post("/:id/documents", auth, ...auctionDocumentPipeline);
 
 export const auctionMinePipeline = [
   validateQuery(
@@ -689,7 +688,7 @@ export const auctionMinePipeline = [
 ];
 router.get("/mine", auth, ...auctionMinePipeline);
 
-router.get("/mine/:id", auth, auctionIdParams, async (req, res) => {
+export async function readOwnAuction(req, res) {
   try {
     const auction = await populateAuction(
       Auction.findOne({
@@ -705,7 +704,8 @@ router.get("/mine/:id", auth, auctionIdParams, async (req, res) => {
   } catch (error) {
     sendError(res, error);
   }
-});
+}
+router.get("/mine/:id", auth, auctionIdParams, readOwnAuction);
 
 router.get("/", validateQuery(listSchema), async (req, res) => {
   try {
@@ -755,9 +755,7 @@ router.get("/", validateQuery(listSchema), async (req, res) => {
   }
 });
 
-router.post(
-  "/",
-  auth,
+export const auctionCreatePipeline = [
   requireCurrentVerification("يجب أن يكون حسابك موثقًا وساري التوثيق لإنشاء مزاد."),
   cleanupAuctionUploads,
   uploadAuctionImages,
@@ -782,7 +780,8 @@ router.post(
       sendError(res, error);
     }
   }
-);
+];
+router.post("/", auth, ...auctionCreatePipeline);
 
 router.get("/submission-requirements", (_req, res) => {
   res.json({
@@ -860,9 +859,7 @@ router.get("/:id", auctionIdParams, async (req, res) => {
   }
 });
 
-router.post(
-  "/:id/submit",
-  auth,
+export const auctionSubmitPipeline = [
   requireCurrentVerification("يجب أن يكون حسابك موثقًا وساري التوثيق لإرسال المزاد للمراجعة."),
   auctionIdParams,
   validateBody(submitSchema),
@@ -953,11 +950,10 @@ router.post(
     sendError(res, error);
   }
   }
-);
+];
+router.post("/:id/submit", auth, ...auctionSubmitPipeline);
 
-router.patch(
-  "/:id",
-  auth,
+export const auctionEditPipeline = [
   cleanupAuctionUploads,
   uploadAuctionImages,
   processImages(),
@@ -1112,7 +1108,8 @@ router.patch(
       sendError(res, error);
     }
   }
-);
+];
+router.patch("/:id", auth, ...auctionEditPipeline);
 
 export const auctionCancelPipeline = [
   auctionIdParams,

@@ -214,11 +214,30 @@ export function createApiClient({
     digitalOrders: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/digital-orders', records, signal, false, { bearer }),
     digitalBanks: (signal?: AbortSignal) => read('/api/bank-accounts', records, signal),
     promotionPlans: (signal?: AbortSignal) => read('/api/plans?type=featured', records, signal),
+    welcomePromotion: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/commerce/promotions/welcome', record, signal, false, { bearer }),
+    activateWelcomePromotion: (adId: string, bearer: string, signal?: AbortSignal) =>
+      read('/api/auth/native/commerce/promotions/welcome', record, signal, false, { bearer, body: { adId } }),
     ownAuctions: (page: number, bearer: string, signal?: AbortSignal) =>
       read(`/api/auth/native/auctions/mine?page=${page}`, (value) => {
         const result = record(value);
         return { items: records(result.items), totalPages: asRecord(result.pagination)?.totalPages };
       }, signal, false, { bearer }),
+    auctionCategories: (signal?: AbortSignal) => read('/api/auctions/categories', (value) => records(record(value).items), signal),
+    auctionSubmission: (signal?: AbortSignal) => read('/api/auctions/submission-requirements', record, signal),
+    auctionCategoryRequirements: (id: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auctions/category-requirements?categoryId=${id}`, (value) => record(record(value).requirements), signal)
+      : Promise.reject(new ApiError('missing')),
+    ownAuction: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/auctions/mine/${id}`, (value) => record(record(value).auction), signal, false, { bearer }) : Promise.reject(new ApiError('missing')),
+    saveAuction: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => !id || isPublicId(id)
+      ? read(`/api/auth/native/auctions${id ? `/${id}/edit` : ''}`, (value) => record(record(value).auction), signal, false, { bearer, formData })
+      : Promise.reject(new ApiError('missing')),
+    uploadAuctionDocument: (id: string, formData: FormData, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/auctions/${id}/documents`, (value) => record(record(value).auction), signal, false, { bearer, formData })
+      : Promise.reject(new ApiError('missing')),
+    submitAuction: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/auctions/${id}/submit`, (value) => record(record(value).auction), signal, false, { bearer, body: { accepted: true } })
+      : Promise.reject(new ApiError('missing')),
     actOnAuction: (id: string, action: 'cancel' | 'confirm' | 'report', reason: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/auctions/${id}/${action === 'cancel' ? 'cancel' : 'completion'}`, (value) => record(record(value).auction),
         signal, false, { bearer, body: action === 'cancel' ? { reason } : { action, reason } }) : Promise.reject(new ApiError('missing')),

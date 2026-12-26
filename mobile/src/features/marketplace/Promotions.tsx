@@ -41,6 +41,7 @@ export function Promotions() {
   const listings = useQuery({ queryKey: [...scope, 'ads'], enabled: enabled && !!user, queryFn: ({ signal }) => session.read((token) => api.ownAds('approved', token, signal)) });
   const requests = useQuery({ queryKey: [...scope, 'history'], enabled: enabled && !!user, queryFn: ({ signal }) => session.read((token) => api.promotionRequests(token, signal)) });
   const drafts = useQuery({ queryKey: [...scope, 'drafts'], enabled: enabled && !!user, queryFn: ({ signal }) => session.read((token) => api.promotionDrafts(token, signal)) });
+  const welcome = useQuery({ queryKey: [...scope, 'welcome'], enabled: enabled && !!user, queryFn: ({ signal }) => session.read((token) => api.welcomePromotion(token, signal)) });
   const selected = plans.data?.find((item) => item._id === planId);
   const available = (listings.data ?? []).filter((item) => !item.sold && !item.archived &&
     (!selected?.adServiceType || selected.adServiceType === 'featured' || item.images.length > 0));
@@ -101,6 +102,18 @@ export function Promotions() {
       }} /> : null}
       <AppOptionPicker label="باقة الترويج" value={planId} disabled={busy} options={(plans.data ?? []).map((item) => ({ id: label(item._id), name: label(item.name) }))} change={(id) => { setPlanId(id); setDraftId(''); setSocial(false); setReceipt(undefined); }} />
       <AppOptionPicker label="الإعلان" value={adId} disabled={busy} options={available.map((item) => ({ id: item.id, name: item.title }))} change={(id) => { setAdId(id); setDraftId(''); setReceipt(undefined); }} />
+      {welcome.isError ? <AppButton label="إعادة التحقق من أهلية الترويج المجاني" tone="secondary" onPress={() => void welcome.refetch()} /> : null}
+      {welcome.data?.eligible === true ? <AppCard>
+        <AppText>ترويج مجاني لمدة {amount(welcome.data.durationHours)} ساعة · المتاح {amount(welcome.data.remaining)}</AppText>
+        <AppButton label="تفعيل الترويج المجاني" disabled={busy || !available.some((item) => item.id === adId)} onPress={() => {
+          Alert.alert('تفعيل الترويج المجاني', 'يُستخدم العرض مرة واحدة للحساب.', [{ text: 'رجوع', style: 'cancel' }, { text: 'تفعيل', onPress: () => void run(async () => {
+            try {
+              const result = await session.mutate((token, signal) => api.activateWelcomePromotion(adId, token, signal));
+              setMessage(label(result.message));
+            } finally { await Promise.all([welcome.refetch(), listings.refetch()]); }
+          }) }]);
+        }} />
+      </AppCard> : null}
       {selected ? <AppCard>
         <AppText variant="subtitle">{label(selected.name)}</AppText>
         <AppText>{label(selected.description)}</AppText>

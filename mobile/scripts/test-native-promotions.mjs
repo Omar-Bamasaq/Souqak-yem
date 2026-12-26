@@ -20,6 +20,10 @@ test('promotion requests use the owner’s draft and server price and survive co
   const admin = new ObjectId();
   const drafts = db.collection('draftactions');
   const purchases = db.collection('purchaserequests');
+  const settings = db.collection('systemsettings');
+  const users = db.collection('users');
+  const originalSettings = await settings.findOne({});
+  const originalUser = await users.findOne({ _id: user });
   t.after(async () => {
     try {
       for (const { paymentReceipt } of await purchases.find({ plan }).toArray()) {
@@ -30,6 +34,11 @@ test('promotion requests use the owner’s draft and server price and survive co
       await db.collection('plans').deleteOne({ _id: plan });
       await db.collection('ads').deleteOne({ _id: ad });
       await db.collection('users').deleteOne({ _id: admin });
+      await settings.replaceOne({ _id: originalSettings._id }, originalSettings);
+      const keys = ['hasUsedWelcomePromotion', 'welcomePromotionUsedAt'];
+      const set = Object.fromEntries(keys.filter((key) => originalUser[key] !== undefined).map((key) => [key, originalUser[key]]));
+      const unset = Object.fromEntries(keys.filter((key) => originalUser[key] === undefined).map((key) => [key, '']));
+      await users.updateOne({ _id: user }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
     } finally { await mongo.close(); }
   });
   await db.collection('users').insertOne({ _id: admin, email: `${admin}@example.invalid`, name: 'Isolated promotion administrator', role: 'admin' });
@@ -79,4 +88,14 @@ test('promotion requests use the owner’s draft and server price and survive co
   await assert.rejects(api.discardPromotionDraft(unused._id, other), { status: 404 });
   await api.discardPromotionDraft(unused._id, owner);
   assert.ok(!(await api.promotionDrafts(owner)).some(({ _id }) => _id === unused._id));
+  await settings.updateOne({ _id: originalSettings._id }, { $set: { 'welcomePromotion.enabled': true, 'welcomePromotion.usedCount': 0,
+    'welcomePromotion.maxBeneficiaries': 1, 'welcomePromotion.durationHours': 6, 'welcomePromotion.endDate': new Date(Date.now() + 86_400_000) } });
+  await users.updateOne({ _id: user }, { $set: { hasUsedWelcomePromotion: false } });
+  assert.equal((await api.welcomePromotion(owner)).eligible, true);
+  await assert.rejects(api.activateWelcomePromotion(String(ad), other), { status: 404 });
+  const trials = await Promise.allSettled([api.activateWelcomePromotion(String(ad), owner), api.activateWelcomePromotion(String(ad), owner)]);
+  assert.equal(trials.filter((entry) => entry.status === 'fulfilled').length, 1);
+  assert.equal((await settings.findOne({ _id: originalSettings._id })).welcomePromotion.usedCount, 1);
+  assert.equal((await db.collection('ads').findOne({ _id: ad })).isWelcomePromoted, true);
+  assert.equal((await api.welcomePromotion(owner)).reason, 'already_used');
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
@@ -77,4 +77,74 @@ test('auction participants can cancel an eligible draft and settle or report a c
   assert.equal((await auctions.findOne({ _id: ids[1] })).saleStatus, 'completed');
   assert.equal((await api.actOnAuction(reported, 'report', 'Fixture dispute', winner)).saleStatus, 'disputed');
   await assert.rejects(api.actOnAuction(reported, 'confirm', '', seller), { status: 409 });
+});
+
+test('Native creates and edits a vehicle auction and requires private documents before submission', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const seller = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
+  const other = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
+  const ownerId = new ObjectId((await api.nativeMe(seller)).id);
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const db = mongo.db();
+  const users = db.collection('users');
+  const categories = db.collection('categories');
+  const auctions = db.collection('auctions');
+  const owner = await users.findOne({ _id: ownerId });
+  const priorCategory = await categories.findOne({ slug: 'cars-for-sale' });
+  const categoryId = priorCategory?._id ?? new ObjectId();
+  const governorate = await db.collection('governorates').findOne({ slug: 'nat005-aden' });
+  const city = await db.collection('cities').findOne({ slug: 'nat005-crater' });
+  const fixture = `Fixture ${new ObjectId()}`;
+  t.after(async () => {
+    try {
+      for (const row of await auctions.find({ ownerId, title: { $in: [fixture, `${fixture} edited`] } }).toArray()) {
+        for (const document of row.categoryDocuments ?? []) {
+          if (/^[\w.-]+$/.test(document.storageKey ?? '')) await rm(new URL(`../.expo/nat-003/server/private_uploads/auction-documents/${document.storageKey}`, import.meta.url), { force: true });
+        }
+        for (const image of row.images ?? []) {
+          if (!/^\/uploads\/[\w.-]+$/.test(image)) continue;
+          for (const item of [image, image.replace(/\.[^.]+$/, '.thumb.webp'), image.replace(/\.[^.]+$/, '.med.webp')]) {
+            await rm(new URL(`../.expo/nat-003/server${item}`, import.meta.url), { force: true });
+          }
+        }
+        await auctions.deleteOne({ _id: row._id });
+      }
+      if (priorCategory) await categories.replaceOne({ _id: categoryId }, priorCategory);
+      else await categories.deleteOne({ _id: categoryId });
+      const keys = ['verificationStatus', 'verificationExpiryDate'];
+      const set = Object.fromEntries(keys.filter((key) => owner[key] !== undefined).map((key) => [key, owner[key]]));
+      const unset = Object.fromEntries(keys.filter((key) => owner[key] === undefined).map((key) => [key, '']));
+      await users.updateOne({ _id: ownerId }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+    } finally { await mongo.close(); }
+  });
+  await users.updateOne({ _id: ownerId }, { $set: { verificationStatus: 'verified', verificationExpiryDate: new Date(Date.now() + 86_400_000) } });
+  await categories.updateOne({ _id: categoryId }, { $set: { slug: 'cars-for-sale', name: 'Fixture vehicles', status: 'active' } }, { upsert: true });
+  const details = { manufacturer: 'Toyota', model: 'Corolla', year: 2018, vehicleType: 'car', transmission: 'automatic', fuelType: 'petrol', engineCapacityCc: 1800,
+    mileageKm: 90000, vehicleCondition: 'Used normally', engineCondition: 'Runs normally', transmissionCondition: 'Shifts normally', bodyCondition: 'No damage',
+    registrationStatus: 'valid', hasAccidentHistory: false, hasKnownDamage: false, hasMajorRepairs: false, inspectionLocation: 'Aden' };
+  const rules = await api.auctionCategoryRequirements(String(categoryId));
+  const labels = rules.requiredImageLabels;
+  const image = await require('sharp')({ create: { width: 48, height: 48, channels: 3, background: 'blue' } }).jpeg().toBuffer();
+  function form(title, images) {
+    const data = new FormData();
+    for (const [key, value] of Object.entries({ title, description: 'Fixture car description', itemCondition: 'used', defectsNotes: 'None', deliveryMethod: 'pickup',
+      deliveryDetails: 'Fixture pickup', categoryId, governorateId: governorate._id, cityId: city._id, currency: 'USD', startingPrice: 100, minimumIncrement: 10,
+      durationDays: 1, categoryDetails: JSON.stringify(details), imageLabels: JSON.stringify(images ? labels : []) })) data.set(key, String(value));
+    if (images) for (const tag of labels) data.append('images', new Blob([image], { type: 'image/jpeg' }), `${tag}.jpg`);
+    return data;
+  }
+  const created = await api.saveAuction('', form(fixture, true), seller);
+  assert.equal(created.reviewStatus, 'draft');
+  await assert.rejects(api.ownAuction(created.id, other), { status: 404 });
+  assert.equal((await api.saveAuction(created.id, form(`${fixture} edited`, false), seller)).title, `${fixture} edited`);
+  await assert.rejects(api.submitAuction(created.id, seller), { code: 'AUCTION_DOCUMENT_REQUIRED' });
+  for (const { key } of rules.documentTypes) {
+    const document = new FormData();
+    document.set('type', key);
+    document.set('document', new Blob([image], { type: 'image/jpeg' }), `${key}.jpg`);
+    const result = await api.uploadAuctionDocument(created.id, document, seller);
+    assert.ok(result.categoryDocuments.items.some((row) => row.type === key && !row.storageKey));
+  }
+  assert.equal((await api.submitAuction(created.id, seller)).reviewStatus, 'pending');
+  await assert.rejects(api.submitAuction(created.id, seller), { status: 409 });
 });
