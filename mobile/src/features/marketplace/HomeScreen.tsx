@@ -255,12 +255,12 @@ function EndingAuctions({ query, online, visible }: {
   </View>;
 }
 
-type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition } | { key: string; promo: 'referral' | 'secure' };
+type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition } | { key: string; promo: 'referral' | 'secure' } | { key: string; searchGuide: true };
 const rowKey = (item: Row) => item.key;
 
-export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading, onCorrection }: {
+export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading, onCorrection, searchGuide }: {
   home?: boolean; category?: string; search?: string; featured?: boolean; heading?: ReactNode;
-  filters?: Record<string, string>; smart?: boolean; onCorrection?: (value: string) => void;
+  searchGuide?: ReactNode; filters?: Record<string, string>; smart?: boolean; onCorrection?: (value: string) => void;
 }) {
   countRender('feed');
   const { colors, scheme } = useAppTheme();
@@ -328,22 +328,24 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
     const visible = feed.items.filter((item) => !item.expiresAt || item.expiresAt > expiration);
     visible.forEach((ad, index) => {
       if (index === 4 && (home || category)) result.push({ key: 'sponsored:first', position: home ? 'home' : 'category' });
+      if (index === 8 && !home && searchGuide) result.push({ key: 'search:guide', searchGuide: true });
       if (index === 10 && (firstCampaign || home && localPerformance)) result.push({ key: 'promo:referral', promo: 'referral' });
       if (index === 12 && home) result.push({ key: 'sponsored:between', position: 'between_ads' });
       if (index === 20 && (secondCampaign || home && localPerformance)) result.push({ key: 'promo:secure', promo: 'secure' });
       result.push({ key: ad.id, ad });
     });
     return result;
-  }, [category, expiration, feed.items, home, firstCampaign, secondCampaign]);
+  }, [category, expiration, feed.items, home, firstCampaign, secondCampaign, searchGuide]);
   const renderRow: ListRenderItem<Row> = useCallback(({ item }) => {
     countRender('row');
     return <View style={styles.cell}>
       {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
         sponsored={item.ad.sponsoredUntil !== null && item.ad.sponsoredUntil > endedSponsorshipThrough} /> :
+        'searchGuide' in item ? searchGuide :
         'promo' in item ? <InFeedPromotion kind={item.promo} campaign={item.promo === 'referral' ? firstCampaign : secondCampaign}
           visible={promoVisibility.split(' ').includes(item.key)} event={campaigns.event} /> : <SponsoredSlot position={item.position} />}
     </View>;
-  }, [freshIds, endedSponsorshipThrough, firstCampaign, secondCampaign, promoVisibility, campaigns.event]);
+  }, [freshIds, endedSponsorshipThrough, firstCampaign, secondCampaign, promoVisibility, campaigns.event, searchGuide]);
   const next = () => {
     if (feed.hasNextPage && !feed.isFetching && !feed.refreshing && !feed.isFetchNextPageError &&
         feed.online !== false) void feed.fetchNextPage();

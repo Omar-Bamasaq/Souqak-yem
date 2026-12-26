@@ -9,6 +9,7 @@ import { isPublicId } from '../../api/marketplace';
 import { searchFilters } from '../../api/search';
 import { AppIcon } from '../../components/AppIcon';
 import { AppButton } from '../../components/AppButton';
+import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { searchSorts, searchTypes } from '../foundation/SearchScreen';
@@ -103,6 +104,11 @@ export function ResultsScreen() {
   }
 
   return <MarketplaceFeed category={category} search={search} featured={featured} filters={filters} smart={smart}
+    searchGuide={smart ? <AppCard>
+      <AppText variant="subtitle">حوّل منتجًا خارجيًا إلى صفقة آمنة</AppText>
+      <AppText>اطّلع على آلية الشراء الآمن ومتابعة الطلبات.</AppText>
+      <AppButton label="كيف يعمل الشراء الآمن؟" tone="secondary" onPress={() => router.push('/secure-deal-explanation')} />
+    </AppCard> : undefined}
     onCorrection={(suggestion) => router.setParams({ search: suggestion })}
     heading={<>
       <Title label={label} />

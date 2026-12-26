@@ -104,10 +104,16 @@ export function SearchScreen() {
     </View>}
     {showFilters && <View style={[layout.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <AppText variant="subtitle" accessibilityRole="header">القسم والموقع</AppText>
-      {[categories, children, governorates, cities, attributes].some((entry) => entry.isError) &&
-        <AppButton label="إعادة تحميل خيارات البحث" tone="secondary" onPress={() => {
-          for (const entry of [categories, children, governorates, cities, attributes]) if (entry.isError) void entry.refetch();
-        }} />}
+      {[
+        { resource: categories, label: 'الفئات الرئيسية' },
+        { resource: children, label: 'الفئات الفرعية' },
+        { resource: governorates, label: 'المحافظات' },
+        { resource: cities, label: 'المدن' },
+        { resource: attributes, label: 'خصائص الفئة' },
+      ].filter(({ resource }) => resource.isError).map(({ resource, label }) => <View key={label} style={layout.problem}>
+        <AppText accessibilityRole="alert" color={colors.danger}>تعذّر تحميل {label}.</AppText>
+        <AppButton label={'إعادة تحميل ' + label} tone="secondary" onPress={() => void resource.refetch()} />
+      </View>)}
       <Picker label="الفئة الرئيسية" options={categories.data ?? []} value={form.category}
         change={(category) => {
           if (category === form.category) return;
@@ -137,6 +143,7 @@ export function SearchScreen() {
       {conditions.map(({ id, name }) => <AppButton key={id} label={name}
         tone={selectedConditions.includes(id) ? 'primary' : 'secondary'} onPress={() => set('conditions',
           (selectedConditions.includes(id) ? selectedConditions.filter((value) => value !== id) : [...selectedConditions, id]).join(','))} />)}
+      {!!categoryId && attributes.isFetching && <AppText color={colors.muted}>جارٍ تحميل خصائص الفئة…</AppText>}
       {Boolean(attributes.data?.length) && <AppText variant="label">خصائص إضافية</AppText>}
       {attributes.data?.map((attribute) => attribute.type === 'select'
         ? <Picker key={attribute.id} label={attribute.name} options={attribute.options.map((name) => ({ id: name, name }))}
@@ -158,5 +165,6 @@ export function SearchScreen() {
 const layout = StyleSheet.create({
   panel: { borderWidth: 1, borderRadius: 16, padding: 12, gap: 12 },
   row: { direction: 'rtl', flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  problem: { gap: 8 },
   action: { flex: 1, minWidth: 0 },
 });
