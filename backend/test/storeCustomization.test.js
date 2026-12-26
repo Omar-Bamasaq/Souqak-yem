@@ -37,7 +37,8 @@ test("store customization route is owner-scoped and blocks protected store field
   assert.match(source, /ownerStoreFilter\(req\.user\.id, storeType\)/);
   assert.match(source, /Ownership required|Store not found/);
   assert.match(source, /slug|storeName|storeType|activityKey|status|approvedAt|rejectedReason/);
-  assert.match(storesSource, /router\.patch\("\/me", auth, uploadImages\.fields/);
+  assert.match(storesSource, /const storeSettingsUpload = uploadImages\.fields/);
+  assert.match(storesSource, /router\.patch\("\/me", auth, storeSettingsUpload, registerStoreRequestUploadCleanup, updateStoreSettings\)/);
   assert.match(source, /const customizationFields = \[\s*"description", "location"/);
 });
 

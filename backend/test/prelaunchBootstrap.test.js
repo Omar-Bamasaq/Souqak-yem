@@ -616,8 +616,8 @@ test("SystemSettings never creates implicit commercial defaults on read", async 
 
   let writeCalls = 0;
   const model = {
-    async findOne() {
-      return null;
+    findOne() {
+      return { session: async () => null };
     },
     async findOneAndUpdate() {
       writeCalls += 1;
