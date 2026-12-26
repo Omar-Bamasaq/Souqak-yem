@@ -82,7 +82,7 @@ function routeSources(map) {
   return [...(map.sources ?? []), ...(map.sections ?? []).flatMap(({ map: nested }) => routeSources(nested))];
 }
 const sources = routeSources(sourceMap).map((source) => source.replaceAll('\\', '/'));
-if (!sources.some((source) => /^(?:\.\/)?app\/_layout\.[jt]sx?$/.test(source) || source.endsWith(`/${path.basename(stage)}/app/_layout.tsx`)) ||
+if (!sources.some((source) => /^(?:\.\/|\/)?app\/_layout\.[jt]sx?$/.test(source) || source.endsWith(`/${path.basename(stage)}/app/_layout.tsx`)) ||
     sources.some((source) => source.includes(qualification ? '/.perf-build/' : '/.qual-build/'))) {
   throw new Error('Metro bundled routes from outside the selected build.');
 }
