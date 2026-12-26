@@ -33,6 +33,7 @@ export default function HowItWorks() {
       {guide.steps.map(({ title, desc }) => <AppCard key={title}><AppText variant="subtitle">{title}</AppText><AppText>{desc}</AppText></AppCard>)}
       {guide.faq.map(({ q, a }) => <AppCard key={q}><AppText variant="subtitle">{q}</AppText><AppText>{a}</AppText></AppCard>)}
       <AppButton label="دليل الشراء الآمن والاسترداد" tone="secondary" onPress={() => router.push('/refund-escrow')} />
+      <AppButton label="شركاؤنا" tone="secondary" onPress={() => router.push('/partners')} />
       <AppButton label="حسابي" tone="secondary" onPress={() => router.push('/account')} />
       <AppButton label="تصفح الإعلانات" onPress={() => router.push('/search')} />
     </AppScreen>

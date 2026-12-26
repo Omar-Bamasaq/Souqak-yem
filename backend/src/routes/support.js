@@ -20,7 +20,7 @@ import {
 
 const router = Router();
 
-router.get("/attachments/:filename", auth, async (req, res) => {
+export async function readSupportAttachment(req, res) {
   try {
     const { filename } = req.params;
     if (!isSafeMessageAttachmentFilename(filename)) return res.sendStatus(404);
@@ -49,7 +49,8 @@ router.get("/attachments/:filename", auth, async (req, res) => {
     console.error("Support attachment access error:", error);
     return res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.get("/attachments/:filename", auth, readSupportAttachment);
 
 const DEFAULT_FAQS = [
   {
@@ -229,7 +230,7 @@ function validateFaqInput(body, { partial = false } = {}) {
   return { faq };
 }
 
-router.get("/faqs", auth, async (req, res) => {
+export async function readSupportFaqs(req, res) {
   try {
     await ensureDefaultFaqs();
     const faqs = await SupportFaq.find({ active: true })
@@ -241,7 +242,8 @@ router.get("/faqs", auth, async (req, res) => {
     console.error("Support FAQs GET error:", err);
     res.status(500).json({ error: "تعذر تحميل الأسئلة الشائعة." });
   }
-});
+}
+router.get("/faqs", auth, readSupportFaqs);
 
 router.get("/admin/faqs", auth, requireRole(["admin"]), async (req, res) => {
   try {
@@ -338,7 +340,7 @@ router.get("/my", auth, async (req, res) => {
   }
 });
 
-router.get("/my/messages", auth, async (req, res) => {
+export async function readSupportMessages(req, res) {
   try {
     let conv = await SupportConversation.findOne({ userId: req.user.id });
     if (!conv) {
@@ -356,7 +358,8 @@ router.get("/my/messages", auth, async (req, res) => {
     console.error("Support messages GET error:", err);
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.get("/my/messages", auth, readSupportMessages);
 
 router.get("/conversations", auth, async (req, res) => {
   try {
@@ -400,7 +403,7 @@ router.get("/conversations/:id/messages", auth, async (req, res) => {
   }
 });
 
-router.post("/my/messages", auth, uploadMessageImages.array("images", 5), rejectClientSuppliedAttachmentRefs, async (req, res) => {
+export async function sendSupportMessage(req, res) {
   try {
     const { text } = req.body;
     const images = getUploadedMessageAttachmentNames(req.files).map((filename) => `private/${filename}`);
@@ -457,9 +460,10 @@ router.post("/my/messages", auth, uploadMessageImages.array("images", 5), reject
   } catch (err) {
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.post("/my/messages", auth, uploadMessageImages.array("images", 5), rejectClientSuppliedAttachmentRefs, sendSupportMessage);
 
-router.delete("/my", auth, async (req, res) => {
+export async function deleteSupportConversation(req, res) {
   try {
     const conv = await SupportConversation.findOne({ userId: req.user.id });
     if (!conv) return res.status(404).json({ error: "المحادثة غير موجودة." });
@@ -472,7 +476,8 @@ router.delete("/my", auth, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "حدث خطأ في الخادم." });
   }
-});
+}
+router.delete("/my", auth, deleteSupportConversation);
 
 router.get("/admin/unread-count", auth, requireRole(["admin"]), async (req, res) => {
   try {

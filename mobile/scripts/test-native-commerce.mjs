@@ -152,3 +152,29 @@ test('digital catalog hides inactive services and orders are scoped to their own
   await assert.rejects(api.digitalReceipt(String(order), filename, member), { status: 404 });
   await assert.rejects(api.digitalPayment(String(order), receipt, owner), { status: 400 });
 });
+
+test('native support shares the existing inbox and restricts attachment access to its owner', async (t) => {
+  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const owner = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
+  const member = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
+  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  let messageId;
+  t.after(async () => {
+    try { if (messageId) await mongo.db().collection('supportmessages').deleteOne({ _id: new ObjectId(messageId) }); }
+    finally { await mongo.close(); }
+  });
+  assert.equal((await fetch(origin + '/api/auth/native/support/messages')).status, 401);
+  assert.ok((await api.supportFaqs(owner)).length > 0);
+  const image = await require('sharp')({ create: { width: 48, height: 48, channels: 3, background: 'blue' } }).jpeg().toBuffer();
+  const form = new FormData();
+  form.set('text', 'Native support fixture');
+  form.set('images', new Blob([image], { type: 'image/jpeg' }), 'support.jpg');
+  const message = await api.sendSupportMessage(form, owner);
+  messageId = message._id;
+  assert.ok((await api.supportMessages(owner)).some((item) => item._id === messageId));
+  assert.ok(!(await api.supportMessages(member)).some((item) => item._id === messageId));
+  const filename = message.images[0].split('/').pop();
+  assert.match(await api.supportAttachment(filename, owner), /^data:image\/jpeg;base64,/);
+  await assert.rejects(api.supportAttachment(filename, member), { status: 404 });
+  assert.equal((await api.deleteSupportConversation(owner)).ok, true);
+});

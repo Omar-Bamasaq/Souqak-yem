@@ -1,5 +1,21 @@
 module.exports = ({ config }) => {
-  if (process.env.EXPO_PUBLIC_SOUQAK_BUILD !== 'local-performance') return config;
+  if (process.env.EXPO_PUBLIC_SOUQAK_BUILD !== 'local-performance') {
+    const host = process.env.SOUQAK_APP_LINK_HOST;
+    const packageName = process.env.SOUQAK_APP_LINK_PACKAGE;
+    if (!host && !packageName) return config;
+    if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(host ?? '') ||
+        !/^[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+$/.test(packageName ?? '')) {
+      throw new Error('Configure SOUQAK_APP_LINK_HOST and SOUQAK_APP_LINK_PACKAGE together.');
+    }
+    return { ...config, android: {
+      ...config.android,
+      package: packageName,
+      intentFilters: [...(config.android?.intentFilters ?? []), {
+        action: 'VIEW', autoVerify: true, category: ['BROWSABLE', 'DEFAULT'],
+        data: [{ scheme: 'https', host, pathPrefix: '/r/' }],
+      }],
+    } };
+  }
   return {
     ...config,
     name: 'سوقك · قياس الأداء',

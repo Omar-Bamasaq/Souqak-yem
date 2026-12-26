@@ -59,6 +59,7 @@ import { sellerFollowStatus, toggleSellerFollow } from "./followsUsers.js";
 import { reportSeller, sellerReportLimit } from "./sellers.js";
 import { checkStoreSlug, nativeStoreMediaPipeline, readOwnerStoreProfile, readStoreOwnerOverview, readStoreOwnerProducts, requestStoreRenewal, storeRegistrationPipeline, storeRenewalUpload, updateStoreSettings } from "./stores.js";
 import { uploadMessageImages } from "../middleware/upload.js";
+import { deleteSupportConversation, readSupportAttachment, readSupportFaqs, readSupportMessages, sendSupportMessage } from "./support.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
   clearNotifications, deleteNotification, listNotifications, markAllNotificationsRead,
@@ -101,7 +102,7 @@ router.use((req, res, next) => {
   const secureOrderUpload = /^\/commerce\/secure-orders\/[a-f\d]{24}\/(pay|ship|review)$/i.test(req.path);
   const auctionUpload = /^\/auctions(?:\/[a-f\d]{24}\/(?:edit|documents))?$/i.test(req.path);
   const commerceUpload = digitalPayment || secureOrderUpload || auctionUpload || ["/commerce/quotes", "/commerce/wallet/withdrawals", "/commerce/promotions", "/store-owner/settings/media", "/seller-verification", "/store-registration"].includes(req.path);
-  if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings") && req.is("multipart/form-data"))) {
+  if (req.method === "POST" && !req.is("application/json") && !((multipartPath || commerceUpload || req.path === "/bookings" || req.path === "/support/messages") && req.is("multipart/form-data"))) {
     return fail(res, 415, "JSON_REQUIRED");
   }
   next();
@@ -351,6 +352,11 @@ router.post("/conversations/:id/messages", requireSession, resourceId, conversat
   body(z.strictObject({ text: z.string().trim().max(1600).optional() })), sendConversationMessage);
 router.post("/conversations/:id/read", requireSession, resourceId, body(z.strictObject({})), markConversationRead);
 const emptyBody = body(z.strictObject({}));
+router.get("/support/faqs", requireSession, readSupportFaqs);
+router.get("/support/messages", requireSession, readSupportMessages);
+router.get("/support/attachments/:filename", requireSession, readSupportAttachment);
+router.post("/support/messages", requireSession, limit(30, 60_000), uploadMessageImages.array("images", 5), rejectClientSuppliedAttachmentRefs, sendSupportMessage);
+router.post("/support/delete", requireSession, emptyBody, deleteSupportConversation);
 router.get("/admin-inbox", requireSession, safe(listNativeAdminMessages));
 router.post("/admin-inbox/:id/read", requireSession, resourceId, emptyBody, safe(markNativeAdminMessageRead));
 const cartQuantity = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
