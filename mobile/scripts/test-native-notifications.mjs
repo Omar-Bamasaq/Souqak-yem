@@ -3,18 +3,21 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 
 test('notification reads and mutations stay scoped to the authenticated user', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const owner = await api.nativeLogin({ mode: 'identifier', identifier: 'Nat-Member', password });
   const other = await api.nativeLogin({ mode: 'email', identifier: 'nat004a-owner@example.invalid', password });
   t.after(async () => { await api.nativeLogout(owner.refreshToken); await api.nativeLogout(other.refreshToken); });
   const user = await api.nativeMe(owner.accessToken);
-  const db = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const db = await MongoClient.connect(profile.mongo);
   const collection = db.db().collection('notifications');
   const id = new ObjectId();
   t.after(async () => { await collection.deleteOne({ _id: id }); await db.close(); });

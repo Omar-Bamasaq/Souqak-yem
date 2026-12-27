@@ -29,6 +29,7 @@ export function BookingDirectory() {
   const { online } = useDataState();
   const client = useQueryClient();
   const userId = state.kind === 'authenticated' ? state.user.id : null;
+  const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState(empty);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Booking | null>(null);
@@ -69,16 +70,20 @@ export function BookingDirectory() {
       {mine.data.map((item) => <AppText key={item.id}>{item.name} · {statuses[item.status] ?? item.status}
         {item.status === 'rejected' && item.reason ? ' · ' + item.reason : ''}</AppText>)}
     </AppCard>}
-    <AppOptionPicker label="نوع الخدمة" options={typeOptions} value={filters.type}
-      change={(type) => setFilters({ ...filters, type })} />
-    <AppOptionPicker label="المحافظة" options={areas.data ?? []} value={filters.governorateId}
-      change={(governorateId) => setFilters({ ...filters, governorateId, cityId: '' })} />
-    <AppOptionPicker label="المدينة" options={cities.data ?? []} value={filters.cityId} disabled={!filters.governorateId}
-      change={(cityId) => setFilters({ ...filters, cityId })} />
-    <AppOptionPicker label="أقل تقييم" options={stars.slice(1, 4)} value={filters.minRating}
-      change={(minRating) => setFilters({ ...filters, minRating })} />
-    <AppOptionPicker label="الترتيب" allowEmpty={false} options={[{ id: '', name: 'الأحدث' }, { id: 'rating', name: 'الأعلى تقييمًا' }]}
-      value={filters.sort} change={(sort) => setFilters({ ...filters, sort })} />
+    <AppButton label={showFilters ? 'إخفاء الفلاتر' : 'تصفية الخدمات والترتيب'} tone="secondary"
+      icon="options-outline" onPress={() => setShowFilters((visible) => !visible)} />
+    {showFilters && <AppCard>
+      <AppOptionPicker label="نوع الخدمة" options={typeOptions} value={filters.type}
+        change={(type) => setFilters({ ...filters, type })} />
+      <AppOptionPicker label="المحافظة" options={areas.data ?? []} value={filters.governorateId}
+        change={(governorateId) => setFilters({ ...filters, governorateId, cityId: '' })} />
+      <AppOptionPicker label="المدينة" options={cities.data ?? []} value={filters.cityId} disabled={!filters.governorateId}
+        change={(cityId) => setFilters({ ...filters, cityId })} />
+      <AppOptionPicker label="أقل تقييم" options={stars.slice(1, 4)} value={filters.minRating}
+        change={(minRating) => setFilters({ ...filters, minRating })} />
+      <AppOptionPicker label="الترتيب" allowEmpty={false} options={[{ id: '', name: 'الأحدث' }, { id: 'rating', name: 'الأعلى تقييمًا' }]}
+        value={filters.sort} change={(sort) => setFilters({ ...filters, sort })} />
+    </AppCard>}
     {Object.values(filters).some(Boolean) && <AppButton label="إزالة الفلاتر" tone="secondary" onPress={() => setFilters(empty)} />}
     {listings.isError || !enabled ? <ErrorState title="تعذّر تحميل الخدمات" description="تحقق من الاتصال."
       onRetry={enabled ? () => void listings.refetch() : undefined} /> : listings.isPending ? <LoadingState />

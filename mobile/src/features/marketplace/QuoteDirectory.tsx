@@ -29,6 +29,7 @@ export function QuoteDirectory() {
   const { state, session } = useAuth();
   const { online } = useDataState();
   const userId = state.kind === 'authenticated' ? state.user.id : null;
+  const [advanced, setAdvanced] = useState(false);
   const [form, setForm] = useState(initial);
   const [filters, setFilters] = useState(initial);
   const [page, setPage] = useState(1);
@@ -99,13 +100,17 @@ export function QuoteDirectory() {
     <AppButton label="طلب تسعير جديد" disabled={!enabled} onPress={() => { if (userId) { setError(''); setCreating(true); } else router.push('/account'); }} />
     {scope === 'public' ? <>
     <AppInput label="البحث في طلبات التسعير" value={form.q} maxLength={100} onChangeText={(q) => setForm({ ...form, q })} />
-    <AppOptionPicker label="الحالة" value={form.status} options={statuses} change={(status) => setForm({ ...form, status })} />
-    <AppOptionPicker label="الترتيب" value={form.sort} options={[{ id: 'newest', name: 'الأحدث' }, { id: 'oldest', name: 'الأقدم' }]} change={(sort) => setForm({ ...form, sort })} />
-    <AppOptionPicker label="المحافظة" value={form.governorateId} options={areas.data ?? []} change={(governorateId) => setForm({ ...form, governorateId, cityId: '' })} />
-    {form.governorateId ? <AppOptionPicker label="المدينة" value={form.cityId} options={cities.data ?? []} change={(cityId) => setForm({ ...form, cityId })} /> : null}
-    <AppOptionPicker label="القسم" value={form.categoryId} options={categories.data ?? []} change={(categoryId) => setForm({ ...form, categoryId })} />
-    {(['from', 'to'] as const).map((key) => <AppInput key={key} label={key === 'from' ? 'من تاريخ (YYYY-MM-DD)' : 'إلى تاريخ (YYYY-MM-DD)'} value={form[key]} onChangeText={(value) => setForm({ ...form, [key]: value })} />)}
-    <AppButton label="بحث" onPress={() => { setFilters(form); setPage(1); }} />
+    <AppButton label={advanced ? 'إخفاء خيارات التصفية' : 'خيارات التصفية والترتيب'} tone="secondary"
+      icon="options-outline" onPress={() => setAdvanced((open) => !open)} />
+    {advanced && <AppCard>
+      <AppOptionPicker label="الحالة" value={form.status} options={statuses} change={(status) => setForm({ ...form, status })} />
+      <AppOptionPicker label="الترتيب" value={form.sort} options={[{ id: 'newest', name: 'الأحدث' }, { id: 'oldest', name: 'الأقدم' }]} change={(sort) => setForm({ ...form, sort })} />
+      <AppOptionPicker label="المحافظة" value={form.governorateId} options={areas.data ?? []} change={(governorateId) => setForm({ ...form, governorateId, cityId: '' })} />
+      {form.governorateId ? <AppOptionPicker label="المدينة" value={form.cityId} options={cities.data ?? []} change={(cityId) => setForm({ ...form, cityId })} /> : null}
+      <AppOptionPicker label="القسم" value={form.categoryId} options={categories.data ?? []} change={(categoryId) => setForm({ ...form, categoryId })} />
+      {(['from', 'to'] as const).map((key) => <AppInput key={key} label={key === 'from' ? 'من تاريخ (YYYY-MM-DD)' : 'إلى تاريخ (YYYY-MM-DD)'} value={form[key]} onChangeText={(value) => setForm({ ...form, [key]: value })} />)}
+    </AppCard>}
+    <AppButton label="بحث" onPress={() => { setFilters(form); setPage(1); setAdvanced(false); }} />
     <AppButton label="مسح الفلاتر" tone="secondary" onPress={() => { setForm(initial); setFilters(initial); setPage(1); }} />
     </> : null}
     {!enabled ? <AppText>يلزم الاتصال لعرض الطلبات.</AppText> : (scope === 'public' ? listing : personal).isLoading ? <LoadingState /> : (scope === 'public' ? listing : personal).isError ? <ErrorState title="تعذر التحميل" description="حاول مرة أخرى." onRetry={() => void (scope === 'public' ? listing : personal).refetch()} /> : visible?.length === 0 ? <AppText>لا توجد طلبات مطابقة.</AppText> : null}

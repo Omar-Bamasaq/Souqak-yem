@@ -3,17 +3,20 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 
 test('Native registers stores and family activities with owner-scoped replay', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const token = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
   const other = (await api.nativeLogin({ identifier: 'Nat-Family', mode: 'identifier', password })).accessToken;
   const user = new ObjectId((await api.nativeMe(token)).id);
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   t.after(() => mongo.close());
   const db = mongo.db();
   for (const type of ['store', 'family-production']) {

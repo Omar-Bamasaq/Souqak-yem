@@ -8,6 +8,19 @@ const profiles = {
   commerce: [5105, 27115],
   marketplace: [5106, 27116],
   brokerage: [5107, 27117],
+  'listings': [5108, 27118],
+  'create-listing': [5109, 27119],
+  'notifications': [5110, 27120],
+  'conversations': [5111, 27121],
+  'auction': [5112, 27122],
+  'studio': [5113, 27123],
+  'promotions': [5114, 27124],
+  'store-cart': [5115, 27125],
+  'store-owner': [5116, 27126],
+  'store-registration': [5117, 27127],
+  'store-renewal': [5118, 27128],
+  'withdrawal': [5119, 27129],
+  'feedback-referrals': [5120, 27130],
 };
 
 export function localTestProfile(profile, run) {

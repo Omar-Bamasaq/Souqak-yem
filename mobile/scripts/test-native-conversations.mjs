@@ -4,9 +4,12 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { io } from 'socket.io-client';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const origin = 'http://127.0.0.1:5000';
-const api = createApiClient({ configuredOrigin: origin, development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const origin = profile.origin;
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 const sharp = require('sharp');
@@ -19,7 +22,7 @@ function waitForEvent(socket, event) {
 }
 
 test('native listing conversations enforce participant access and reuse the web thread', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const buyer = await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password });
   t.after(() => api.nativeLogout(buyer.refreshToken));
   const outsider = await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password });
@@ -46,12 +49,12 @@ test('native listing conversations enforce participant access and reuse the web 
 });
 
 test('native Socket.IO carries message and read events only after scoped authentication', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const seller = await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password });
   const buyer = await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password });
   t.after(async () => { await api.nativeLogout(seller.refreshToken); await api.nativeLogout(buyer.refreshToken); });
   const sellerProfile = await api.nativeMe(seller.accessToken);
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const listings = mongo.db().collection('ads');
   const fixture = await listings.findOne({ nat005Fixture: 0 });
   assert.ok(fixture, 'Start the isolated API with market fixtures');

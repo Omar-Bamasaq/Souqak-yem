@@ -4,16 +4,19 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 const bcrypt = require('bcryptjs');
 const sharp = require('sharp');
 
 test('native publishing uses phone verification, multipart images and server review rules', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
-  const client = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
+  const client = await MongoClient.connect(profile.mongo);
   const db = client.db();
   const id = new ObjectId();
   const name = 'Nat-Compose-' + randomUUID().slice(0, 8);

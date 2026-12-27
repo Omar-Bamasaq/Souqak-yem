@@ -3,16 +3,19 @@ import { readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 
 test('native auction requires current verification and replays the same bid exactly once', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const bidder = await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password });
   const who = new ObjectId((await api.nativeMe(bidder.accessToken)).id);
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const db = mongo.db();
   const users = db.collection('users');
   const original = await users.findOne({ _id: who });
@@ -48,13 +51,13 @@ test('native auction requires current verification and replays the same bid exac
 });
 
 test('auction participants can cancel an eligible draft and settle or report a completed auction', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const seller = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const winner = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
   const outsider = (await api.nativeLogin({ identifier: 'Nat-Family', mode: 'identifier', password })).accessToken;
   const ownerId = new ObjectId((await api.nativeMe(seller)).id);
   const winnerId = new ObjectId((await api.nativeMe(winner)).id);
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const auctions = mongo.db().collection('auctions');
   const ids = Array.from({ length: 3 }, () => new ObjectId());
   t.after(async () => {
@@ -80,11 +83,11 @@ test('auction participants can cancel an eligible draft and settle or report a c
 });
 
 test('Native creates and edits a vehicle auction and requires private documents before submission', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const seller = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const other = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
   const ownerId = new ObjectId((await api.nativeMe(seller)).id);
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const db = mongo.db();
   const users = db.collection('users');
   const categories = db.collection('categories');
@@ -99,12 +102,12 @@ test('Native creates and edits a vehicle auction and requires private documents 
     try {
       for (const row of await auctions.find({ ownerId, title: { $in: [fixture, `${fixture} edited`] } }).toArray()) {
         for (const document of row.categoryDocuments ?? []) {
-          if (/^[\w.-]+$/.test(document.storageKey ?? '')) await rm(new URL(`../.expo/nat-003/server/private_uploads/auction-documents/${document.storageKey}`, import.meta.url), { force: true });
+          if (/^[\w.-]+$/.test(document.storageKey ?? '')) await rm(new URL(`server/private_uploads/auction-documents/${document.storageKey}`, profile.local), { force: true });
         }
         for (const image of row.images ?? []) {
           if (!/^\/uploads\/[\w.-]+$/.test(image)) continue;
           for (const item of [image, image.replace(/\.[^.]+$/, '.thumb.webp'), image.replace(/\.[^.]+$/, '.med.webp')]) {
-            await rm(new URL(`../.expo/nat-003/server${item}`, import.meta.url), { force: true });
+            await rm(new URL(`server${item}`, profile.local), { force: true });
           }
         }
         await auctions.deleteOne({ _id: row._id });

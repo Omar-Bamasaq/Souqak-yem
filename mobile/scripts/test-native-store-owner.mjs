@@ -3,9 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
-const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
+const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 const sharp = require('sharp');
@@ -28,7 +31,7 @@ test('store owner reads are scoped to the authenticated owner and selected activ
 test('native product quick edit preserves ownership and checks the prior server version', async (t) => {
   const owner = await api.nativeLogin({ mode: 'email', identifier: 'nat004a-owner@example.invalid', password });
   const member = await api.nativeLogin({ mode: 'identifier', identifier: 'Nat-Member', password });
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const db = mongo.db();
   const ads = db.collection('ads');
   const stores = db.collection('storeprofiles');

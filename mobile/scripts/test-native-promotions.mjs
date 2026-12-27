@@ -3,17 +3,20 @@ import { readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 
 test('promotion requests use the owner’s draft and server price and survive concurrent retries', async (t) => {
-  const { password, access } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password, access } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const owner = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const other = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
   const user = new ObjectId((await api.nativeMe(owner)).id);
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const db = mongo.db();
   const ad = new ObjectId();
   const plan = new ObjectId();
@@ -27,7 +30,7 @@ test('promotion requests use the owner’s draft and server price and survive co
   t.after(async () => {
     try {
       for (const { paymentReceipt } of await purchases.find({ plan }).toArray()) {
-        if (/^receipts\/[\w.-]+$/.test(paymentReceipt ?? '')) await rm(new URL(`../.expo/nat-003/server/uploads/${paymentReceipt}`, import.meta.url), { force: true });
+        if (/^receipts\/[\w.-]+$/.test(paymentReceipt ?? '')) await rm(new URL(`server/uploads/${paymentReceipt}`, profile.local), { force: true });
       }
       await purchases.deleteMany({ plan });
       await drafts.deleteMany({ planId: plan });
@@ -73,7 +76,7 @@ test('promotion requests use the owner’s draft and server price and survive co
   assert.ok(!(await api.promotionRequests(other)).some(({ _id }) => _id === first._id));
   assert.ok(!(await api.promotionDrafts(owner)).some(({ _id }) => _id === draft._id));
   const csrf = 'isolated-promotion-csrf-fixture';
-  const approve = (actor) => fetch(`http://127.0.0.1:5000/api/purchase-requests/${first._id}/approve`, { method: 'PATCH', headers: {
+  const approve = (actor) => fetch(`${profile.origin}/api/purchase-requests/${first._id}/approve`, { method: 'PATCH', headers: {
     Authorization: `Bearer ${require('jsonwebtoken').sign({ id: String(actor) }, access, { algorithm: 'HS256', expiresIn: '5m' })}`,
     Cookie: `csrfToken=${csrf}`, 'X-CSRF-Token': csrf,
   } });

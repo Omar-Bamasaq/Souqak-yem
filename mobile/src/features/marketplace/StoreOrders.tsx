@@ -66,6 +66,8 @@ function OrderList({ userId, type, initialStatus }: { userId: string; type: Dire
       onSubmitEditing={() => { setTerm(draft.trim()); setPage(1); }} />
     <AppButton label="بحث" onPress={() => { setTerm(draft.trim()); setPage(1); }} tone="secondary" />
     <AppOptionPicker label="حالة الطلب" options={options} value={status} change={(value) => { setStatus(value); setPage(1); }} />
+    {!!(draft || term || status) && <AppButton label="مسح البحث والفلاتر" tone="secondary"
+      onPress={() => { setDraft(''); setTerm(''); setStatus(''); setPage(1); }} />}
     {result.isError || online === false ? <ErrorState title="تعذّر تحميل الطلبات"
       description={result.error instanceof Error ? result.error.message : 'تحقق من الاتصال.'}
       onRetry={online !== false ? () => void result.refetch() : undefined} />

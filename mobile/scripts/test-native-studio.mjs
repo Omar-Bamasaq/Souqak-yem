@@ -3,17 +3,20 @@ import { readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client.ts';
+import { currentLocalTestProfile } from './local-test-profile.mjs';
 
-const api = createApiClient({ configuredOrigin: 'http://127.0.0.1:5000', development: true, transport: fetch });
+const profile = currentLocalTestProfile();
+
+const api = createApiClient({ development: true, transport: profile.transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 const sharp = require('sharp');
 
 test('only the eligible owner can update a studio draft at its current revision', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('../.expo/nat-003/auth-local.json', import.meta.url), 'utf8'));
+  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const owner = await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password });
   const member = await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password });
-  const mongo = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+  const mongo = await MongoClient.connect(profile.mongo);
   const db = mongo.db();
   const store = await db.collection('storeprofiles').findOne({ slug: 'nat004a-owner-store' });
   const subscription = await db.collection('storesubscriptions').findOne({ storeId: store._id });
@@ -52,7 +55,7 @@ test('only the eligible owner can update a studio draft at its current revision'
       }
       if (/^uploads\/[\w.-]+$/.test(uploadedLogo ?? '')) {
         for (const path of [uploadedLogo, uploadedLogo.replace(/\.[^.]+$/, '.med.webp'), uploadedLogo.replace(/\.[^.]+$/, '.thumb.webp')]) {
-          await rm(new URL(`../.expo/nat-003/server/${path}`, import.meta.url), { force: true });
+          await rm(new URL(`server/${path}`, profile.local), { force: true });
         }
       }
     } finally { await mongo.close(); }
