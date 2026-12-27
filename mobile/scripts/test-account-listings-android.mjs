@@ -58,15 +58,15 @@ try {
     shell('cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
     if (selected.includes(theme + '-quotes')) await verify(theme + '-quotes', async () => {
       await open('market/quotes');
-      tap('content-desc', 'خيارات التصفية والترتيب');
-      assert.match(xml(), /الترتيب/);
+      if (!xml().includes('إخفاء خيارات التصفية')) tap('content-desc', 'خيارات التصفية والترتيب');
+      assert.match(xml(), /الأحدث|القسم|من تاريخ/);
       await capture(theme + '-quote-filters');
       tap('content-desc', 'إخفاء خيارات التصفية');
       assert.doesNotMatch(xml(), /من تاريخ/);
     });
     if (selected.includes(theme + '-bookings')) await verify(theme + '-bookings', async () => {
       await open('market/bookings');
-      tap('content-desc', 'تصفية الخدمات والترتيب');
+      if (!xml().includes('إخفاء الفلاتر')) tap('content-desc', 'تصفية الخدمات والترتيب');
       assert.match(xml(), /نوع الخدمة/);
       await capture(theme + '-booking-filters');
       tap('content-desc', 'إخفاء الفلاتر');

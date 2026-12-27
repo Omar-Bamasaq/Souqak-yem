@@ -15,7 +15,7 @@ test('Native registration attributes an invite and platform feedback respects an
   const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const owner = (await api.nativeLogin({ identifier: 'nat004a-owner@example.invalid', mode: 'email', password })).accessToken;
   const outsider = (await api.nativeLogin({ identifier: 'Nat-Member', mode: 'identifier', password })).accessToken;
-  const { profile } = await api.referralSummary(owner);
+  const { profile: referralProfile } = await api.referralSummary(owner);
   const mongo = await MongoClient.connect(profile.mongo);
   const db = mongo.db();
   const name = `NatReferral${String(new ObjectId()).slice(-8)}`;
@@ -32,7 +32,7 @@ test('Native registration attributes an invite and platform feedback respects an
       }
     } finally { await mongo.close(); }
   });
-  await api.nativeAccountAction('register', { name, phone, password: 'LocalTestPass123', confirmation: 'LocalTestPass123', acceptedPolicies: true, referralCode: profile.referralCode });
+  await api.nativeAccountAction('register', { name, phone, password: 'LocalTestPass123', confirmation: 'LocalTestPass123', acceptedPolicies: true, referralCode: referralProfile.referralCode });
   user = (await db.collection('users').findOne({ phone }))._id;
   const referred = (await api.referralRelationships(owner)).find((row) => row.referredUserId?.id === String(user));
   assert.equal(referred.referredUserId.name, name);

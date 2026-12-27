@@ -36,7 +36,23 @@
     "ok": true
   },
   {
+    "name": "light-bookings",
+    "ok": true
+  },
+  {
+    "name": "dark-bookings",
+    "ok": true
+  },
+  {
     "name": "dark-notification-delete",
+    "ok": true
+  },
+  {
+    "name": "light-quotes",
+    "ok": true
+  },
+  {
+    "name": "dark-quotes",
     "ok": true
   }
 ]
