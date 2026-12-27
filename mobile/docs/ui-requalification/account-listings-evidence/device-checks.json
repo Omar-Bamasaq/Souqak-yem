@@ -30,5 +30,13 @@
   {
     "name": "dark-wallet",
     "ok": true
+  },
+  {
+    "name": "light-notification-delete",
+    "ok": true
+  },
+  {
+    "name": "dark-notification-delete",
+    "ok": true
   }
 ]

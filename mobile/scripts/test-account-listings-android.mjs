@@ -72,6 +72,48 @@ try {
       tap('content-desc', 'إخفاء الفلاتر');
       assert.doesNotMatch(xml(), /أقل تقييم/);
     });
+    if (selected.includes(theme + '-notification-delete')) await verify(theme + '-notification-delete', async () => {
+      const { MongoClient, ObjectId } = createRequire(new URL('../../backend/package.json', import.meta.url))('mongoose').mongo;
+      const client = await MongoClient.connect('mongodb://127.0.0.1:27103/souqak_nat_004b?directConnection=true');
+      const id = new ObjectId();
+      const title = 'إشعار تأهيل ' + id.toString().slice(-6);
+      const notifications = client.db().collection('notifications');
+      try {
+        await open('account');
+        const account = xml();
+        const name = ['Nat-Member', 'QA-Seller', 'QA-Buyer'].find((fixture) => account.includes(fixture));
+        assert.ok(name, 'Expected a signed-in local fixture');
+        const user = await client.db().collection('users').findOne({ name });
+        assert.ok(user);
+        await notifications.insertOne({ _id: id, userId: user._id, type: 'system',
+          title, body: 'بيانات اختبار معزولة', isRead: false, createdAt: new Date() });
+        shell('am','force-stop',app);
+        await open('market/notifications');
+        shell('input', 'swipe', '550', '590', '550', '1370', '450');
+        await sleep(1300);
+        for (let attempt = 0; attempt < 4 && !xml().includes(title); attempt++) {
+          shell('input', 'swipe', '550', '1800', '550', '820', '420');
+        }
+        assert.ok(xml().includes(title), 'Expected the synthetic notification on screen');
+        tap('content-desc', 'حذف الإشعار');
+        assert.ok([...xml().matchAll(/<node\s+[^>]+>/g)].some(([node]) =>
+          node.includes('resource-id="android:id/message"') && node.includes('text="' + title + '"')),
+        'Confirm only the synthetic notification');
+        await capture(theme + '-notification-delete');
+        tap('text', 'إلغاء');
+        assert.ok(await notifications.findOne({ _id: id }));
+        tap('content-desc', 'حذف الإشعار');
+        assert.ok([...xml().matchAll(/<node\s+[^>]+>/g)].some(([node]) =>
+          node.includes('resource-id="android:id/message"') && node.includes('text="' + title + '"')),
+        'Confirm only the synthetic notification');
+        tap('text', 'حذف');
+        for (let attempt = 0; attempt < 12 && await notifications.findOne({ _id: id }); attempt++) await sleep(350);
+        assert.equal(await notifications.findOne({ _id: id }), null);
+      } finally {
+        await notifications.deleteOne({ _id: id });
+        await client.close();
+      }
+    });
     await verify(theme + '-account', async () => {
       await open('account');
       assert.match(xml(), /نشاطي في السوق/);
