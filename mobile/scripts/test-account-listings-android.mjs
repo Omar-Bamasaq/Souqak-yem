@@ -56,6 +56,22 @@ async function verify(name, verifyScreen) {
 try {
   for (const theme of ['light', 'dark']) {
     shell('cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
+    if (selected.includes(theme + '-quotes')) await verify(theme + '-quotes', async () => {
+      await open('market/quotes');
+      tap('content-desc', 'خيارات التصفية والترتيب');
+      assert.match(xml(), /الترتيب/);
+      await capture(theme + '-quote-filters');
+      tap('content-desc', 'إخفاء خيارات التصفية');
+      assert.doesNotMatch(xml(), /من تاريخ/);
+    });
+    if (selected.includes(theme + '-bookings')) await verify(theme + '-bookings', async () => {
+      await open('market/bookings');
+      tap('content-desc', 'تصفية الخدمات والترتيب');
+      assert.match(xml(), /نوع الخدمة/);
+      await capture(theme + '-booking-filters');
+      tap('content-desc', 'إخفاء الفلاتر');
+      assert.doesNotMatch(xml(), /أقل تقييم/);
+    });
     await verify(theme + '-account', async () => {
       await open('account');
       assert.match(xml(), /نشاطي في السوق/);
