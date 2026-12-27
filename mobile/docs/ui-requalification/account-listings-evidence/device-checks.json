@@ -1,0 +1,36 @@
+[
+  {
+    "name": "light-account",
+    "ok": true
+  },
+  {
+    "name": "light-edit",
+    "ok": true
+  },
+  {
+    "name": "light-composer",
+    "ok": true
+  },
+  {
+    "name": "dark-account",
+    "ok": true
+  },
+  {
+    "name": "dark-edit",
+    "ok": true
+  },
+  {
+    "name": "dark-composer",
+    "ok": true
+  },
+  {
+    "name": "light-wallet",
+    "ok": false,
+    "error": "Android did not return an accessibility tree for the screen."
+  },
+  {
+    "name": "dark-wallet",
+    "ok": false,
+    "error": "Android did not return an accessibility tree for the screen."
+  }
+]

@@ -20,8 +20,16 @@ async function open(path) {
   assert.ok(foreground?.includes(app));
 }
 function xml() {
-  shell('uiautomator', 'dump', '/data/local/tmp/souqak-listing-audit.xml');
-  return shell('cat', '/data/local/tmp/souqak-listing-audit.xml');
+  const target = '/data/local/tmp/souqak-listing-audit.xml';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      if (shell('uiautomator', 'dump', target).includes('dumped to')) return shell('cat', target);
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
+  }
+  throw new Error('Android did not return an accessibility tree for the screen.');
+
 }
 function tap(attribute, value) {
   const node = [...xml().matchAll(/<node\s+[^>]+>/g)].map(match => match[0])
@@ -56,6 +64,15 @@ try {
       await sleep(950);
       assert.match(xml(), /إعلاناتي/);
       await capture(theme + '-my-listings');
+    });
+    if (selected.includes(theme + '-wallet')) await verify(theme + '-wallet', async () => {
+      await open('market/wallet');
+      for (let attempt = 0; attempt < 4 && !xml().includes('content-desc="طلبات السحب"'); attempt++) {
+        shell('input', 'swipe', '550', '1800', '550', '900', '400');
+      }
+      tap('content-desc', 'طلبات السحب');
+      assert.match(xml(), /سجل المحفظة|لا توجد طلبات سحب/);
+      await capture(theme + '-wallet');
     });
     await verify(theme + '-edit', async () => {
       await open('market/my-listings');

@@ -48,7 +48,7 @@ export function MyAuctions() {
   }
   return <AppScreen standalone>
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">مزاداتي</AppText>
+    <AppText variant="title" accessibilityRole="header">مزاداتي</AppText>
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : !enabled ? <AppText>يلزم الاتصال ببيانات المزادات.</AppText> : <>
       {message ? <AppText accessibilityRole="alert">{message}</AppText> : null}
       <AppButton label="إنشاء مزاد" onPress={() => router.push('/market/auction-editor')} />
@@ -81,6 +81,8 @@ export function MyAuctions() {
             {pending && report !== id ? <AppButton label="الإبلاغ عن مشكلة" tone="secondary" disabled={disabled} onPress={() => { setReason(''); setReport(id); }} /> : null}
             {pending && report === id ? <>
               <AppInput label="تفاصيل المشكلة" value={reason} maxLength={1000} onChangeText={setReason} />
+              <AppButton label="إلغاء كتابة البلاغ" tone="secondary" disabled={disabled}
+                onPress={() => { setReport(''); setReason(''); }} />
               <AppButton label="إرسال البلاغ" disabled={disabled || reason.trim().length < 3} loading={busy === id} onPress={() => void mutate(id, 'report', reason.trim())} />
             </> : null}
             {label(item.disputeReason) ? <AppText>{label(item.disputeReason)}</AppText> : null}
