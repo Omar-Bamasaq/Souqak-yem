@@ -25,12 +25,10 @@
   },
   {
     "name": "light-wallet",
-    "ok": false,
-    "error": "Android did not return an accessibility tree for the screen."
+    "ok": true
   },
   {
     "name": "dark-wallet",
-    "ok": false,
-    "error": "Android did not return an accessibility tree for the screen."
+    "ok": true
   }
 ]
