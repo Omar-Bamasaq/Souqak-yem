@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { api } from '../../api/api';
 import { decodeCampaignSession, type AdministrativeCampaign, type CampaignEvent, type CampaignPlacement } from '../../api/administrative-campaigns';
 import { useAuth } from '../../auth/AuthProvider';
+import { useDataState } from '../../data/DataProvider';
 import { useScreenFocused } from '../../navigation/focus';
 import { localPerformance } from '../../performance/local-profile';
 
@@ -17,7 +18,10 @@ function getInstallation() {
   return installation ??= (async () => {
     const key = 'souqak-administrative-campaign-installation';
     const saved = await SecureStore.getItemAsync(key);
-    if (saved) return decodeCampaignSession({ id: saved });
+    if (saved) {
+      try { return decodeCampaignSession({ id: saved }); }
+      catch { await SecureStore.deleteItemAsync(key); }
+    }
     const id = await api.administrativeCampaignSession();
     await SecureStore.setItemAsync(key, id);
     return id;
@@ -26,6 +30,7 @@ function getInstallation() {
 
 export function useAdministrativeCampaigns(placementKey: CampaignPlacement, enabled = true, target?: { categoryId?: string; cityId?: string; governorateId?: string }) {
   const { state, session } = useAuth();
+  const { online } = useDataState();
   const focused = useScreenFocused();
   const page = useRef<string | null>(null);
   page.current ??= `native-${started}-${++nextPage}`;
@@ -34,9 +39,11 @@ export function useAdministrativeCampaigns(placementKey: CampaignPlacement, enab
   const categoryId = validId(target?.categoryId);
   const cityId = validId(target?.cityId);
   const governorateId = validId(target?.governorateId);
+  const active = enabled && focused && online !== false && !localPerformance &&
+    (state.kind === 'authenticated' || state.kind === 'guest') && (Platform.OS === 'android' || Platform.OS === 'ios');
   const query = useQuery({
     queryKey: [user ? 'private' : 'public', 'native', user, 'administrative-campaigns', placementKey, page.current, categoryId, cityId, governorateId],
-    enabled: enabled && focused && !localPerformance && (state.kind === 'authenticated' || state.kind === 'guest') && (Platform.OS === 'android' || Platform.OS === 'ios'),
+    enabled: active,
     refetchInterval: 60_000,
     retry: false,
     queryFn: async ({ signal }) => {
@@ -47,12 +54,12 @@ export function useAdministrativeCampaigns(placementKey: CampaignPlacement, enab
     },
   });
 
-  const sessionId = query.data?.sessionId;
+  const sessionId = active ? query.data?.sessionId : undefined;
   const event = useCallback(async (campaign: AdministrativeCampaign, eventType: CampaignEvent) => {
     if (!sessionId || campaign.expiresAt <= Date.now()) return false;
     const body = { sessionId, categoryId, eligibilityToken: campaign.token, eventId: `${sessionId}-${campaign.id}-${campaign.token.slice(-28)}-${eventType}`, eventType };
     return user ? session.read((token) => api.administrativeCampaignEvent(campaign.id, body, token)) : api.administrativeCampaignEvent(campaign.id, body);
   }, [categoryId, session, sessionId, user]);
 
-  return { ready: query.isFetched, campaigns: query.isError ? [] : (query.data?.campaigns ?? []).filter(({ expiresAt }) => expiresAt > Date.now()), event };
+  return { ready: query.isFetched, campaigns: !active || query.isError ? [] : (query.data?.campaigns ?? []).filter(({ expiresAt }) => expiresAt > Date.now()), event };
 }

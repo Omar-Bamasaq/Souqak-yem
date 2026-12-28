@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { api } from '../src/api/api';
+import { useState } from 'react';
 import { AppButton } from '../src/components/AppButton';
 import { AppCard } from '../src/components/AppCard';
 import { AppScreen } from '../src/components/AppScreen';
 import { AppText } from '../src/components/AppText';
 import content from '../src/features/account/guide-content.json';
+import { useBrokerageAvailability } from '../src/features/marketplace/brokerageAvailability';
 
 const labels = { buyer: 'أنا مشترٍ', seller: 'أنا بائع', reseller: 'أنا مسوق' };
 const audiences = ['buyer', 'seller', 'reseller'] as const;
@@ -13,14 +13,8 @@ const audiences = ['buyer', 'seller', 'reseller'] as const;
 export default function HowItWorks() {
   const router = useRouter();
   const [active, setActive] = useState<keyof typeof content>('buyer');
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
-    const request = new AbortController();
-    api.brokerageEnabled(request.signal).then((available) => {
-      if (!request.signal.aborted) setEnabled(available);
-    }).catch(() => {});
-    return () => request.abort();
-  }, []);
+  const availability = useBrokerageAvailability();
+  const enabled = !availability.offline && availability.isSuccess && availability.data;
   const guide = content[enabled ? active : active === 'reseller' ? 'buyer' : active];
 
   return (

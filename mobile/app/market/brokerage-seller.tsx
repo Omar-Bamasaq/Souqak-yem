@@ -10,6 +10,7 @@ import { AppOptionPicker } from '../../src/components/AppOptionPicker';
 import { AppScreen } from '../../src/components/AppScreen';
 import { AppText } from '../../src/components/AppText';
 import { LoadingState } from '../../src/components/ScreenStates';
+import { useBrokerageAvailability } from '../../src/features/marketplace/brokerageAvailability';
 
 const types = [{ id: 'AUTO_JOIN', name: 'انضمام تلقائي' }, { id: 'MANUAL_APPROVAL', name: 'موافقة يدوية' }, { id: 'SINGLE_BROKER', name: 'وسيط واحد' }, { id: 'LIMITED', name: 'عدد محدود' }];
 const rewards = [{ id: 'FIXED', name: 'مبلغ ثابت' }, { id: 'PERCENTAGE', name: 'نسبة مئوية' }];
@@ -21,7 +22,8 @@ const nested = (value: unknown): Row => value && typeof value === 'object' ? val
 
 export default function SellerBrokerage() {
   const { state } = useAuth();
-  const availability = useQuery({ queryKey: ['brokerage-availability'], queryFn: ({ signal }) => api.brokerageEnabled(signal) });
+  const availability = useBrokerageAvailability();
+  if (availability.offline) return <AppScreen><AppText>اتصل بالإنترنت للتحقق من إتاحة الوساطة.</AppText></AppScreen>;
   if (availability.isPending || state.kind === 'checking') return <AppScreen><LoadingState /></AppScreen>;
   if (availability.isError) return <AppScreen><AppButton label="أعد التحقق من الإتاحة" onPress={() => void availability.refetch()} /></AppScreen>;
   if (!availability.data || state.kind !== 'authenticated' || !state.user.canManageListingPublication) return <AppScreen><AppText>إدارة حملات الوساطة غير متاحة حاليًا.</AppText></AppScreen>;

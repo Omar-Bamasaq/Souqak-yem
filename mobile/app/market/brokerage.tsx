@@ -13,6 +13,7 @@ import { AppOptionPicker } from '../../src/components/AppOptionPicker';
 import { AppScreen } from '../../src/components/AppScreen';
 import { AppText } from '../../src/components/AppText';
 import { LoadingState } from '../../src/components/ScreenStates';
+import { useBrokerageAvailability } from '../../src/features/marketplace/brokerageAvailability';
 
 const tabs = {
   'campaigns': 'حملات الوساطة', 'memberships/my': 'عضوياتي', 'deals/my': 'صفقاتي',
@@ -33,7 +34,8 @@ const stateLabels: Record<string, string> = {
 export default function BrokerageScreen() {
   const router = useRouter();
   const { state } = useAuth();
-  const status = useQuery({ queryKey: ['brokerage-availability'], queryFn: ({ signal }) => api.brokerageEnabled(signal), staleTime: 0 });
+  const status = useBrokerageAvailability();
+  if (status.offline) return <AppScreen><AppText>اتصل بالإنترنت للتحقق من إتاحة الوساطة.</AppText></AppScreen>;
   if (status.isPending || state.kind === 'checking') return <AppScreen><LoadingState /></AppScreen>;
   if (status.isError) return <AppScreen><AppButton label="أعد التحقق من إتاحة الوساطة" onPress={() => void status.refetch()} /></AppScreen>;
   if (!status.data) return <AppScreen><AppText>الوساطة غير متاحة حاليًا.</AppText></AppScreen>;
