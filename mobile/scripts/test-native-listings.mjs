@@ -50,6 +50,7 @@ test('personal listing actions retain owner and seller authorization', async (t)
   const sold = await Promise.allSettled([api.ownAdAction(id, 'sold', seller.accessToken), api.ownAdAction(id, 'sold', seller.accessToken)]);
   assert.equal(sold.filter((value) => value.status === 'fulfilled').length, 2);
   assert.equal((await ads.findOne({ _id: adId })).status, 'sold');
+  await assert.rejects(api.ownAdAction(id, 'republish', seller.accessToken), { status: 409 });
   await api.ownAdAction(id, 'archive', seller.accessToken);
   assert.equal((await api.ownAds('', seller.accessToken)).find((item) => item.id === id)?.archived, true);
   await api.ownAdAction(id, 'delete', seller.accessToken);
@@ -60,19 +61,23 @@ test('personal listing actions retain owner and seller authorization', async (t)
   await ads.insertOne({ ...listing, _id: linkedAd, userId, storeProfileId: null, status: 'approved', adType: 'sell' });
   const csrf = 'isolated-linked-sale-csrf';
   const jwt = require('jsonwebtoken').sign({ id: String(userId) }, access, { algorithm: 'HS256', expiresIn: '5m' });
-  const mark = (price = 1000) => fetch(`${profile.origin}/api/ads/${linkedAd}/mark-sold`, {
+  const mark = (price = 1000, buyerType = 'DIRECT') => fetch(`${profile.origin}/api/ads/${linkedAd}/mark-sold`, {
     method: 'PATCH',
     headers: { Authorization: 'Bearer ' + jwt, Cookie: 'csrfToken=' + csrf, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ buyerId, buyerType: 'DIRECT', price, currency: 'SAR' })
+    body: JSON.stringify({ buyerId, buyerType, price, currency: 'SAR' })
   });
   assert.equal((await mark()).status, 409);
   const thread = await api.openConversation(String(linkedAd), member.accessToken);
+  assert.deepEqual((await api.ownAdSaleBuyers(String(linkedAd), seller.accessToken)).map(({ id }) => id), [String(buyerId)]);
+  await assert.rejects(api.ownAdSaleBuyers(String(linkedAd), member.accessToken), { status: 403 });
+  assert.equal((await mark(1000, 'SECURE')).status, 409);
   const replies = await Promise.all([mark(), mark()]);
   assert.ok(replies.every(({ status }) => status === 200));
   const [first, second] = await Promise.all(replies.map((reply) => reply.json()));
   assert.equal(first.ad.soldAt, second.ad.soldAt);
   assert.equal(Object.hasOwn(first.ad, 'directSaleTerms'), false);
   assert.equal((await mark(2000)).status, 409);
+  await api.ownAdAction(String(linkedAd), 'sold', seller.accessToken, undefined, String(buyerId));
   await assert.rejects(api.closeConversationSale(thread, 1000, 'SAR', seller.accessToken), { status: 409 });
   assert.equal((await ads.findOne({ _id: linkedAd })).directSaleTerms.price, 1000);
   assert.equal(await db.db().collection('commissions').countDocuments({ adId: linkedAd }), 0);

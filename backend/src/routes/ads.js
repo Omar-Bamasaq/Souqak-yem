@@ -1067,7 +1067,8 @@ export async function closeAd(req, res) {
     if (reason === "sold" || reason === "sold_out") {
       if (req.nativeAccount && ad.storeProfileId) return res.status(409).json({ error: "حالة الإعلان لا تسمح بتسجيل البيع." });
       const sale = await completeListingSale({
-        adId: ad._id, sellerId: req.user.id, price: req.body.price, currency: req.body.currency
+        adId: ad._id, sellerId: req.user.id, price: req.body.price, currency: req.body.currency,
+        buyerId: req.body.buyerId, buyerType: req.body.buyerId ? "DIRECT" : null
       });
       const { directSaleTerms, ...publishedAd } = sale.ad.toObject();
       return res.json(publishedAd);
@@ -1911,16 +1912,25 @@ export async function republishAd(req, res) {
       }
     }
 
-    ad.status = status;
-    ad.scheduledPublishAt = scheduledPublishAt;
-    ad.publishedAt = publishedAt;
-    ad.expiresAt = publishedAt ? new Date(publishedAt.getTime() + 40 * 24 * 60 * 60 * 1000) : undefined;
-    ad.expireReminderSent = false;
-    await ad.save();
-    const updated = await Ad.findById(req.params.id)
+    const fields = { status, expireReminderSent: false };
+    const unset = {};
+    if (scheduledPublishAt) fields.scheduledPublishAt = scheduledPublishAt;
+    else unset.scheduledPublishAt = "";
+    if (publishedAt) {
+      fields.publishedAt = publishedAt;
+      fields.expiresAt = new Date(publishedAt.getTime() + 40 * 24 * 60 * 60 * 1000);
+    } else {
+      unset.publishedAt = "";
+      unset.expiresAt = "";
+    }
+    const updated = await Ad.findOneAndUpdate({
+      _id: ad._id, userId: req.user.id, sold: { $ne: true }, status: { $nin: ["sold", "SOLD"] },
+      directSaleTerms: { $exists: false }
+    }, { $set: fields, $unset: unset }, { returnDocument: "after" })
       .populate("governorateId", "name")
       .populate("cityId", "name")
       .lean();
+    if (!updated) return res.status(409).json({ error: "لا يمكن إعادة نشر إعلان مباع." });
     res.json(updated);
   } catch {
     res.status(500).json({ error: "Server error" });
@@ -2157,6 +2167,7 @@ router.patch(
   async (req, res) => {
     try {
       const { buyerId, buyerType, price, currency } = req.body;
+      if (buyerType === "SECURE") return res.status(409).json({ error: "يُعتمد البيع الآمن من خلال طلب الشراء الآمن." });
       const sale = await completeListingSale({
         adId: req.params.id, sellerId: req.user.id, buyerId, buyerType, price, currency
       });
@@ -2184,6 +2195,20 @@ router.patch(
   }
 );
 
+export async function listNativeSaleBuyers(req, res) {
+  const Conversation = (await import("../models/Conversation.js")).default;
+  const threads = await Conversation.find({
+    adId: req.params.id, participants: req.user.id, type: "DIRECT", mergedInto: null,
+    isDeletedByAdmin: { $ne: true }, isPermanentlyDeleted: { $ne: true }
+  }).populate({ path: "participants", select: "name phone email", match: { isDisabled: { $ne: true }, isDeleted: { $ne: true } } }).lean();
+  const buyers = new Map();
+  for (const { participants } of threads) {
+    const buyer = participants.find(({ _id }) => String(_id) !== String(req.user.id));
+    if (buyer) buyers.set(String(buyer._id), { id: buyer._id, name: buyer.name, contact: buyer.phone || buyer.email || "" });
+  }
+  return res.json([...buyers.values()]);
+}
+
 // Get potential buyers for an ad (participants in conversations)
 router.get(
   "/:id/potential-buyers",
@@ -2192,6 +2217,9 @@ router.get(
   validateParams(Joi.object({ id: Joi.string().length(24).hex().required() })),
   async (req, res) => {
     try {
+      if (!await Ad.exists({ _id: req.params.id, userId: req.user.id })) {
+        return res.status(404).json({ error: "الإعلان غير موجود" });
+      }
       const Conversation = (await import("../models/Conversation.js")).default;
       const conversations = await Conversation.find({
         adId: req.params.id,

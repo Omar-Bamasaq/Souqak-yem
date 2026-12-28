@@ -548,11 +548,21 @@ export function createApiClient({
     removeStoreProductImage: (type: DirectoryType, id: string, filename: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/store-owner/products/${id}/images/remove?storeType=${type}`, decodeListingEditor, signal, false, { bearer, body: { filename } })
       : Promise.reject(new ApiError('missing')),
-    ownAdAction: (id: string, action: 'archive' | 'republish' | 'delete' | 'sold', bearer: string, signal?: AbortSignal) => isPublicId(id)
+    ownAdSaleBuyers: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/listings/${id}/sale-buyers`, (value) => {
+        if (!Array.isArray(value)) throw new Error('Invalid buyers');
+        return value.flatMap((item) => {
+          const buyer = asRecord(item);
+          if (!isPublicId(buyer?.id) || typeof buyer?.name !== 'string') return [];
+          const contact = typeof buyer.contact === 'string' ? buyer.contact : '';
+          return [{ id: buyer.id, name: contact ? `${buyer.name} · ${contact}` : buyer.name }];
+        });
+      }, signal, false, { bearer }) : Promise.reject(new ApiError('missing')),
+    ownAdAction: (id: string, action: 'archive' | 'republish' | 'delete' | 'sold', bearer: string, signal?: AbortSignal, buyerId?: string) => isPublicId(id)
       ? read(`/api/auth/native/listings/${id}/${action}`, (value) => {
         if (action !== 'delete') { decodeOwnAd(value); return; }
         if (asRecord(value)?.ok !== true) throw new Error('Invalid deletion response');
-      }, signal, false, { bearer, body: {} }) : Promise.reject(new ApiError('missing')),
+      }, signal, false, { bearer, body: action === 'sold' && buyerId ? { buyerId } : {} }) : Promise.reject(new ApiError('missing')),
     nativeLogout: (refreshToken: string) =>
       read('/api/auth/native/logout', (value) => {
         if (value !== undefined) throw new Error('Expected no content');

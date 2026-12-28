@@ -29,7 +29,7 @@ export async function recordListingSale(input, session, { commissionEnabled = AD
   }
   if (!isSaleAdAvailable(ad)) throw saleError(409, "حالة الإعلان لا تسمح بتسجيل البيع.");
   if (buyerId && (String(buyerId) === String(sellerId) ||
-      !(await User.exists({ _id: buyerId, isDeleted: { $ne: true } }).session(session)))) {
+      !(await User.exists({ _id: buyerId, isDeleted: { $ne: true }, isDisabled: { $ne: true } }).session(session)))) {
     throw saleError(409, "المشتري غير متاح");
   }
   if (buyerId && !conversationId && !(await Conversation.exists({

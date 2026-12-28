@@ -45,7 +45,7 @@ import {
 import { phoneVerificationStatus, requestPhoneVerification, verifyPhone } from "./phoneVerification.js";
 import { favoriteStatus, listFavorites, toggleFavorite } from "./favorites.js";
 import {
-  adCommentLimit, adCreationPipeline, adEditingPipeline, adReportLimit, closeAd, deleteAd, listOwnAds,
+  adCommentLimit, adCreationPipeline, adEditingPipeline, adReportLimit, closeAd, deleteAd, listNativeSaleBuyers, listOwnAds,
   postNativeAdComment, readOwnAd, removeAdImage, reportAd, republishAd, trackNativeAdContact, validateAdComment, validateAdReport,
 } from "./ads.js";
 import {
@@ -445,8 +445,9 @@ router.post("/store-owner/products/:id/archive", requireSession, resourceId, req
 router.post("/listings/:id/archive", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing,
   (req, res) => { req.body.reason = "archive"; return closeAd(req, res); });
 router.post("/listings/:id/republish", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing, republishAd);
-router.post("/listings/:id/sold", requireSession, resourceId, emptyBody, requirePublicationRole, requireOwnListing, (req, res) => {
-  req.body = { reason: "sold" };
+router.get("/listings/:id/sale-buyers", requireSession, resourceId, requirePublicationRole, requireOwnListing, safe(listNativeSaleBuyers));
+router.post("/listings/:id/sold", requireSession, resourceId, body(z.strictObject({ buyerId: objectId.optional() })), requirePublicationRole, requireOwnListing, (req, res) => {
+  req.body.reason = "sold";
   return closeAd(req, res);
 });
 router.post("/listings/:id/delete", requireSession, resourceId, emptyBody, requireOwnListing, deleteAd);

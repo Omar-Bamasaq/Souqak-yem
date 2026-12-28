@@ -8,6 +8,8 @@ import type { decodeOwnAd } from '../../api/marketplace';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppInput } from '../../components/AppInput';
 import { AppButton } from '../../components/AppButton';
+import { AppModal } from '../../components/AppModal';
+import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -46,19 +48,26 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
   const [pending, setPending] = useState<string>();
   const submitting = useRef(false);
   const [error, setError] = useState('');
+  const [sale, setSale] = useState<Listing | null>(null);
+  const [buyerId, setBuyerId] = useState('');
   const queryKey = ['private', 'native', userId, 'own-listings'];
   const query = useQuery({
     queryKey: [...queryKey, status], enabled: online !== false,
     queryFn: ({ signal }) => session.read((token) => api.ownAds(status, token, signal)),
   });
+  const buyers = useQuery({
+    queryKey: [...queryKey, 'sale-buyers', sale?.id], enabled: !!sale && online !== false,
+    queryFn: ({ signal }) => session.read((token) => api.ownAdSaleBuyers(sale?.id ?? '', token, signal)),
+  });
 
-  async function change(item: Listing, operation: Operation) {
+  async function change(item: Listing, operation: Operation, buyer?: string) {
     if (submitting.current || online === false) return;
     submitting.current = true;
     setPending(item.id);
     setError('');
     try {
-      await session.mutate((token, signal) => api.ownAdAction(item.id, operation, token, signal));
+      await session.mutate((token, signal) => api.ownAdAction(item.id, operation, token, signal, buyer));
+      if (operation === 'sold') setSale(null);
       await client.invalidateQueries({ queryKey });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'تعذّر تحديث الإعلان.');
@@ -114,7 +123,11 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
             {!item.sold && !item.archived && item.status === 'approved' && <AppButton label="ترويج الإعلان" tone="secondary" disabled={disabled}
               onPress={() => router.push({ pathname: '/market/promotions', params: { ad: item.id } })} />}
             {publication && item.adType === 'sell' && item.status === 'approved' && !item.archived && !item.sold &&
-              <AppButton label="تم البيع" tone="secondary" disabled={disabled} onPress={() => confirm(item, 'sold')} />}
+              <AppButton label="تم البيع" tone="secondary" disabled={disabled} onPress={() => {
+                setError('');
+                setBuyerId('');
+                setSale(item);
+              }} />}
             {!item.sold && !item.archived && <AppButton label="تعديل" tone="secondary" disabled={disabled}
               onPress={() => router.push({ pathname: '/market/edit-listing/[id]', params: { id: item.id } })} />}
             {publication && !item.archived && (item.status === 'approved' || item.sold) &&
@@ -125,6 +138,20 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
           </View>
         </View>;
       }} />
+    {sale && <AppModal open title="تسجيل البيع" onClose={() => { if (!pending) { setSale(null); setError(''); } }}>
+      <AppText variant="subtitle">{sale.title}</AppText>
+      {online === false ? <AppText>اتصل بالإنترنت للتحقق من المشترين.</AppText>
+        : buyers.isError ? <ErrorState title="تعذّر تحميل المشترين" description="أعد المحاولة قبل تسجيل البيع."
+          onRetry={() => void buyers.refetch()} />
+        : buyers.isPending ? <LoadingState />
+        : buyers.data.length > 0 ? <AppOptionPicker label="اختر المشتري" options={buyers.data} value={buyerId}
+          allowEmpty={false} disabled={!!pending} change={setBuyerId} />
+        : <AppText>لا توجد محادثات مع مشترين لهذا الإعلان. يمكنك تسجيل البيع دون تحديد مشترٍ.</AppText>}
+      {!!error && <AppText accessibilityRole="alert" color={colors.danger}>{error}</AppText>}
+      <AppButton label="تأكيد البيع" loading={!!pending}
+        disabled={online === false || !buyers.isSuccess || (buyers.data.length > 0 && !buyerId)}
+        onPress={() => void change(sale, 'sold', buyerId || undefined)} />
+    </AppModal>}
   </SafeAreaView>;
 }
 

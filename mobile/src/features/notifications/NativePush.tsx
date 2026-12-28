@@ -9,6 +9,8 @@ import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
 import { AppText } from '../../components/AppText';
+import { useDataState } from '../../data/DataProvider';
+import { useScreenFocused } from '../../navigation/focus';
 
 const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
 const supported = typeof projectId === 'string' && (Platform.OS === 'android' || Platform.OS === 'ios');
@@ -33,12 +35,16 @@ export function NativePushResponse() {
 
 export function NativePushPreferences({ userId }: { userId: string }) {
   const { session } = useAuth();
+  const { online } = useDataState();
+  const focused = useScreenFocused();
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const config = useQuery({ queryKey: ['private', 'native', userId, 'push-config'], enabled: supported,
-    queryFn: ({ signal }) => session.read((token) => api.nativePushConfig(token, signal)), retry: false });
-  if (!supported || !config.data) return null;
+  const active = supported && focused && online !== false;
+  const config = useQuery({ queryKey: ['private', 'native', userId, 'push-config'], enabled: active,
+    queryFn: ({ signal }) => session.read((token) => api.nativePushConfig(token, signal)),
+    refetchInterval: active ? 60_000 : false, retry: false });
+  if (!active || !config.isSuccess || !config.data) return null;
 
   async function change(enable: boolean) {
     if (lock.current) return;
