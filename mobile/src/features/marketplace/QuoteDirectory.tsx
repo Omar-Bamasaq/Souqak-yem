@@ -46,18 +46,21 @@ export function QuoteDirectory() {
   const privateKey = ['private', 'native', userId, 'quote-lists'];
   const enabled = online !== false;
   const listing = useQuery({ queryKey: [...key, filters, page], enabled: enabled && scope === 'public', queryFn: ({ signal }) => api.quotes({ ...filters, page: String(page) }, signal) });
-  const personal = useQuery({ queryKey: [...privateKey, scope === 'own' ? 'own' : 'offers'], enabled: enabled && !!userId,
-    queryFn: ({ signal }) => session.read((token) => api.ownQuotes(scope !== 'own', token, signal)) });
+  const own = useQuery({ queryKey: [...privateKey, 'own'], enabled: enabled && !!userId && scope === 'own',
+    queryFn: ({ signal }) => session.read((token) => api.ownQuotes(false, token, signal)) });
   const areas = useQuery({ queryKey: [...key, 'areas'], enabled, queryFn: ({ signal }) => api.governorates(signal) });
   const cities = useQuery({ queryKey: [...key, 'cities', form.governorateId], enabled: enabled && !!form.governorateId, queryFn: ({ signal }) => api.cities(form.governorateId, signal) });
   const categories = useQuery({ queryKey: [...key, 'categories'], enabled, queryFn: ({ signal }) => api.categories(signal) });
+  const failedFilters = [areas, cities, categories].filter((query) => query.isError);
   const detail = useQuery({ queryKey: [userId ? 'private' : 'public', 'native', userId, 'quote', selected], enabled: enabled && !!selected,
     queryFn: ({ signal }) => userId ? session.read((token) => api.quote(selected, signal, token)) : api.quote(selected, signal) });
   const item = detail.data;
-  const personalOffers = useQuery({ queryKey: [...privateKey, 'offers'], enabled: enabled && !!userId && !!selected && scope === 'own',
+  const personalOffers = useQuery({ queryKey: [...privateKey, 'offers'],
+    enabled: enabled && !!userId && (scope === 'offers' || (!!item && !item.isOwner)),
     queryFn: ({ signal }) => session.read((token) => api.ownQuotes(true, token, signal)) });
-  const mine = (scope === 'own' ? personalOffers.data : personal.data)?.find((row) => row._id === selected);
+  const mine = personalOffers.data?.find((row) => row._id === selected);
   const offers = Array.isArray(item?.offers) && item.isOwner ? records(item.offers) : Array.isArray(mine?.offers) ? records(mine.offers) : [];
+  const personal = scope === 'own' ? own : personalOffers;
   const visible = scope === 'public' ? listing.data?.items : userId ? personal.data : undefined;
   function select(id: string) { setSelected(id); setOffer(newOffer); setError(''); setSent(false); setReport(''); }
   async function run(action: () => Promise<unknown>) {
@@ -103,6 +106,8 @@ export function QuoteDirectory() {
     <AppButton label={advanced ? 'إخفاء خيارات التصفية' : 'خيارات التصفية والترتيب'} tone="secondary"
       icon="options-outline" onPress={() => setAdvanced((open) => !open)} />
     {advanced && <AppCard>
+      {failedFilters.length > 0 && <ErrorState title="تعذّر تحميل بعض الفلاتر" description="أعد تحميل خيارات القسم والموقع."
+        onRetry={() => void Promise.all(failedFilters.map((query) => query.refetch()))} />}
       <AppOptionPicker label="الحالة" value={form.status} options={statuses} change={(status) => setForm({ ...form, status })} />
       <AppOptionPicker label="الترتيب" value={form.sort} options={[{ id: 'newest', name: 'الأحدث' }, { id: 'oldest', name: 'الأقدم' }]} change={(sort) => setForm({ ...form, sort })} />
       <AppOptionPicker label="المحافظة" value={form.governorateId} options={areas.data ?? []} change={(governorateId) => setForm({ ...form, governorateId, cityId: '' })} />
@@ -154,7 +159,9 @@ export function QuoteDirectory() {
           </> : null}
           {item.isOwner && item.status === 'open' && item.moderationStatus === 'approved' ? <AppButton label="اختيار العرض" disabled={working} onPress={() => change({ offerId: label(row._id) }, 'اختيار العرض')} /> : null}
         </AppCard>)}
-        {item.status === 'open' && !item.isOwner ? userId ? sent || mine ? <AppText accessibilityRole="alert">تم إرسال عرضك.</AppText> : <>
+        {item.status === 'open' && !item.isOwner ? userId ? sent || mine ? <AppText accessibilityRole="alert">تم إرسال عرضك.</AppText>
+          : personalOffers.isError ? <ErrorState title="تعذر التحقق من عروضك" description="أعد تحميل عروضك قبل إرسال عرض جديد." onRetry={() => void personalOffers.refetch()} />
+          : personalOffers.data === undefined ? <LoadingState /> : <>
           <AppOptionPicker label="العملة" value={offer.currency} options={['YER_ADEN', 'YER_SANAA', 'SAR', 'USD'].map((id) => ({ id, name: id }))} change={(currency) => setOffer({ ...offer, currency })} />
           {([['price', 'السعر'], ['availableQuantity', 'الكمية المتاحة'], ['deliveryCost', 'تكلفة التوصيل'], ['validUntil', 'صالح حتى (YYYY-MM-DD)'], ['notes', 'ملاحظات']] as const).map(([key, title]) =>
             <AppInput key={key} label={title} value={offer[key]} onChangeText={(value) => setOffer({ ...offer, [key]: value })} />)}

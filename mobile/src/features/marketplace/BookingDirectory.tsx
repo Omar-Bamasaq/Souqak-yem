@@ -49,6 +49,7 @@ export function BookingDirectory() {
   const ratings = useQuery({ queryKey: [...privateKey, 'ratings'], enabled: enabled && !!userId,
     queryFn: ({ signal }) => session.read((token) => api.bookingRatings(token, signal)) });
   const typeOptions = (types.data ?? []).map((id) => ({ id, name: id }));
+  const failedOptions = [types, areas, cities].filter((query) => query.isError);
   async function rate(id: string, value: string) {
     if (!userId) { setSelected(null); router.push('/account'); return; }
     if (rating.current || !enabled || ratings.data?.[id]) return;
@@ -66,6 +67,8 @@ export function BookingDirectory() {
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
     <AppText variant="title" accessibilityRole="header">دليل الخدمات والحجوزات</AppText>
     <AppButton label="أضف خدمتك" onPress={() => userId ? setOpen(true) : router.push('/account')} />
+    {userId && mine.isError && <ErrorState title="تعذّر تحميل طلباتك" description="أعد المحاولة لمتابعة حالة طلبات المراجعة."
+      onRetry={() => void mine.refetch()} />}
     {!!mine.data?.length && <AppCard><AppText variant="subtitle">طلباتي</AppText>
       {mine.data.map((item) => <AppText key={item.id}>{item.name} · {statuses[item.status] ?? item.status}
         {item.status === 'rejected' && item.reason ? ' · ' + item.reason : ''}</AppText>)}
@@ -73,6 +76,8 @@ export function BookingDirectory() {
     <AppButton label={showFilters ? 'إخفاء الفلاتر' : 'تصفية الخدمات والترتيب'} tone="secondary"
       icon="options-outline" onPress={() => setShowFilters((visible) => !visible)} />
     {showFilters && <AppCard>
+      {failedOptions.length > 0 && <ErrorState title="تعذّر تحميل بعض الفلاتر" description="يمكنك إعادة تحميل خيارات الخدمة والموقع."
+        onRetry={() => void Promise.all(failedOptions.map((query) => query.refetch()))} />}
       <AppOptionPicker label="نوع الخدمة" options={typeOptions} value={filters.type}
         change={(type) => setFilters({ ...filters, type })} />
       <AppOptionPicker label="المحافظة" options={areas.data ?? []} value={filters.governorateId}
@@ -96,11 +101,14 @@ export function BookingDirectory() {
       <AdGallery images={service.images} title={service.name} />
       <AppText>{service.type} · {service.area}</AppText>
       <AppText>{service.location}</AppText>
+      <AppText>التقييم · {service.rating} / 5 ({service.count})</AppText>
       {!!service.note && <AppText>{service.note}</AppText>}
       {service.contacts.map((contact, index) => <AppButton key={index} label={contact.label + ' ' + (index + 1)}
         tone="secondary" onPress={() => void Linking.openURL(contact.url).catch(() => Alert.alert('تعذّر فتح وسيلة التواصل'))} />)}
       {!!service.point && <AppButton label="عرض على الخريطة" tone="secondary" onPress={() =>
         void Linking.openURL('geo:' + service.point + '?q=' + encodeURIComponent(service.point)).catch(() => Alert.alert('تعذّر فتح الخريطة'))} />}
+      {userId && ratings.isError && <ErrorState title="تعذّر تحميل تقييمك" description="أعد المحاولة للتحقق من تقييمك السابق."
+        onRetry={() => void ratings.refetch()} />}
       {ratings.data?.[service.id] ? <AppText>تقييمك · {ratings.data[service.id]} / 5</AppText> :
         <AppOptionPicker label="تقييم الخدمة" options={stars} allowEmpty={false} disabled={working || !enabled || (!!userId && !ratings.data)}
           change={(value) => Alert.alert('تأكيد التقييم', `إرسال تقييم ${value} من 5؟`, [
@@ -108,12 +116,15 @@ export function BookingDirectory() {
           ])} />}
       {!!message && <AppText accessibilityRole="alert">{message}</AppText>}
     </AppModal>}
-    {open && userId && <BookingForm key={userId} types={typeOptions} areas={areas.data ?? []} close={() => setOpen(false)}
+    {open && userId && <BookingForm key={userId} types={typeOptions} areas={areas.data ?? []}
+      retryOptions={types.isError || areas.isError ? () => void Promise.all([types, areas].filter((query) => query.isError).map((query) => query.refetch())) : undefined}
+      close={() => setOpen(false)}
       saved={() => { setOpen(false); void client.invalidateQueries({ queryKey: privateKey }); Alert.alert('أُرسلت الخدمة للمراجعة'); }} />}
   </AppScreen>;
 }
 
-function BookingForm({ types, areas, close, saved }: {
+function BookingForm({ types, areas, retryOptions, close, saved }: {
+  retryOptions?: () => void;
   types: { id: string; name: string }[]; areas: { id: string; name: string }[]; close: () => void; saved: () => void;
 }) {
   const { session } = useAuth();
@@ -164,6 +175,7 @@ function BookingForm({ types, areas, close, saved }: {
     finally { active.current = false; setBusy(false); }
   }
   return <AppModal open title="إضافة خدمة حجز" onClose={() => { if (!active.current) close(); }}>
+    {retryOptions && <ErrorState title="تعذّر تحميل خيارات الخدمة أو المحافظة" description="أعد تحميل الخيارات لإكمال الطلب." onRetry={retryOptions} />}
     {input('name', 'اسم الخدمة', 120)}
     <AppOptionPicker label="نوع الخدمة" options={types} value={form.type} allowEmpty={false} disabled={busy}
       change={(type) => setForm({ ...form, type })} />
@@ -171,6 +183,7 @@ function BookingForm({ types, areas, close, saved }: {
       change={(governorateId) => setForm({ ...form, governorateId, cityId: '' })} />
     <AppOptionPicker label="المدينة" options={cities.data ?? []} value={form.cityId} allowEmpty={false}
       disabled={busy || !form.governorateId} change={(cityId) => setForm({ ...form, cityId })} />
+    {cities.isError && <ErrorState title="تعذّر تحميل المدن" description="أعد تحميل مدن المحافظة المختارة." onRetry={() => void cities.refetch()} />}
     {input('location', 'العنوان', 300)}
     {input('lat', 'خط العرض، اختياري', 18)}
     {input('lng', 'خط الطول، اختياري', 18)}
