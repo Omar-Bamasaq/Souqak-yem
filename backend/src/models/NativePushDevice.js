@@ -5,6 +5,7 @@ const schema = new mongoose.Schema({
   sessionId: { type: String, required: true },
   token: { type: String, required: true, unique: true, select: false },
   platform: { type: String, enum: ["android", "ios"], required: true },
+  appVersion: { type: String, maxlength: 32, default: null },
   expiresAt: { type: Date, required: true }
 }, { timestamps: true });
 

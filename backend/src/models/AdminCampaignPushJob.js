@@ -5,6 +5,7 @@ const adminCampaignPushJobSchema = new mongoose.Schema(
     idempotencyKey: { type: String, required: true, immutable: true, maxlength: 128 },
     campaignId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaign", required: true, immutable: true },
     revisionId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminCampaignRevision", required: true, immutable: true },
+    placementKey: { type: String, enum: ["push.web", "push.native"], default: "push.web", immutable: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, immutable: true },
     scheduledAt: { type: Date, required: true, immutable: true },
     timezone: { type: String, enum: ["Asia/Aden"], default: "Asia/Aden", immutable: true },

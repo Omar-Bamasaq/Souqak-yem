@@ -106,6 +106,9 @@ export async function evaluateAdministrativeCampaignUserEligibility({
   placement,
   userId,
   subjectHash,
+  platform = "web",
+  os = null,
+  appVersion = null,
   now = new Date()
 }) {
   const context = await loadRequestContext({
@@ -115,9 +118,9 @@ export async function evaluateAdministrativeCampaignUserEligibility({
     cityId: null,
     governorateId: null,
     placement,
-    platform: "web",
-    os: null,
-    appVersion: null,
+    platform,
+    os,
+    appVersion,
     subjectHash,
     now
   });

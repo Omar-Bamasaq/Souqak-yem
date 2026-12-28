@@ -208,6 +208,11 @@ export default function AdminCampaignPush() {
                 ? "النقل الفعلي لإشعارات المتصفح مهيأ."
                 : "مزود إشعارات المتصفح غير مهيأ؛ الإرسال الفعلي متوقف."}
           </p>
+          {transportStatus?.native && <p className="mt-2 text-xs font-bold text-slate-500 dark:text-slate-400">
+            {transportStatus.native.mode === "local-mock" ? "إرسال التطبيق في وضع المحاكاة المحلية." :
+              transportStatus.native.configured ? "إرسال التطبيق مهيأ للحملات التي تستخدم مساحة إشعارات Native." :
+                "إرسال التطبيق الخارجي غير مهيأ."}
+          </p>}
         </div>
         <Link to="/admin/campaigns" className="min-h-10 rounded-xl border border-slate-200 px-4 py-2 text-center text-sm font-black dark:border-slate-700">
           إدارة الحملات
@@ -279,6 +284,7 @@ export default function AdminCampaignPush() {
                 <div>
                   <h3 className="font-black text-slate-900 dark:text-white">{job.campaign?.name || "حملة غير متاحة"}</h3>
                   <p className="mt-1 text-xs text-slate-500">{formatAdenDate(job.scheduledAt)} — توقيت صنعاء / عدن</p>
+                  {job.placementKey === "push.native" && <p className="mt-1 text-xs font-bold text-slate-500">قناة التطبيق</p>}
                 </div>
                 <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-black text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">{STATUS_LABELS[job.status] || job.status}</span>
               </div>

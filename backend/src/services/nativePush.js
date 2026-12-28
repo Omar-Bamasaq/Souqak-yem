@@ -8,13 +8,13 @@ export const expoPushToken = /^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{16,160}
 
 export async function registerNativePushDevice(req, res) {
   if (!nativePushAvailable()) return res.status(503).json({ code: "NATIVE_PUSH_UNAVAILABLE" });
-  const { token, platform } = req.body;
+  const { token, platform, appVersion } = req.body;
   const userId = req.user.id;
   const sessionId = req.nativeSessionId;
   const now = new Date();
   try {
     await NativePushDevice.findOneAndUpdate({ token, $or: [{ userId }, { expiresAt: { $lte: now } }] }, {
-      $set: { userId, sessionId, platform, expiresAt: new Date(now.getTime() + 30 * 86400_000) }
+      $set: { userId, sessionId, platform, appVersion: appVersion ?? null, expiresAt: new Date(now.getTime() + 30 * 86400_000) }
     }, { upsert: true, runValidators: true });
     return res.json({ enabled: true });
   } catch (error) {

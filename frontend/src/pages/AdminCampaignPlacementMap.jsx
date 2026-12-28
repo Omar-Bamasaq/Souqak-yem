@@ -103,7 +103,8 @@ export default function AdminCampaignPlacementMap() {
               <dl className="grid gap-3">
                 <div><dt className="text-[10px] font-black text-slate-400">حالة سجل المساحة</dt><dd className="mt-1 text-sm font-bold">{activePlacement.enabled ? "مفعلة لإعداد الحملات" : "متوقفة ولا يمكن اختيارها"}</dd></div>
                 <div><dt className="text-[10px] font-black text-slate-400">حالة الربط بالموقع أو التطبيق</dt><dd className="mt-1 text-sm font-bold">{
-                  platform === "native" ? "تكامل التطبيق مؤجل"
+                  activePlacement.key === "push.native" ? "تُدار من جدولة إشعارات التطبيق"
+                    : platform === "native" ? "مساحة عرض داخل التطبيق"
                     : activePlacement.client === "native" ? "هذه المساحة مخصصة للتطبيق"
                     : activePlacement.key === "web.session" ? "ربط بداية الجلسة مؤجل"
                     : activePlacement.key === "push.web" ? "تُدار من جدولة إشعارات المتصفح"
@@ -114,7 +115,7 @@ export default function AdminCampaignPlacementMap() {
                 <div><dt className="text-[10px] font-black text-slate-400">الحد الأقصى للعناصر</dt><dd className="mt-1 text-sm font-bold">{activePlacement.maxPerPage} لكل صفحة</dd></div>
                 <div><dt className="text-[10px] font-black text-slate-400">المفتاح الداخلي</dt><dd dir="ltr" className="mt-1 break-all text-xs font-mono text-slate-500">{activePlacement.key}</dd></div>
               </dl>
-              {activePlacement.key === "push.web" && canReadCampaigns && <Link to="/admin/campaigns/push" className="inline-flex min-h-11 items-center text-sm font-black text-blue-700 dark:text-blue-300">إدارة إشعارات الحملات</Link>}
+              {["push.web", "push.native"].includes(activePlacement.key) && canReadCampaigns && <Link to="/admin/campaigns/push" className="inline-flex min-h-11 items-center text-sm font-black text-blue-700 dark:text-blue-300">إدارة إشعارات الحملات</Link>}
               {activePlacement.key !== "push.web" && canWriteCampaigns && <button type="button" disabled={!activePlacement.enabled || (activePlacement.client !== "both" && activePlacement.client !== platform)} onClick={() => navigate(`/admin/campaigns/new?placement=${encodeURIComponent(activePlacement.key)}`)} className="min-h-11 w-full rounded-xl bg-blue-600 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50">إنشاء حملة في هذه المساحة</button>}
             </div>
           ) : (

@@ -234,6 +234,7 @@ const userSchema = new mongoose.Schema(
       enabled: { type: Boolean, default: false },
       updatedAt: { type: Date, default: null }
     },
+    nativeCampaignPushConsent: { type: Boolean, default: false },
     pushSubscriptions: [
       {
         endpoint: { type: String, required: true },

@@ -62,6 +62,7 @@ import { uploadMessageImages } from "../middleware/upload.js";
 import { nativeBrokerage } from "./brokerage.js";
 import { nativeAdministrativeCampaigns } from "./campaigns.js";
 import { expoPushToken, nativePushAvailable, registerNativePushDevice, unregisterNativePushDevice } from "../services/nativePush.js";
+import { recordAdministrativeCampaignPushClick } from "../services/adminCampaignPush.js";
 import { deleteSupportConversation, readSupportAttachment, readSupportFaqs, readSupportMessages, sendSupportMessage } from "./support.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import {
@@ -191,11 +192,25 @@ const requireSession = safe(async (req, res, next) => {
 });
 
 router.get("/me", requireSession, (req, res) => res.json({ user: profile(req.account) }));
-router.get("/push/config", requireSession, (_req, res) => res.json({ available: nativePushAvailable() }));
+router.get("/push/config", requireSession, (req, res) => res.json({
+  available: nativePushAvailable(), campaignConsent: req.account.nativeCampaignPushConsent === true
+}));
+router.post("/push/campaign-consent", requireSession, limit(6, 60_000), body(z.strictObject({ enabled: z.boolean() })),
+  safe(async (req, res) => {
+    if (req.body.enabled && !nativePushAvailable()) return fail(res, 503, "NATIVE_PUSH_UNAVAILABLE");
+    await User.updateOne({ _id: req.user.id }, { $set: { nativeCampaignPushConsent: req.body.enabled } });
+    return res.json({ enabled: req.body.enabled });
+  }));
 router.post("/push/register", requireSession, limit(6, 60_000),
-  body(z.strictObject({ token: z.string().regex(expoPushToken), platform: z.enum(["android", "ios"]) })), safe(registerNativePushDevice));
+  body(z.strictObject({ token: z.string().regex(expoPushToken), platform: z.enum(["android", "ios"]),
+    appVersion: z.string().regex(/^\d+\.\d+\.\d+(?:[-+][a-z\d.-]+)?$/i).max(32).optional()
+  })), safe(registerNativePushDevice));
 router.post("/push/unregister", requireSession, limit(6, 60_000),
   body(z.strictObject({})), safe(unregisterNativePushDevice));
+router.post("/push/campaign-click", requireSession, limit(30, 60_000),
+  body(z.strictObject({ jobId: z.string().regex(/^[a-f\d]{24}$/i) })), safe(async (req, res) => {
+    res.json(await recordAdministrativeCampaignPushClick({ jobId: req.body.jobId, userId: req.user.id, platform: "native" }));
+  }));
 router.use("/brokerage", requireSession, nativeBrokerage);
 router.use("/administrative-campaigns", limit(60, 60_000), (req, res, next) => {
   req.nativeCampaign = true;

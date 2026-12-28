@@ -3,6 +3,7 @@ import test from "node:test";
 import NativePushDevice from "../src/models/NativePushDevice.js";
 import NativePushReceipt from "../src/models/NativePushReceipt.js";
 import { checkNativePushReceipts, recordNativePushTicket } from "../src/services/nativePushReceipts.js";
+import { sendAdministrativeCampaignNativePush } from "../src/services/adminCampaignPushTransport.js";
 import { expoPushToken, registerNativePushDevice } from "../src/services/nativePush.js";
 
 test("Native Push registration requires configuration and never reassigns a live token to a different account", async (t) => {
@@ -36,6 +37,29 @@ test("Native Push registration requires configuration and never reassigns a live
   assert.equal((await registerNativePushDevice(req, res)).code, "NATIVE_PUSH_DEVICE_IN_USE");
   assert.equal(res.statusCode, 409);
   assert.equal(update.mock.callCount(), 1);
+});
+
+test("Native administrative transport retries explicit throttling and retains ambiguous delivery without resending", async (t) => {
+  const config = { NATIVE_PUSH_ENABLED: "true", EXPO_PUSH_ACCESS_TOKEN: "synthetic-placeholder", ADMIN_CAMPAIGN_PUSH_TRANSPORT: "expo" };
+  for (const [key, value] of Object.entries(config)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+  }
+  const device = { _id: "device", token: "ExpoPushToken[isolated_campaign_token]", sessionId: "session", updatedAt: new Date() };
+  const payload = { title: "Test", body: "Local", data: { url: "/account" } };
+  const send = (transport) => sendAdministrativeCampaignNativePush(device, payload, transport);
+  assert.equal((await send(async () => new Response(null, { status: 429 }))).status, "retryable");
+  assert.equal((await send(async () => new Response(null, { status: 503 }))).status, "unknown");
+  assert.equal((await send(async () => { throw new Error("Lost connection"); })).status, "unknown");
+  const receipts = t.mock.method(NativePushReceipt, "updateOne", async () => {});
+  const accepted = await send(async (url, request) => {
+    assert.match(url, /push\/send$/);
+    assert.equal(JSON.parse(request.body)[0].data.destination, "notifications");
+    return new Response(JSON.stringify({ data: [{ status: "ok", id: "synthetic-campaign-ticket" }] }));
+  });
+  assert.equal(accepted.status, "accepted");
+  assert.equal(receipts.mock.calls[0].arguments[0].ticketId, "synthetic-campaign-ticket");
 });
 
 test("Expo receipt polling retries missing results and revokes only the registration that was rejected", async (t) => {

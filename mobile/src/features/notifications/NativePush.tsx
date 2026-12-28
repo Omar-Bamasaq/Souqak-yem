@@ -11,25 +11,31 @@ import { AppCard } from '../../components/AppCard';
 import { AppText } from '../../components/AppText';
 import { useDataState } from '../../data/DataProvider';
 import { useScreenFocused } from '../../navigation/focus';
+import { campaignDestination } from '../marketplace/campaignDestination';
 
 const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
 const supported = typeof projectId === 'string' && (Platform.OS === 'android' || Platform.OS === 'ios');
 
 export function NativePushResponse() {
   const router = useRouter();
-  const { state } = useAuth();
+  const { state, session } = useAuth();
   useEffect(() => {
     if (!supported || state.kind !== 'authenticated') return;
     let active = true;
     function open(response: Notifications.NotificationResponse | null) {
       if (!active || response?.notification.request.content.data?.destination !== 'notifications') return;
+      const { campaignPush: campaign, url } = response.notification.request.content.data;
+      const jobId = campaign && typeof campaign === 'object' && 'jobId' in campaign ? campaign.jobId : undefined;
+      if (typeof jobId === 'string' && /^[a-f\d]{24}$/i.test(jobId)) {
+        void session.read((token) => api.nativeCampaignPushClick(jobId, token)).catch(() => {});
+      }
       void Notifications.clearLastNotificationResponseAsync().catch(() => {});
-      router.push('/market/notifications');
+      router.push(campaign ? campaignDestination(url) ?? '/market/notifications' : '/market/notifications');
     }
     const listener = Notifications.addNotificationResponseReceivedListener(open);
     void Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
     return () => { active = false; listener.remove(); };
-  }, [router, state.kind]);
+  }, [router, session, state.kind]);
   return null;
 }
 
@@ -44,7 +50,21 @@ export function NativePushPreferences({ userId }: { userId: string }) {
   const config = useQuery({ queryKey: ['private', 'native', userId, 'push-config'], enabled: active,
     queryFn: ({ signal }) => session.read((token) => api.nativePushConfig(token, signal)),
     refetchInterval: active ? 60_000 : false, retry: false });
-  if (!active || !config.isSuccess || !config.data) return null;
+  if (!active || !config.isSuccess || (!config.data.available && !config.data.campaignConsent)) return null;
+
+  async function changeCampaignConsent(enabled: boolean) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      const confirmed = await session.mutate((token, signal) => api.nativeCampaignPushConsent(enabled, token, signal));
+      if (!confirmed) throw new Error('Unexpected consent response');
+      await config.refetch();
+      setNotice(enabled ? 'تم تفعيل موافقتك على إشعارات الحملات في التطبيق.' : 'أوقفت إشعارات الحملات في التطبيق.');
+    } catch { setNotice('تعذر تحديث الموافقة. حاول مرة أخرى.'); }
+    finally { lock.current = false; setBusy(false); }
+  }
 
   async function change(enable: boolean) {
     if (lock.current) return;
@@ -60,7 +80,7 @@ export function NativePushPreferences({ userId }: { userId: string }) {
         const permission = current.granted ? current : await Notifications.requestPermissionsAsync();
         if (!permission.granted) { setNotice('يلزم السماح بإشعارات سوقك من إعدادات الهاتف.'); return; }
         const device = await Notifications.getExpoPushTokenAsync({ projectId });
-        const registered = await session.mutate((token, signal) => api.registerNativePush(device.data, Platform.OS as 'android' | 'ios', token, signal));
+        const registered = await session.mutate((token, signal) => api.registerNativePush(device.data, Platform.OS as 'android' | 'ios', token, signal, Constants.expoConfig?.version));
         setNotice(registered ? 'فُعّلت إشعارات هذا الجهاز.' : 'تعذّر تفعيل إشعارات الجهاز.');
       } else {
         const disabled = await session.mutate((token, signal) => api.unregisterNativePush(token, signal));
@@ -71,8 +91,10 @@ export function NativePushPreferences({ userId }: { userId: string }) {
   }
 
   return <AppCard>
-    <AppButton label="تفعيل إشعارات هذا الجهاز" onPress={() => void change(true)} disabled={busy} />
-    <AppButton label="إيقاف إشعارات هذا الجهاز" tone="secondary" onPress={() => void change(false)} disabled={busy} />
+    {config.data.available && <AppButton label="تفعيل إشعارات هذا الجهاز" onPress={() => void change(true)} disabled={busy} />}
+    {config.data.available && <AppButton label="إيقاف إشعارات هذا الجهاز" tone="secondary" onPress={() => void change(false)} disabled={busy} />}
+    <AppButton label={config.data.campaignConsent ? 'إيقاف إشعارات الحملات في التطبيق' : 'السماح بإشعارات الحملات في التطبيق'}
+      tone="secondary" disabled={busy} onPress={() => void changeCampaignConsent(!config.data.campaignConsent)} />
     {!!notice && <AppText accessibilityRole="alert">{notice}</AppText>}
   </AppCard>;
 }

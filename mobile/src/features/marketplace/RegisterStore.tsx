@@ -91,6 +91,9 @@ export function RegisterStore() {
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : !enabled ? <AppText>يلزم الاتصال لتسجيل النشاط.</AppText> :
       owner.isPending || options.isPending ? <LoadingState /> : owner.isError || options.isError ? <ErrorState title="تعذر تحميل بيانات التسجيل" description="حاول مرة أخرى." onRetry={() => void Promise.all([owner.refetch(), options.refetch()])} /> :
         owner.data && !rejected ? <AppButton label="متابعة النشاط الحالي" onPress={() => router.replace({ pathname: '/market/my-store', params: { type } })} /> : <>
+      {drafts.isError && <ErrorState title="تعذّر تحميل مسودة التسجيل"
+        description="أعد تحميل المسودة قبل حفظ التسجيل أو إرساله."
+        onRetry={() => void drafts.refetch()} />}
       {currentDraft ? <AppButton label="استئناف المسودة" tone="secondary" disabled={busy} onPress={() => {
         const data = asRecord(currentDraft.data);
         setDraftId(label(currentDraft._id)); setPlanId(label(currentDraft.planId));
@@ -133,8 +136,8 @@ export function RegisterStore() {
         })} />
       </AppCard> : null}
       {feedback ? <AppText accessibilityRole="alert">{feedback}</AppText> : null}
-      <AppButton label="حفظ المسودة" tone="secondary" disabled={!plan || busy} onPress={() => void run(() => save(false))} />
-      <AppButton label="إرسال التسجيل للمراجعة" loading={busy} disabled={!ready} onPress={() => void run(() => save(true))} />
+      <AppButton label="حفظ المسودة" tone="secondary" disabled={!plan || busy || !drafts.isSuccess} onPress={() => void run(() => save(false))} />
+      <AppButton label="إرسال التسجيل للمراجعة" loading={busy} disabled={!ready || !drafts.isSuccess} onPress={() => void run(() => save(true))} />
     </>}
   </AppScreen>;
 }

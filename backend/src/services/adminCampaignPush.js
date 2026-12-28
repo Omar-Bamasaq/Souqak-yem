@@ -7,6 +7,8 @@ import AdminCampaignPushFrequencyState from "../models/AdminCampaignPushFrequenc
 import AdminCampaignPushJob from "../models/AdminCampaignPushJob.js";
 import AdminCampaignPushRecipient from "../models/AdminCampaignPushRecipient.js";
 import AdminCampaignRevision from "../models/AdminCampaignRevision.js";
+import NativePushDevice from "../models/NativePushDevice.js";
+import { isAuthSessionActive } from "./authSessions.js";
 import StoreProfile from "../models/StoreProfile.js";
 import User from "../models/User.js";
 import { getAdministrativeCampaignRuleReferences } from "../utils/adminCampaignTargeting.js";
@@ -19,10 +21,30 @@ import { ensureMissingAdministrativeCampaignPlacements } from "./adminCampaignPl
 import {
   getAdministrativeCampaignPushTransportStatus,
   removeExpiredAdministrativeCampaignPushSubscriptions,
-  sendAdministrativeCampaignPushSubscription
+  sendAdministrativeCampaignPushSubscription,
+  sendAdministrativeCampaignNativePush
 } from "./adminCampaignPushTransport.js";
 
-const PLACEMENT_KEY = "push.web";
+const WEB_PUSH = "push.web";
+const NATIVE_PUSH = "push.native";
+const pushPlatform = (placementKey) => placementKey === NATIVE_PUSH ? "native" : "web";
+const pushConsentFilter = (placementKey) => placementKey === NATIVE_PUSH
+  ? { nativeCampaignPushConsent: true }
+  : { "campaignPushConsent.enabled": true, "pushSubscriptions.0": { $exists: true } };
+
+function availableNativeDevices(userIds, now) {
+  return NativePushDevice.find({ userId: { $in: userIds }, expiresAt: { $gt: now } })
+    .select("userId platform appVersion").sort({ updatedAt: -1 }).lean();
+}
+
+async function nativeSubscriptions(userId, now) {
+  const candidates = await NativePushDevice.find({ userId, expiresAt: { $gt: now } })
+    .select("+token").sort({ updatedAt: -1 }).limit(8).lean();
+  const active = await Promise.all(candidates.map(async (device) =>
+    await isAuthSessionActive(device.sessionId, userId, now) ? device : null));
+  return active.filter(Boolean);
+}
+
 const PAGE_SIZE = 50;
 const SEND_BATCH_SIZE = 10;
 const MAX_ATTEMPTS = 3;
@@ -63,24 +85,29 @@ function pushPayload(revision, { jobId = null, campaignId = null, test = false }
   };
 }
 
-async function getPublishedPushCampaign(campaignId, revisionId, eligibilityAt = new Date()) {
+async function getPublishedPushCampaign(campaignId, revisionId, eligibilityAt = new Date(), expectedPlacement) {
   assertObjectId(campaignId, "campaign ID");
   assertObjectId(revisionId, "campaign revision ID");
-  await ensureMissingAdministrativeCampaignPlacements([PLACEMENT_KEY]);
-  const [campaign, revision, placement] = await Promise.all([
+  const [campaign, revision] = await Promise.all([
     AdminCampaign.findById(campaignId).lean(),
-    AdminCampaignRevision.findById(revisionId).lean(),
-    AdminCampaignPlacement.findOne({ key: PLACEMENT_KEY, enabled: true }).lean()
+    AdminCampaignRevision.findById(revisionId).lean()
   ]);
+  const channels = (revision?.placements || []).filter((key) => key === WEB_PUSH || key === NATIVE_PUSH);
+  if (channels.length !== 1 || (expectedPlacement && channels[0] !== expectedPlacement)) {
+    throw new Error("Push campaign must have exactly one matching delivery placement");
+  }
+  const [placementKey] = channels;
+  const platform = pushPlatform(placementKey);
+  await ensureMissingAdministrativeCampaignPlacements([placementKey]);
+  const placement = await AdminCampaignPlacement.findOne({ key: placementKey, enabled: true }).lean();
   if (!campaign || !revision || !placement) throw new Error("Published push campaign is unavailable");
   if (campaign.type !== "push" || revision.campaignType !== "push"
     || idString(campaign.currentRevisionId) !== idString(revision._id)
     || idString(revision.campaignId) !== idString(campaign._id)
     || !revision.publishedAt
-    || !revision.placements.includes(PLACEMENT_KEY)
     || placement.surface !== "push"
-    || !["web", "both"].includes(placement.channel)
-    || !["web", "both"].includes(placement.client)
+    || ![platform, "both"].includes(placement.channel)
+    || ![platform, "both"].includes(placement.client)
     || !placement.allowedTypes.includes("push")) {
     throw new Error("Only the current published push campaign revision can be sent");
   }
@@ -101,7 +128,7 @@ async function getPublishedPushCampaign(campaignId, revisionId, eligibilityAt = 
   if (["per_session", "once_per_app_version"].includes(revision.frequency?.mode)) {
     throw new Error("Push campaigns cannot use session- or app-version-based frequency limits");
   }
-  return { campaign, revision, placement };
+  return { campaign, revision, placement, placementKey, platform };
 }
 
 function getFrequencyKey(campaignId, subjectHash, bucket) {
@@ -210,16 +237,16 @@ async function getAudienceEventStates(users, revision, now) {
 }
 
 async function createRecipientSnapshotBatch(job, campaign, revision, placement, now) {
+  const platform = pushPlatform(placement.key);
   const users = await User.find({
     _id: job.cursorAfterUserId ? { $gt: job.cursorAfterUserId } : { $exists: true },
     isDisabled: { $ne: true },
     isDeleted: { $ne: true },
-    "campaignPushConsent.enabled": true,
-    "pushSubscriptions.0": { $exists: true }
+    ...pushConsentFilter(placement.key)
   })
     .sort({ _id: 1 })
     .limit(PAGE_SIZE)
-    .select("_id role createdAt lastSeen isVerifiedSeller verificationStatus pushSubscriptions campaignPushConsent")
+    .select("_id role createdAt lastSeen isVerifiedSeller verificationStatus")
     .lean();
   if (users.length === 0) {
     await AdminCampaignPushJob.updateOne(
@@ -230,9 +257,10 @@ async function createRecipientSnapshotBatch(job, campaign, revision, placement, 
   }
 
   const userIds = users.map(({ _id }) => _id);
-  const [stores, eventStates] = await Promise.all([
+  const [stores, eventStates, devices] = await Promise.all([
     StoreProfile.find({ userId: { $in: userIds }, status: "active" }).select("userId storeType").lean(),
-    getAudienceEventStates(users, revision, now)
+    getAudienceEventStates(users, revision, now),
+    platform === "native" ? availableNativeDevices(userIds, now) : []
   ]);
   const storeTypesByUser = new Map();
   for (const store of stores) {
@@ -242,10 +270,18 @@ async function createRecipientSnapshotBatch(job, campaign, revision, placement, 
     storeTypesByUser.set(key, storeTypes);
   }
 
+  const devicesByUser = new Map();
+  for (const device of devices) {
+    const id = idString(device.userId);
+    const registrations = devicesByUser.get(id) || [];
+    if (registrations.length < 8) registrations.push(device);
+    devicesByUser.set(id, registrations);
+  }
   const eligible = [];
   for (const user of users) {
     const subjectHash = administrativeCampaignUserSubjectHash(user._id);
-    const targeting = evaluateAdministrativeCampaignEligibility({
+    const registrations = platform === "native" ? devicesByUser.get(idString(user._id)) || [] : [null];
+    const targeted = registrations.some((device) => evaluateAdministrativeCampaignEligibility({
       campaign,
       revision,
       placement,
@@ -256,18 +292,18 @@ async function createRecipientSnapshotBatch(job, campaign, revision, placement, 
         categoryId: null,
         cityId: null,
         governorateId: null,
-        placementKey: PLACEMENT_KEY,
+        placementKey: placement.key,
         surface: "push",
-        platform: "web",
-        os: null,
-        appVersion: null,
+        platform,
+        os: device?.platform ?? null,
+        appVersion: device?.appVersion ?? null,
         subjectHash,
         now,
         ...(eventStates.get(subjectHash) || { seenCampaignIds: new Set(), clickedCampaignIds: new Set() })
       },
       now
-    });
-    if (targeting.eligible) eligible.push({ jobId: job._id, userId: user._id });
+    }).eligible);
+    if (targeted) eligible.push({ jobId: job._id, userId: user._id });
   }
 
   if (eligible.length > 0) {
@@ -307,7 +343,10 @@ async function createRecipientSnapshotBatch(job, campaign, revision, placement, 
 async function currentJobContext(job, now) {
   if (await isAdministrativeCampaignEmergencyActive()) return { error: "توقف الإرسال بسبب الإيقاف الطارئ للحملات." };
   try {
-    const context = await getPublishedPushCampaign(job.campaignId, job.revisionId, now);
+    const context = await getPublishedPushCampaign(job.campaignId, job.revisionId, now, job.placementKey || WEB_PUSH);
+    if (context.platform === "native" && !getAdministrativeCampaignPushTransportStatus("native").configured) {
+      return { error: "Native Push campaign transport is disabled" };
+    }
     return context;
   } catch (error) {
     return { error: error.message };
@@ -393,28 +432,29 @@ async function deliverRecipient(job, recipient, now) {
     await stopJob(job, context.error, now);
     return "stopped";
   }
-  const { campaign, revision, placement } = context;
+  const { campaign, revision, placement, platform } = context;
   const user = await User.findOne({
     _id: recipient.userId,
     isDisabled: { $ne: true },
     isDeleted: { $ne: true },
-    "campaignPushConsent.enabled": true,
-    "pushSubscriptions.0": { $exists: true }
-  }).select("_id pushSubscriptions campaignPushConsent").lean();
-  if (!user || user.campaignPushConsent?.enabled !== true || !user.pushSubscriptions?.length) {
+    ...pushConsentFilter(placement.key)
+  }).select("_id pushSubscriptions").lean();
+  const subscriptions = !user ? [] : platform === "native" ? await nativeSubscriptions(user._id, now) : user.pushSubscriptions ?? [];
+  if (!subscriptions.length) {
     await finishRecipient(job, recipient, "skipped", "consent_or_subscription_missing", now);
     return "skipped";
   }
   const subjectHash = administrativeCampaignUserSubjectHash(user._id);
-  const eligibility = await evaluateAdministrativeCampaignUserEligibility({
-    campaign,
-    revision,
-    placement,
-    userId: user._id,
-    subjectHash,
-    now
-  });
-  if (!eligibility.eligible) {
+  const eligibilityContext = { campaign, revision, placement, userId: user._id, subjectHash, platform, now };
+  const targets = platform === "web"
+    ? (await evaluateAdministrativeCampaignUserEligibility(eligibilityContext)).eligible ? subscriptions : []
+    : (await Promise.all(subscriptions.map(async (device) => {
+      const eligibility = await evaluateAdministrativeCampaignUserEligibility({
+        ...eligibilityContext, os: device.platform, appVersion: device.appVersion
+      });
+      return eligibility.eligible ? device : null;
+    }))).filter(Boolean);
+  if (!targets.length) {
     await finishRecipient(job, recipient, "skipped", "audience_no_longer_eligible", now);
     return "skipped";
   }
@@ -429,17 +469,26 @@ async function deliverRecipient(job, recipient, now) {
     { $set: { frequencyKey } }
   );
 
-  const results = await Promise.all(user.pushSubscriptions.map((subscription) =>
-    sendAdministrativeCampaignPushSubscription(subscription, pushPayload(revision, {
-      jobId: job._id,
-      campaignId: campaign._id
-    }))
-  ));
-  const expiredEndpoints = results
-    .map((result, index) => ({ result, endpoint: user.pushSubscriptions[index].endpoint }))
-    .filter(({ result }) => result.status === "expired")
-    .map(({ endpoint }) => endpoint);
-  await removeExpiredAdministrativeCampaignPushSubscriptions(user._id, expiredEndpoints);
+  if (platform === "native" && !(await AdminCampaignPushJob.exists({
+    _id: job._id, status: "processing", leaseOwner: job.leaseOwner
+  }))) {
+    await finishRecipient(job, { ...recipient, frequencyKey }, "skipped", "job_stopped_before_send", now);
+    return "stopped";
+  }
+  if (platform === "native" && !(await User.exists({
+    _id: recipient.userId, nativeCampaignPushConsent: true, isDisabled: { $ne: true }, isDeleted: { $ne: true }
+  }))) {
+    await finishRecipient(job, { ...recipient, frequencyKey }, "skipped", "consent_or_subscription_missing", now);
+    return "skipped";
+  }
+
+  const payload = pushPayload(revision, { jobId: job._id, campaignId: campaign._id });
+  const send = platform === "native" ? sendAdministrativeCampaignNativePush : sendAdministrativeCampaignPushSubscription;
+  const results = await Promise.all(targets.map((subscription) => send(subscription, payload)));
+  if (platform === "web") {
+    const expiredEndpoints = results.flatMap((result, index) => result.status === "expired" ? [targets[index].endpoint] : []);
+    await removeExpiredAdministrativeCampaignPushSubscriptions(user._id, expiredEndpoints);
+  }
 
   if (results.some(({ status }) => status === "accepted")) {
     await finishPushFrequencyReservation(frequencyKey, "accepted", now);
@@ -469,8 +518,8 @@ async function deliverRecipient(job, recipient, now) {
     return "retry";
   }
   await finishPushFrequencyReservation(frequencyKey, "failed", now);
-  await finishRecipient(job, recipient, expiredEndpoints.length === user.pushSubscriptions.length ? "skipped" : "failed",
-    expiredEndpoints.length === user.pushSubscriptions.length ? "subscriptions_expired" : "provider_rejected",
+  await finishRecipient(job, recipient, results.every(({ status }) => status === "expired") ? "skipped" : "failed",
+    results.every(({ status }) => status === "expired") ? "subscriptions_expired" : "provider_rejected",
     now,
     { frequencyKey: null, frequencyFinalized: true });
   return "failed";
@@ -577,7 +626,10 @@ export async function createAdministrativeCampaignPushJob({
   if (scheduledDate.getTime() > now.getTime() + 90 * 24 * 60 * 60_000) {
     throw new Error("لا يمكن جدولة الإرسال لأكثر من 90 يومًا.");
   }
-  const { campaign, revision } = await getPublishedPushCampaign(campaignId, revisionId, scheduledDate);
+  const { campaign, revision, placementKey, platform } = await getPublishedPushCampaign(campaignId, revisionId, scheduledDate);
+  if (platform === "native" && !getAdministrativeCampaignPushTransportStatus("native").configured) {
+    throw new Error("Push campaign transport is not configured");
+  }
   if (scheduledDate < campaign.startAt || scheduledDate >= campaign.endAt) {
     throw new Error("موعد الإرسال يجب أن يقع ضمن فترة الحملة.");
   }
@@ -589,6 +641,7 @@ export async function createAdministrativeCampaignPushJob({
       idempotencyKey,
       campaignId: campaign._id,
       revisionId: revision._id,
+      placementKey,
       createdBy: actorId,
       scheduledAt: scheduledDate,
       timezone: "Asia/Aden"
@@ -599,6 +652,7 @@ export async function createAdministrativeCampaignPushJob({
     if (!existing
       || idString(existing.campaignId) !== idString(campaign._id)
       || idString(existing.revisionId) !== idString(revision._id)
+      || (existing.placementKey || WEB_PUSH) !== placementKey
       || new Date(existing.scheduledAt).getTime() !== scheduledDate.getTime()) {
       throw new Error("مفتاح الإرسال مستخدم لطلب مختلف.");
     }
@@ -609,13 +663,23 @@ export async function createAdministrativeCampaignPushJob({
 export async function sendAdministrativeCampaignPushTest({ campaignId, revisionId, actorId, now = new Date() }) {
   assertObjectId(actorId, "actor ID");
   if (await isAdministrativeCampaignEmergencyActive()) throw new Error("إيقاف الحملات الإداري الطارئ مفعّل.");
-  const { campaign, revision } = await getPublishedPushCampaign(campaignId, revisionId, now);
+  const { campaign, revision, platform } = await getPublishedPushCampaign(campaignId, revisionId, now);
   const user = await User.findOne({
     _id: actorId,
     isDisabled: { $ne: true },
     isDeleted: { $ne: true },
-    "pushSubscriptions.0": { $exists: true }
+    ...(platform === "native" ? { nativeCampaignPushConsent: true } : { "pushSubscriptions.0": { $exists: true } })
   }).select("_id pushSubscriptions").lean();
+  if (platform === "native") {
+    if (!getAdministrativeCampaignPushTransportStatus("native").configured) throw new Error("Push campaign transport is not configured");
+    const devices = user ? await nativeSubscriptions(user._id, now) : [];
+    if (!devices.length) throw new Error("Push campaign test needs an active Native device and consent");
+    const results = await Promise.all(devices.map((device) =>
+      sendAdministrativeCampaignNativePush(device, pushPayload(revision, { test: true }))));
+    const provider = getAdministrativeCampaignPushTransportStatus("native").mode;
+    if (results.some(({ status }) => status === "accepted")) return { status: "provider_accepted", provider, campaignId: idString(campaign._id) };
+    return { status: results.some(({ status }) => status === "unknown") ? "unknown" : "failed", provider };
+  }
   if (!user?.pushSubscriptions?.length) throw new Error("لا يوجد اشتراك متصفح نشط لحسابك لاستقبال الاختبار.");
   const results = await Promise.all(user.pushSubscriptions.map((subscription) =>
     sendAdministrativeCampaignPushSubscription(subscription, pushPayload(revision, { test: true }))
@@ -634,7 +698,7 @@ export async function sendAdministrativeCampaignPushTest({ campaignId, revisionI
 }
 
 export function getAdministrativeCampaignPushStatus() {
-  return getAdministrativeCampaignPushTransportStatus();
+  return { ...getAdministrativeCampaignPushTransportStatus(), native: getAdministrativeCampaignPushTransportStatus("native") };
 }
 
 export async function estimateAdministrativeCampaignPushAudience({ campaignId, revisionId, scheduledAt, now = new Date() }) {
@@ -642,12 +706,11 @@ export async function estimateAdministrativeCampaignPushAudience({ campaignId, r
   if (Number.isNaN(scheduledDate.getTime()) || scheduledDate <= now) {
     throw new Error("موعد الإرسال التقديري يجب أن يكون في المستقبل.");
   }
-  await getPublishedPushCampaign(campaignId, revisionId, scheduledDate);
+  const { placementKey } = await getPublishedPushCampaign(campaignId, revisionId, scheduledDate);
   const upperBound = await User.countDocuments({
     isDisabled: { $ne: true },
     isDeleted: { $ne: true },
-    "campaignPushConsent.enabled": true,
-    "pushSubscriptions.0": { $exists: true }
+    ...pushConsentFilter(placementKey)
   });
   return { upperBound, isApproximate: true };
 }
@@ -670,6 +733,7 @@ export async function listAdministrativeCampaignPushJobs({ page = 1, limit = 20 
       id: idString(job._id),
       campaign: job.campaignId ? { id: idString(job.campaignId._id), name: job.campaignId.name, key: job.campaignId.key, status: job.campaignId.status } : null,
       revisionId: idString(job.revisionId),
+      placementKey: job.placementKey || WEB_PUSH,
       scheduledAt: job.scheduledAt,
       timezone: job.timezone,
       status: job.status,
@@ -708,14 +772,14 @@ export async function cancelAdministrativeCampaignPushJob(jobId, actorId, now = 
   return { id: idString(job._id), status: "cancelled" };
 }
 
-export async function recordAdministrativeCampaignPushClick({ jobId, userId, now = new Date() }) {
+export async function recordAdministrativeCampaignPushClick({ jobId, userId, platform = "web", now = new Date() }) {
   assertObjectId(jobId, "push job ID");
   assertObjectId(userId, "user ID");
   const job = await AdminCampaignPushJob.findOne({
     _id: jobId,
     status: { $in: ["processing", "completed", "stopped", "cancelled"] }
   }).lean();
-  if (!job) return { recorded: false };
+  if (!job || pushPlatform(job.placementKey) !== platform) return { recorded: false };
   const recipient = await AdminCampaignPushRecipient.findOne({
     jobId: job._id,
     userId,
@@ -733,10 +797,10 @@ export async function recordAdministrativeCampaignPushClick({ jobId, userId, now
       dedupeKey: eventId,
       campaignId: job.campaignId,
       revisionId: job.revisionId,
-      placementKey: PLACEMENT_KEY,
+      placementKey: job.placementKey || WEB_PUSH,
       eventType: "push_click",
       subjectHash,
-      platform: "web",
+      platform,
       occurredAt: now
     });
     await AdminCampaignPushRecipient.updateOne(

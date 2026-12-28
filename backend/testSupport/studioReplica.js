@@ -59,7 +59,13 @@ export async function startReplica(t, executable) {
   }
   if (!ready) throw launchError || new Error(`Local replica did not start. Log: ${logPath}`);
   for (let attempt = 0; attempt < 80; attempt++) {
-    if ((await command({ hello: 1 })).isWritablePrimary) {
+    let primary;
+    try {
+      primary = (await command({ hello: 1 })).isWritablePrimary;
+    } catch (error) {
+      if (!["MongoServerSelectionError", "MongoNetworkError", "MongoTopologyClosedError"].includes(error.name)) throw error;
+    }
+    if (primary) {
       await mongoose.connect(`mongodb://${host}/souqak_design_test?replicaSet=design-test`, {
         autoIndex: false, serverSelectionTimeoutMS: 3000
       });

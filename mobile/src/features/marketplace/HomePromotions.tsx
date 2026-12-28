@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Image, Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/api';
 import { AppIcon } from '../../components/AppIcon';
@@ -14,17 +14,11 @@ import type { AdministrativeCampaign, CampaignEvent, CampaignPlacement } from '.
 import { AppCard } from '../../components/AppCard';
 import { AppButton } from '../../components/AppButton';
 import { useAdministrativeCampaigns } from './administrative-campaigns';
+import { campaignDestination } from './campaignDestination';
 
 const amana = require('../../../assets/marketplace/amana.png');
 const tmam = require('../../../assets/marketplace/tmam.png');
 const partnerCopy = 'أمانة للوساطة، وتمام باي لخدمات الدفع الإلكتروني';
-const routes = new Map<string, Href>([
-  ['/secure-deal-explanation', '/refund-escrow'], ['/seller/store/create', '/market/register-store'],
-  ['/family-production/register', '/market/register-store?type=family-production'], ['/wallet-services', '/market/digital-services'],
-  ['/seller/verification', '/market/seller-verification'], ['/seller/subscriptions', '/market/subscriptions'],
-  ['/wallet', '/market/wallet'], ['/referrals', '/market/referrals'], ['/auctions', '/market/auctions'],
-  ['/quote-requests', '/market/quotes'], ['/partners', '/partners'], ['/how-it-works', '/how-it-works'], ['/refund-escrow', '/refund-escrow'],
-]);
 type CampaignAction = (campaign: AdministrativeCampaign, event: CampaignEvent) => Promise<boolean>;
 
 type CampaignTarget = { categoryId?: string; cityId?: string; governorateId?: string };
@@ -53,7 +47,7 @@ function AdministrativeCard({ campaign, modal, event }: { campaign: Administrati
   const router = useRouter();
   const [dismissed, setDismissed] = useState(false);
   useImpression(campaign, !dismissed, event);
-  const destination = routes.get(campaign.url);
+  const destination = campaignDestination(campaign.url);
   const close = () => {
     setDismissed(true);
     void event(campaign, 'impression').then(() => event(campaign, 'dismiss')).catch(() => {});
@@ -142,7 +136,7 @@ export const ServiceCarousel = memo(function ServiceCarousel({ visible }: { visi
       <View style={styles.bannerActions}>
         {(banner.action || banner.details.length > 0) && <Pressable accessibilityRole="button" onPress={() => {
           if (campaign) {
-            const destination = routes.get(campaign.url);
+            const destination = campaignDestination(campaign.url);
             void slots.event(campaign, 'impression').then(() => slots.event(campaign, 'click')).catch(() => {});
             if (destination) router.push(destination); else if (campaign.details.length) setOpen(true);
           } else if (legacy?.id === 'auctions') router.push('/market/auctions'); else setOpen(true);
@@ -195,7 +189,7 @@ export const HomeTrustCards = memo(function HomeTrustCards({ visible }: { visibl
     {(localPerformance || partner) && <Pressable accessibilityRole="button" testID="market-partners" onPress={() => {
       if (partner) {
         void slots.event(partner, 'impression').then(() => slots.event(partner, 'click')).catch(() => {});
-        const destination = routes.get(partner.url);
+        const destination = campaignDestination(partner.url);
         if (destination) { router.push(destination); return; }
       }
       setDetails('partners');
@@ -238,7 +232,7 @@ export const InFeedPromotion = memo(function InFeedPromotion({ kind, campaign, v
     {(!campaign || routes.has(campaign.url) || campaign.details.length > 0) && <Pressable accessibilityRole="button" onPress={() => {
       if (campaign) {
         void event(campaign, 'impression').then(() => event(campaign, 'click')).catch(() => {});
-        const destination = routes.get(campaign.url);
+        const destination = campaignDestination(campaign.url);
         if (destination) { router.push(destination); return; }
       }
       setOpen(true);

@@ -128,11 +128,11 @@ router.get("/config", async (_req, res) => {
       apiVersion: 1,
       placements: getAdministrativeCampaignPlacementDefinitions(),
       supportedPlatforms: ["web", "native"],
-      supportedFeatures: ["experiments", "sequences", "web_push"],
+      supportedFeatures: ["experiments", "sequences", "web_push", "native_push"],
       supportedEventTypes: ["impression", "click", "close", "dismiss", "error", "suppressed"],
       serverRecordedEventTypes: ["unique_view", "conversion", "push_click"],
       emergencyStopped: await isAdministrativeCampaignEmergencyActive(),
-      deferred: ["native_push"]
+      deferred: []
     });
   } catch (error) {
     console.error("Administrative campaign config failed:", error);
@@ -170,7 +170,7 @@ router.get(
 
 async function readEligibility(req, res) {
   try {
-    if (req.body.placementKey === "push.web") {
+    if (["push.web", "push.native"].includes(req.body.placementKey)) {
       res.setHeader("Cache-Control", "private, no-store");
       return res.json({ campaigns: [], placement: null, emergencyStopped: false });
     }

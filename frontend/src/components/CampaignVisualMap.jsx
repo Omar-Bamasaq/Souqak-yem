@@ -117,7 +117,7 @@ const PAGE_LAYOUTS = {
       { kind: "section", label: "الصفحة الرئيسية ومحتواها" }
     ]
   },
-  push: { web: [{ kind: "placement", key: "push.web" }] },
+  push: { web: [{ kind: "placement", key: "push.web" }], native: [{ kind: "placement", key: "push.native" }] },
   web: {
     web: [
       { kind: "section", label: "بداية جلسة الموقع" },

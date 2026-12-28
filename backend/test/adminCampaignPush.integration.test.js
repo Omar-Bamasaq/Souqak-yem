@@ -159,7 +159,7 @@ test("CAM-010 push enforces consent, recovery, idempotency, cancellation and sep
   const publicConfig = await request("/api/campaigns/config");
   assert.ok(publicConfig.data.supportedFeatures.includes("web_push"));
   assert.ok(publicConfig.data.serverRecordedEventTypes.includes("push_click"));
-  assert.deepEqual(publicConfig.data.deferred, ["native_push"]);
+  assert.ok(publicConfig.data.supportedFeatures.includes("native_push"));
   assert.deepEqual((await request("/api/auth/campaign-push-consent", { user: optedOutUser })).data, {
     enabled: false,
     updatedAt: null
@@ -381,4 +381,82 @@ test("CAM-010 push enforces consent, recovery, idempotency, cancellation and sep
   const cancelled = await cancelAdministrativeCampaignPushJob(cancellableJob._id, admin._id, now);
   assert.equal(cancelled.status, "cancelled");
   assert.equal((await AdminCampaignPushJob.findById(cancellableJob._id).lean()).status, "cancelled");
+
+  const { createAuthSession } = await import("../src/services/authSessions.js");
+  const { default: NativePushDevice } = await import("../src/models/NativePushDevice.js");
+  await User.updateOne({ _id: optedInUser._id }, { $set: { nativeCampaignPushConsent: true } });
+  const { session: nativeSession } = await createAuthSession({
+    user: optedInUser, context: { appType: "native", storeProfileId: null }
+  });
+  await NativePushDevice.create({
+    userId: optedInUser._id, sessionId: nativeSession.sessionId,
+    token: "ExpoPushToken[isolated_native_campaign_123]", platform: "android", appVersion: "2.1.0",
+    expiresAt: new Date(now.getTime() + 3600_000)
+  });
+  const nativeCampaign = await AdminCampaign.create({
+    key: `native-push-${suffix}`, name: "Native Push fixture", type: "push",
+    startAt: new Date(now.getTime() - 60_000), endAt: new Date(now.getTime() + 30 * 60_000),
+    timezone: "Asia/Aden", ownerId: admin._id, createdBy: admin._id, updatedBy: admin._id
+  });
+  await ensureAdministrativeCampaignPlacement({
+    key: "push.native", channel: "native", surface: "push", client: "native",
+    layout: "notice", allowedTypes: ["push"], maxPerPage: 1, popupPolicy: "blocked", enabled: true, version: 1
+  });
+  const nativeRevision = await createAdministrativeCampaignRevision({
+    campaignId: nativeCampaign._id, actorId: admin._id, changeSummary: "Native placement fixture",
+    revision: {
+      content: { title: "اختبار Native", description: "إشعار اصطناعي" },
+      design: { theme: "adaptive", layout: "notice" }, cta: { label: "فتح", url: "/account", kind: "internal" },
+      links: [], mediaIds: [], placements: ["push.native"],
+      targeting: { audience: "all", categoryIds: [], platforms: ["native"],
+        rules: { version: 1, kind: "group", operator: "and", conditions: [
+          { kind: "condition", field: "platform", operator: "eq", value: "android" },
+          { kind: "condition", field: "appVersion", operator: "gte", value: "2.0.0" },
+        ] } },
+      frequency: { mode: "once", maxCount: 1 }, schedule: { mode: "campaign_window", timezone: "Asia/Aden" }
+    }
+  });
+  await publishAdministrativeCampaignRevision({ campaignId: nativeCampaign._id, revisionId: nativeRevision._id, actorId: admin._id, now });
+  const nativeScheduledAt = new Date(now.getTime() + 45_000);
+  const nativeInput = {
+    campaignId: String(nativeCampaign._id), revisionId: String(nativeRevision._id),
+    scheduledAt: nativeScheduledAt.toISOString(), idempotencyKey: `push-native-${suffix}`
+  };
+  const scheduledNative = await request("/api/admin/campaign-push/jobs", { user: publisher, method: "POST", body: nativeInput });
+  assert.equal(scheduledNative.status, 201, JSON.stringify(scheduledNative.data));
+  const duplicateNative = await request("/api/admin/campaign-push/jobs", { user: publisher, method: "POST", body: nativeInput });
+  assert.equal(duplicateNative.data.id, scheduledNative.data.id);
+  assert.equal(await runAdministrativeCampaignPushWorkerOnce(new Date(nativeScheduledAt.getTime() - 1)), false);
+  await runAdministrativeCampaignPushWorkerOnce(nativeScheduledAt);
+  const competingWorker = await import("../src/services/adminCampaignPush.js?isolated-native-worker");
+  await Promise.all([
+    runAdministrativeCampaignPushWorkerOnce(new Date(nativeScheduledAt.getTime() + 1)),
+    competingWorker.runAdministrativeCampaignPushWorkerOnce(new Date(nativeScheduledAt.getTime() + 1))
+  ]);
+  const nativeJob = await AdminCampaignPushJob.findById(scheduledNative.data.id).lean();
+  assert.equal(nativeJob.placementKey, "push.native");
+  assert.equal(nativeJob.acceptedCount, 1);
+  assert.equal(await AdminCampaignPushRecipient.countDocuments({ jobId: nativeJob._id, status: "accepted" }), 1);
+  assert.equal((await recordAdministrativeCampaignPushClick({ jobId: nativeJob._id, userId: optedInUser._id })).recorded, false);
+  assert.equal((await recordAdministrativeCampaignPushClick({ jobId: nativeJob._id, userId: optedInUser._id, platform: "native" })).recorded, true);
+  assert.equal((await recordAdministrativeCampaignPushClick({ jobId: nativeJob._id, userId: optedInUser._id, platform: "native" })).recorded, false);
+
+  const revokedConsentAt = new Date(now.getTime() + 55_000);
+  const consentJob = await createAdministrativeCampaignPushJob({
+    ...nativeInput, actorId: admin._id, scheduledAt: revokedConsentAt, idempotencyKey: `native-opt-out-${suffix}`, now
+  });
+  await runAdministrativeCampaignPushWorkerOnce(revokedConsentAt);
+  await User.updateOne({ _id: optedInUser._id }, { $set: { nativeCampaignPushConsent: false } });
+  await runAdministrativeCampaignPushWorkerOnce(new Date(revokedConsentAt.getTime() + 1));
+  const optedOutRecipient = await AdminCampaignPushRecipient.findOne({ jobId: consentJob._id }).lean();
+  assert.equal(optedOutRecipient.resultCode, "consent_or_subscription_missing");
+  assert.equal((await AdminCampaignPushJob.findById(consentJob._id).lean()).acceptedCount, 0);
+
+  const nativeCancelledAt = new Date(now.getTime() + 65_000);
+  const nativeCancelled = await createAdministrativeCampaignPushJob({
+    ...nativeInput, actorId: admin._id, scheduledAt: nativeCancelledAt, idempotencyKey: `native-cancel-${suffix}`, now
+  });
+  await cancelAdministrativeCampaignPushJob(nativeCancelled._id, admin._id, now);
+  assert.equal(await runAdministrativeCampaignPushWorkerOnce(nativeCancelledAt), false);
+  assert.equal(await AdminCampaignPushRecipient.countDocuments({ jobId: nativeCancelled._id }), 0);
 });
