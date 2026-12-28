@@ -103,7 +103,7 @@ function OrderDetail({ userId, type, id }: { userId: string; type: DirectoryType
   const query = useQuery({ queryKey, enabled: online !== false,
     queryFn: ({ signal }) => session.read((token) => api.ownerOrder(type, id, token, signal)) });
   async function update(status: OrderTransition) {
-    if (online === false || active.current) return;
+    if (online === false || active.current || query.isError || query.isFetching) return;
     active.current = true;
     setWorking(true);
     setMessage('');
@@ -115,7 +115,7 @@ function OrderDetail({ userId, type, id }: { userId: string; type: DirectoryType
       setMessage('تم تحديث حالة الطلب.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'تعذّر تحديث الطلب.');
-      void query.refetch();
+      await query.refetch();
     } finally { active.current = false; setWorking(false); }
   }
   const order = query.data;
@@ -125,10 +125,14 @@ function OrderDetail({ userId, type, id }: { userId: string; type: DirectoryType
   const phone = /^\+?[0-9 ()-]{7,24}$/.test(order.phone) ? order.phone.replace(/[^+\d]/g, '') : '';
   return <>
     {!!message && <AppText accessibilityRole="alert">{message}</AppText>}
+    {query.isError && <ErrorState title="تعذّر تحديث بيانات الطلب"
+      description="أعد تحميل حالة الطلب قبل تنفيذ إجراء جديد."
+      onRetry={online !== false ? () => void query.refetch() : undefined} />}
     <AppCard>
       <AppText variant="label">{labels[order.status] ?? order.status} · {money(order.total, order.currency)}</AppText>
       <AppText>{ref(id)} · {date(order.createdAt)}</AppText>
-      {transitions[order.status]?.map((status) => <AppButton key={status} label={actions[status]} disabled={working || online === false}
+      {transitions[order.status]?.map((status) => <AppButton key={status} label={actions[status]}
+        disabled={working || online === false || query.isFetching || query.isError}
         tone={status === 'cancelled' ? 'secondary' : 'primary'} onPress={() => status === 'cancelled'
           ? Alert.alert('إلغاء الطلب', 'تُعاد كميات المنتجات المتتبعة إلى المخزون عند إلغاء الطلب.', [
               { text: 'رجوع', style: 'cancel' }, { text: 'إلغاء الطلب', style: 'destructive', onPress: () => void update(status) },

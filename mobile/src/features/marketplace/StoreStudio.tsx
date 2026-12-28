@@ -130,6 +130,9 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
     } finally { saving.current = false; setBusy(false); }
   }
   return <>
+    {owner.isError && <ErrorState title="تعذّر تحميل بيانات النشاط"
+      description="أعد المحاولة لاسترجاع فئات النشاط وخيارات اختيار المنتجات."
+      onRetry={online === false ? undefined : () => void owner.refetch()} />}
     {!!message && <AppText accessibilityRole="alert">{message}</AppText>}
     <AppOptionPicker label="القالب" options={templates} allowEmpty={false} value={design.templateId} disabled={busy}
       change={(value) => {

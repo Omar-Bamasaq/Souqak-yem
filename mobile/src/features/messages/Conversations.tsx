@@ -249,6 +249,8 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
     <View style={styles.content}>
       <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/messages')} />
       <AppText variant="title" accessibilityRole="header">{details.data?.title || title || 'المحادثة'}</AppText>
+      {details.isError && !details.data && <ErrorState title="تعذّر تحميل خيارات المحادثة"
+        description="أعد المحاولة للوصول إلى إجراءات المحادثة." onRetry={online === false ? undefined : () => void details.refetch()} />}
       <AppButton label="خيارات المحادثة" tone="secondary" icon="ellipsis-horizontal"
         disabled={!details.data || online === false || waiting} onPress={() => setOptions(true)} />
     </View>
@@ -297,6 +299,8 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
         onPress={() => void act(details.data?.pinned ? 'unpin' : 'pin')} />
       <AppButton label={details.data.muted ? 'إلغاء الكتم' : 'كتم المحادثة'} disabled={working}
         onPress={() => void act(details.data?.muted ? 'unmute' : 'mute')} />
+      {counterpart && blocks.isError && !blocks.data && <ErrorState title="تعذّر التحقق من الحظر"
+        description="أعد تحميل حالة الحظر لإدارتها." onRetry={online === false ? undefined : () => void blocks.refetch()} />}
       {counterpart && blocks.data && <AppButton label={blocked ? 'إلغاء الحظر' : 'حظر المستخدم'} disabled={working}
         onPress={() => {
           if (blocked) { void act('unblock'); return; }
