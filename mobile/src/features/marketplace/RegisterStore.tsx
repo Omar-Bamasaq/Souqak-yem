@@ -113,6 +113,9 @@ export function RegisterStore() {
       })} /> : null}
       <AppOptionPicker label="المحافظة" value={form.governorateId} disabled={busy} options={areas.data ?? []} change={(governorateId) => setForm({ ...form, governorateId, cityId: '' })} />
       {form.governorateId ? <AppOptionPicker label="المدينة" value={form.cityId} disabled={busy} options={cities.data ?? []} change={(cityId) => setForm({ ...form, cityId, customCityName: '' })} /> : null}
+      {(areas.isError || cities.isError) && <ErrorState title="تعذّر تحميل بيانات الموقع"
+        description="أعد تحميل المحافظات والمدن لإكمال التسجيل."
+        onRetry={() => void Promise.all([areas, cities].filter((query) => query.isError).map((query) => query.refetch()))} />}
       {!form.cityId ? <AppInput label="اسم المدينة الأخرى" value={form.customCityName} editable={!busy} onChangeText={(customCityName) => setForm({ ...form, customCityName })} /> : null}
       <LocationMap lat={form.lat} lng={form.lng} disabled={busy} onSelect={(lat, lng) => setForm((current) => ({ ...current, lat, lng }))} />
       <AppInput label="أرقام الهاتف (تفصل بفاصلة)" value={phones} editable={!busy} onChangeText={setPhones} />
