@@ -1,7 +1,11 @@
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const string = (value: unknown, max: number) => typeof value === 'string' && value.length <= max ? value : '';
 
-export type CampaignPlacement = 'home.services' | 'home.partner' | 'home.feed' | 'category.top' | 'category.subcategory' | 'category.feed' | 'search.feed' | 'global.notice' | 'service.detail' | 'popup.home' | 'popup.category' | 'popup.search' | 'app.launch';
+export const campaignPlacements = [
+  'home.services', 'home.partner', 'home.feed', 'category.top', 'category.subcategory', 'category.feed',
+  'search.feed', 'global.notice', 'service.detail', 'popup.home', 'popup.category', 'popup.search', 'app.launch',
+] as const;
+export type CampaignPlacement = typeof campaignPlacements[number];
 export type CampaignEvent = 'impression' | 'click' | 'close' | 'dismiss' | 'error' | 'suppressed';
 
 export function decodeCampaignSession(input: unknown) {

@@ -366,6 +366,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
       ListHeaderComponent={home ? <HomeHeader notice={notice} promotionsVisible={promotionsVisible}
         onPromotionsLayout={onPromotionsLayout} /> : <View style={styles.header}>
         {heading}{notice && <AppText accessibilityRole="alert" color={colors.warning}>{notice}</AppText>}
+        <AdministrativePlacement placement="global.notice" target={target} />
         {!!category && <AdministrativePlacement placement={filters?.subCategoryId ? 'category.subcategory' : 'category.top'} target={target} />}
         {!!(category || search || smart) && <AdministrativePlacement placement={category ? 'popup.category' : 'popup.search'} target={target} modal />}
         {correction && correction !== search && onCorrection &&

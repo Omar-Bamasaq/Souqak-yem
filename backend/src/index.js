@@ -70,6 +70,7 @@ import adminCampaignMediaRoutes from "./routes/adminCampaignMedia.js";
 import adminCampaignTemplateRoutes from "./routes/adminCampaignTemplates.js";
 import adminCampaignPushRoutes from "./routes/adminCampaignPush.js";
 import { startAdministrativeCampaignPushWorker } from "./services/adminCampaignPush.js";
+import { startNativePushReceiptWorker } from "./services/nativePush.js";
 import conversationsRoutes from "./routes/conversations.js";
 import notificationsRoutes from "./routes/notifications.js";
 import blocksRoutes from "./routes/blocks.js";
@@ -746,6 +747,7 @@ startAuctionLifecycle(app);
 server.listen({ port, ...(host ? { host } : {}) }, () => { console.log("Server listening on port", port); });
 server.on("listening", () => logger.info({ event: "server_listening", port }));
 server.on("listening", startAdministrativeCampaignPushWorker);
+server.once("listening", startNativePushReceiptWorker);
 
 setInterval(async () => {
   try {

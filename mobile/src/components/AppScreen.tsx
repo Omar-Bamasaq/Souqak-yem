@@ -7,7 +7,12 @@ import { size, space } from '../design/tokens';
 import { AppHeader } from './AppHeader';
 import { AdministrativePlacement } from '../features/marketplace/HomePromotions';
 
-const serviceRoutes = new Set(['/refund-escrow', '/market/digital-services', '/market/seller-verification', '/market/subscriptions', '/market/wallet', '/market/referrals', '/market/auctions', '/market/quotes', '/market/stores', '/market/register-store']);
+const serviceRoutes = new Set([
+  '/refund-escrow', '/market/digital-services', '/market/seller-verification', '/market/subscriptions',
+  '/market/wallet', '/market/referrals', '/market/auctions', '/market/bookings', '/market/quotes',
+  '/market/stores', '/market/register-store', '/market/secure-orders', '/market/promotions', '/market/brokerage',
+]);
+const serviceDetailRoute = /^\/market\/(?:auction|store)\/[^/]+$/;
 
 const tabEdges: Edge[] = ['top', 'left', 'right'];
 const allEdges: Edge[] = [...tabEdges, 'bottom'];
@@ -20,7 +25,9 @@ export function AppScreen({ children, standalone = false }: PropsWithChildren<{ 
       <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <AppHeader />
-          {serviceRoutes.has(pathname) && <AdministrativePlacement key={pathname} placement="service.detail" />}
+          <AdministrativePlacement key={`notice:${pathname}`} placement="global.notice" />
+          {(serviceRoutes.has(pathname) || serviceDetailRoute.test(pathname)) &&
+            <AdministrativePlacement key={pathname} placement="service.detail" />}
           {children}
         </View>
       </ScrollView>

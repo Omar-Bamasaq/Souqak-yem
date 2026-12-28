@@ -5,8 +5,9 @@ import { AppModal } from './AppModal';
 import { AppText } from './AppText';
 import { AppIcon } from './AppIcon';
 import { useAppTheme } from '../design/theme';
+import { validMapTileTemplate } from './mapTileTemplate';
 
-const template = process.env.EXPO_PUBLIC_SOUQAK_MAP_TILES;
+const template = validMapTileTemplate(process.env.EXPO_PUBLIC_SOUQAK_MAP_TILES);
 const tileSize = 256;
 const mapHeight = 244;
 const defaultPoint = { lat: 15.3694, lng: 44.191 };
@@ -30,12 +31,11 @@ type Props = { lat?: string; lng?: string; disabled?: boolean; onSelect: (lat: s
 
 export function LocationMap(props: Props) {
   const [open, setOpen] = useState(false);
+  if (!template) return null;
   return <>
     <AppButton label="اختيار الموقع على الخريطة" tone="secondary" disabled={props.disabled} onPress={() => setOpen(true)} />
     {open && <AppModal title="اختيار الموقع" open onClose={() => setOpen(false)}>
-      {template?.startsWith('https://') && ['{z}', '{x}', '{y}'].every((key) => template.includes(key))
-        ? <MapPicker {...props} url={template} onSelect={(lat, lng) => { props.onSelect(lat, lng); setOpen(false); }} />
-        : <AppText>الخريطة غير متاحة في هذه النسخة. يمكنك إدخال الإحداثيات في حقول الموقع.</AppText>}
+      <MapPicker {...props} url={template} onSelect={(lat, lng) => { props.onSelect(lat, lng); setOpen(false); }} />
     </AppModal>}
   </>;
 }

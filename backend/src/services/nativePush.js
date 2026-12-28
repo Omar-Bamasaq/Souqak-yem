@@ -1,6 +1,7 @@
 import NativePushDevice from "../models/NativePushDevice.js";
 import User from "../models/User.js";
 import { isAuthSessionActive } from "./authSessions.js";
+import { checkNativePushReceipts, recordNativePushTicket } from "./nativePushReceipts.js";
 
 export const nativePushAvailable = () => process.env.NATIVE_PUSH_ENABLED === "true" && Boolean(process.env.EXPO_PUSH_ACCESS_TOKEN?.trim());
 export const expoPushToken = /^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{16,160}\]$/;
@@ -48,6 +49,21 @@ export async function sendNativeNotification(userId, preferenceKey) {
   if (!response.ok) throw new Error(`Expo Push returned HTTP ${response.status}`);
   const { data } = await response.json();
   if (!Array.isArray(data) || data.length !== devices.length) throw new Error("Invalid Expo Push tickets");
-  await Promise.all(data.map((ticket, index) => ticket?.details?.error === "DeviceNotRegistered"
-    ? NativePushDevice.deleteOne({ _id: devices[index]._id, sessionId: devices[index].sessionId, updatedAt: devices[index].updatedAt }) : null));
+  await Promise.all(data.map((ticket, index) => recordNativePushTicket(ticket, devices[index])));
+}
+
+export function startNativePushReceiptWorker() {
+  let running = false;
+  const timer = setInterval(async () => {
+    if (running || !nativePushAvailable()) return;
+    running = true;
+    try {
+      await checkNativePushReceipts({ credential: process.env.EXPO_PUSH_ACCESS_TOKEN.trim() });
+    } catch (error) {
+      console.error("Native Push receipt worker failed:", error.name);
+    } finally {
+      running = false;
+    }
+  }, 60_000);
+  timer.unref();
 }

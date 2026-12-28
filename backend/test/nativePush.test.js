@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import NativePushDevice from "../src/models/NativePushDevice.js";
+import NativePushReceipt from "../src/models/NativePushReceipt.js";
+import { checkNativePushReceipts, recordNativePushTicket } from "../src/services/nativePushReceipts.js";
 import { expoPushToken, registerNativePushDevice } from "../src/services/nativePush.js";
 
 test("Native Push registration requires configuration and never reassigns a live token to a different account", async (t) => {
@@ -34,4 +36,33 @@ test("Native Push registration requires configuration and never reassigns a live
   assert.equal((await registerNativePushDevice(req, res)).code, "NATIVE_PUSH_DEVICE_IN_USE");
   assert.equal(res.statusCode, 409);
   assert.equal(update.mock.callCount(), 1);
+});
+
+test("Expo receipt polling retries missing results and revokes only the registration that was rejected", async (t) => {
+  const now = new Date("2026-01-01T00:00:00Z");
+  const device = { _id: "device", sessionId: "original-session", updatedAt: now };
+  const updates = t.mock.method(NativePushReceipt, "updateOne", async () => {});
+  await recordNativePushTicket({ status: "ok", id: "ticket-a" }, device, now);
+  assert.deepEqual(updates.mock.calls[0].arguments[0], { ticketId: "ticket-a" });
+  assert.equal(updates.mock.calls[0].arguments[2].upsert, true);
+  const due = [
+    { _id: "entry-a", ticketId: "ticket-a", deviceId: device._id, deviceSessionId: device.sessionId, deviceUpdatedAt: now, attempts: 1 },
+    { _id: "entry-b", ticketId: "ticket-b", attempts: 2 },
+    { _id: "entry-c", ticketId: "ticket-c", attempts: 6 },
+    { _id: "entry-d", ticketId: "ticket-d", attempts: 1 },
+  ];
+  const claim = t.mock.method(NativePushReceipt, "findOneAndUpdate", () => ({ lean: async () => due.shift() }));
+  const revoke = t.mock.method(NativePushDevice, "deleteOne", async () => {});
+  await checkNativePushReceipts({ now, credential: "isolated", transport: async (url, request) => {
+    assert.match(url, /getReceipts$/);
+    assert.deepEqual(JSON.parse(request.body).ids, ["ticket-a", "ticket-b", "ticket-c", "ticket-d"]);
+    return new Response(JSON.stringify({ data: {
+      "ticket-a": { status: "error", details: { error: "DeviceNotRegistered" } },
+      "ticket-d": { status: "ok" },
+    } }));
+  } });
+  assert.equal(claim.mock.calls[0].arguments[0].status, "pending");
+  assert.deepEqual(revoke.mock.calls[0].arguments[0], device);
+  const states = new Map(updates.mock.calls.slice(1).map(({ arguments: [filter, change] }) => [filter._id, change.$set.status]));
+  assert.deepEqual(states, new Map([["entry-b", "pending"], ["entry-c", "unknown"], ["entry-d", "delivered"], ["entry-a", "failed"]]));
 });
