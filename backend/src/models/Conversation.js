@@ -21,6 +21,13 @@ const conversationSchema = new mongoose.Schema(
     deletedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", index: true }],
     isClosed: { type: Boolean, default: false },
     closedAt: { type: Date },
+    directSale: {
+      sellerId: { type: mongoose.Schema.Types.ObjectId, select: false },
+      buyerId: { type: mongoose.Schema.Types.ObjectId, select: false },
+      price: { type: Number, select: false },
+      currency: { type: String, select: false },
+      commissionId: { type: mongoose.Schema.Types.ObjectId, select: false }
+    },
 
     isDeletedByAdmin: { type: Boolean, default: false, index: true },
     deletedByAdminAt: { type: Date, default: null },

@@ -49,7 +49,7 @@ import {
   postNativeAdComment, readOwnAd, removeAdImage, reportAd, republishAd, trackNativeAdContact, validateAdComment, validateAdReport,
 } from "./ads.js";
 import {
-  conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
+  closeConversationSale, conversationSendLimit, listConversationMessages, listConversations, markConversationRead,
   hideConversation, hideConversationMessage, muteConversation, openAdConversation, pinConversation,
   readConversation, readConversationAttachment, requireConversationParticipant, sendConversationMessage,
   unmuteConversation, unpinConversation,
@@ -398,6 +398,10 @@ router.get("/sellers/:id/follow", requireSession, resourceId, followTarget, sell
 router.post("/sellers/:id/follow", requireSession, resourceId, emptyBody, followTarget, toggleSellerFollow);
 router.post("/sellers/:id/report", requireSession, sellerReportLimit, resourceId, validateAdReport, reportSeller);
 router.get("/conversations/:id", requireSession, resourceId, readConversation);
+router.post("/conversations/:id/close", requireSession, resourceId, body(z.strictObject({
+  finalPrice: z.number().positive(),
+  finalCurrency: z.enum(["YER_ADEN", "YER_SANAA", "SAR", "USD"])
+})), closeConversationSale);
 for (const [operation, handler] of Object.entries({
   mute: muteConversation, unmute: unmuteConversation, pin: pinConversation, unpin: unpinConversation, hide: hideConversation,
 })) {

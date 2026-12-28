@@ -461,6 +461,10 @@ export function createApiClient({
     conversation: (id: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/conversations/${id}`, decodeConversation, signal, false, { bearer })
       : Promise.reject(new ApiError('missing')),
+    closeConversationSale: (id: string, finalPrice: number, finalCurrency: string, bearer: string, signal?: AbortSignal) => isPublicId(id)
+      ? read(`/api/auth/native/conversations/${id}/close`, (value) => {
+        if (asRecord(value)?.ok !== true) throw new Error('Invalid sale acknowledgement');
+      }, signal, false, { bearer, body: { finalPrice, finalCurrency } }) : Promise.reject(new ApiError('missing')),
     conversationAction: (id: string, operation: 'mute' | 'unmute' | 'pin' | 'unpin' | 'hide',
       bearer: string, signal?: AbortSignal) => isPublicId(id)
       ? read(`/api/auth/native/conversations/${id}/${operation}`, (value) => {

@@ -388,8 +388,12 @@ export async function readConversation(req, res) {
       deletedBy: { $ne: req.user.id }
     });
 
+    const { directSale, ...conversation } = conv;
+    const canCloseSale = participants.length === 2 && !!counterpart && conv.type === "DIRECT" &&
+      !conv.isClosed && String(conv.adId?.userId) === String(req.user.id) && isSaleAdAvailable(conv.adId);
     res.json({
-      ...conv,
+      ...conversation,
+      canCloseSale,
       unreadCount,
       counterpartName,
       counterpartId,
@@ -625,121 +629,110 @@ export async function unmuteConversation(req, res) {
 
 router.patch("/:id/unmute", auth, unmuteConversation);
 
-router.patch("/:id/close", auth, async (req, res) => {
+const saleCurrencies = new Set(["YER_ADEN", "YER_SANAA", "SAR", "USD"]);
+const saleError = (status, message) => Object.assign(new Error(message), { status });
+const isSaleAdAvailable = (ad) => !!ad && !ad.sold && !ad.isDeleted && !ad.isArchived &&
+  (!ad.adType || ad.adType === "sell") && ["approved", "AVAILABLE"].includes(ad.status);
+
+export async function closeConversationSale(req, res) {
+  const { finalPrice, finalCurrency } = req.body || {};
+  const price = finalPrice == null ? 0 : Number(finalPrice);
+  if (!mongoose.isObjectIdOrHexString(req.params.id) || !Number.isFinite(price) || price < 0 ||
+      (finalCurrency && !saleCurrencies.has(finalCurrency))) {
+    return res.status(400).json({ error: "بيانات البيع غير صالحة" });
+  }
+
   try {
-    const conv = await Conversation.findById(req.params.id).populate("adId");
-    if (!conv) return res.status(404).json({ error: "المحادثة غير موجودة" });
-
-    if (String(conv.adId.userId) !== String(req.user.id)) {
-      return res.status(403).json({ error: "غير مصرح لك بإغلاق هذه المحادثة" });
-    }
-
-    conv.isClosed = true;
-    conv.closedAt = new Date();
-    await conv.save();
-
-    const buyerId = conv.participants.find(p => String(p) !== String(req.user.id));
-
-    const { finalPrice, finalCurrency } = req.body || {};
-    const salePrice = (finalPrice && Number(finalPrice) > 0) ? Number(finalPrice) : (Number(conv.adId.price) || 0);
-    const currency = finalCurrency || conv.adId.currency || "YER_ADEN";
-
-    // Mark the ad as sold to this buyer (Manual Sale)
-    try {
-      await Ad.findByIdAndUpdate(conv.adId._id, {
-        sold: true,
-        status: "sold",
-        soldAt: new Date(),
-        buyerId: buyerId,
-        buyerType: "DIRECT"
-      });
-
-      if (AD_COMMISSION_ENABLED) {
-        const CommissionModel = mongoose.model("Commission");
-        const SoldListing = mongoose.model("SoldListing");
-
-        const commissionAmount = calculateSellerCommission(salePrice);
-
-        const commission = await CommissionModel.create({
-        adId: conv.adId._id,
-        sellerId: req.user.id,
-        buyerId: buyerId,
-        price: salePrice,
-        currency: currency,
-        commissionAmount: commissionAmount,
-        status: "unpaid",
-        commissionStatus: "pending_payment",
-        soldAt: new Date(),
-        });
-
-        const adWithCategory = await Ad.findById(conv.adId._id).populate("categoryId", "name").lean();
-        await SoldListing.create({
-        adId: conv.adId._id,
-        sellerId: req.user.id,
-        buyerId: buyerId,
-        title: conv.adId.title,
-        price: salePrice,
-        currency: currency,
-        categoryName: adWithCategory?.categoryId?.name || "N/A",
-        images: conv.adId.images || [],
-        commissionId: commission._id,
-        commissionAmount: commissionAmount,
-        commissionStatus: commission.status,
-        soldAt: new Date(),
-        buyerType: "DIRECT"
-        });
+    const result = await mongoose.connection.transaction(async (session) => {
+      const conv = await Conversation.findById(req.params.id)
+        .select("+directSale.sellerId +directSale.price +directSale.currency").session(session);
+      if (!conv || conv.mergedInto || conv.isPermanentlyDeleted || conv.isDeletedByAdmin || !conv.adId) {
+        throw saleError(404, "المحادثة غير موجودة");
+      }
+      const sellerId = String(req.user.id);
+      const participants = new Set(conv.participants.map(String));
+      if (conv.type !== "DIRECT" || participants.size !== 2 || !participants.has(sellerId)) {
+        throw saleError(403, "غير مصرح لك بإغلاق هذه المحادثة");
+      }
+      if (conv.directSale?.sellerId) {
+        if (String(conv.directSale.sellerId) !== sellerId) throw saleError(403, "غير مصرح لك بإغلاق هذه المحادثة");
+        if ((price && price !== conv.directSale.price) || (finalCurrency && finalCurrency !== conv.directSale.currency)) {
+          throw saleError(409, "أُتم البيع سابقًا ببيانات مختلفة");
+        }
+        return { sale: { price: conv.directSale.price, currency: conv.directSale.currency, closedAt: conv.closedAt } };
       }
 
-    } catch (adErr) {
-      console.error("Error updating ad status and creating commission on conversation close:", adErr);
-    }
+      const buyerId = [...participants].find((id) => id !== sellerId);
+      const ad = await Ad.findById(conv.adId).session(session).populate("categoryId", "name");
+      if (!ad || String(ad.userId) !== sellerId) throw saleError(403, "غير مصرح لك بإغلاق هذه المحادثة");
+      if (conv.isClosed || !isSaleAdAvailable(ad)) {
+        throw saleError(409, "الإعلان غير متاح للبيع");
+      }
+      if (await User.countDocuments({ _id: { $in: [sellerId, buyerId] }, isDeleted: { $ne: true } }).session(session) !== 2) {
+        throw saleError(409, "أحد طرفي المحادثة غير متاح");
+      }
 
-    // Notify the buyer that they can now review the seller
-    try {
-      const seller = await User.findById(req.user.id).select("name").lean();
-      await createNotification(req.app, {
-        userId: buyerId,
-        type: "ad_status",
-        title: "تم إتمام عملية البيع",
-        body: `لقد قام ${seller?.name || "البائع"} بتحديدك كمشتري لإعلان "${conv.adId.title}". يمكنك الآن تقييم تجربتك معه.`,
-        data: { adId: conv.adId._id, conversationId: conv._id }
+      const salePrice = price || Number(ad.price) || 0;
+      const currency = finalCurrency || ad.currency || "YER_ADEN";
+      const closedAt = new Date();
+      await Ad.updateOne({ _id: ad._id }, {
+        $set: { sold: true, status: "sold", soldAt: closedAt, buyerId, buyerType: "DIRECT" }
+      }, { session, runValidators: true });
+
+      let commissionId;
+      if (AD_COMMISSION_ENABLED) {
+        const commissionAmount = calculateSellerCommission(salePrice);
+        const [commission] = await mongoose.model("Commission").create([{
+          adId: ad._id, sellerId, buyerId, price: salePrice, currency, commissionAmount,
+          status: "unpaid", commissionStatus: "pending_payment", soldAt: closedAt
+        }], { session });
+        commissionId = commission._id;
+        await mongoose.model("SoldListing").create([{
+          adId: ad._id, sellerId, buyerId, title: ad.title, price: salePrice, currency,
+          categoryName: ad.categoryId?.name || "N/A", images: ad.images || [], commissionId,
+          commissionAmount, commissionStatus: commission.status, soldAt: closedAt, buyerType: "DIRECT"
+        }], { session });
+      }
+
+      const message = `تم إغلاق المحادثة لأن السلعة تم بيعها بمبلغ ${salePrice} ${currency}.`;
+      conv.set({
+        isClosed: true, closedAt, lastMessage: message,
+        directSale: { sellerId, buyerId, price: salePrice, currency, commissionId }
       });
-    } catch (notifErr) {
-      console.error("Error sending manual sale notification:", notifErr);
-    }
+      await conv.save({ session });
+      const [msg] = await ConversationMessage.create([{
+        conversationId: conv._id, senderId: sellerId, text: message, status: "sent"
+      }], { session });
 
-    // Notify both parties via a system message
-    const msg = await ConversationMessage.create({
-      conversationId: conv._id,
-      senderId: req.user.id,
-      text: `تم إغلاق المحادثة لأن السلعة تم بيعها بمبلغ ${salePrice} ${currency}.`,
-      status: "sent"
+      return { sale: { price: salePrice, currency, closedAt }, conv, buyerId, ad, msg };
     });
 
-    try {
-      const io = req.app.get("io");
-      const recipient = conv.participants.find((p) => String(p) !== String(req.user.id));
-      if (io) {
-        io.to(`conv:${conv._id}`).emit("conversation:closed", { conversationId: String(conv._id) });
-        io.to(`conv:${conv._id}`).emit("conversation:new_message", {
-          conversationId: String(conv._id),
-          message: { ...msg.toObject(), createdAt: new Date().toISOString() }
+    if (result.msg) {
+      const { conv, buyerId, ad, msg } = result;
+      try {
+        const io = req.app.get("io");
+        const event = { conversationId: String(conv._id), message: msg.toObject() };
+        io?.to(`conv:${conv._id}`).emit("conversation:closed", { conversationId: event.conversationId });
+        io?.to(`conv:${conv._id}`).to(`user:${buyerId}`).emit("conversation:new_message", event);
+        const seller = await User.findById(req.user.id).select("name").lean();
+        await createNotification(req.app, {
+          userId: buyerId, type: "ad_status", title: "تم إتمام عملية البيع",
+          body: `لقد قام ${seller?.name || "البائع"} بتحديدك كمشتري لإعلان "${ad.title}". يمكنك الآن تقييم تجربتك معه.`,
+          data: { adId: ad._id, conversationId: conv._id }
         });
-        if (recipient) {
-          io.to(`user:${recipient}`).emit("conversation:new_message", {
-            conversationId: String(conv._id),
-            message: { ...msg.toObject(), createdAt: new Date().toISOString() }
-          });
-        }
+      } catch (error) {
+        console.error("Sale notification failed:", error);
       }
-    } catch {}
-
-    res.json({ ok: true });
+    }
+    return res.json({ ok: true, sale: result.sale });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
     console.error("Close conversation error:", error);
-    res.status(500).json({ error: "Server error" });
+    return res.status(500).json({ error: "Server error" });
   }
-});
+}
+
+router.patch("/:id/close", auth, closeConversationSale);
 
 export async function pinConversation(req, res) {
   try {

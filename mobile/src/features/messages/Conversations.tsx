@@ -10,6 +10,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { AppModal } from '../../components/AppModal';
+import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -21,6 +22,10 @@ import { appendImages, type SelectedImage } from '../../storage/upload-images';
 import { AdReportForm } from '../marketplace/AdReport';
 
 const listKey = (userId: string) => ['private', 'native', userId, 'conversations'] as const;
+const saleCurrencies = [
+  { id: 'YER_ADEN', name: 'ريال يمني (عدن)' }, { id: 'YER_SANAA', name: 'ريال يمني (صنعاء)' },
+  { id: 'SAR', name: 'ريال سعودي' }, { id: 'USD', name: 'دولار أمريكي' },
+];
 type ThreadAction = 'mute' | 'unmute' | 'pin' | 'unpin' | 'hide' | 'block' | 'unblock' | 'message';
 
 function GuestMessages() {
@@ -138,6 +143,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
   const messagesKey = [...listKey(userId), id];
   const blocksKey = ['private', 'native', userId, 'blocks'];
   const [options, setOptions] = useState(false);
+  const [sale, setSale] = useState<{ price: string; currency: string } | null>(null);
   const [report, setReport] = useState<{ id: string; seller: boolean } | null>(null);
   const [hiddenMessage, setHiddenMessage] = useState('');
   const [working, setWorking] = useState(false);
@@ -174,7 +180,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
 
   async function send() {
     const text = draft.trim();
-    if ((!text && !attachments.length) || inFlight.current || picking || blocked || online === false) return;
+    if ((!text && !attachments.length) || inFlight.current || picking || blocked || details.data?.closed || online === false) return;
     inFlight.current = true;
     setWaiting(true);
     setFailure('');
@@ -197,6 +203,25 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
     } finally {
       inFlight.current = false;
       setWaiting(false);
+    }
+  }
+
+  async function completeSale() {
+    if (!sale || inFlight.current || online === false) return;
+    const price = Number(sale.price.trim());
+    if (!Number.isFinite(price) || price <= 0) { setFailure('أدخل سعرًا نهائيًا صالحًا.'); return; }
+    inFlight.current = true;
+    setWorking(true);
+    setFailure('');
+    try {
+      await session.mutate((token, signal) => api.closeConversationSale(id, price, sale.currency, token, signal));
+      setSale(null);
+      await client.invalidateQueries({ queryKey: listKey(userId) });
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'تعذّر تأكيد البيع. أعد المحاولة للتحقق من النتيجة.');
+    } finally {
+      inFlight.current = false;
+      setWorking(false);
     }
   }
 
@@ -277,7 +302,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
       }} />
     <View style={styles.content}>
       {failure && <AppText accessibilityRole="alert" color={colors.danger}>{failure}</AppText>}
-      {blocked ? <AppText>ألغِ حظر هذا المستخدم لإرسال الرسائل.</AppText> : <>
+      {details.data?.closed ? <AppText>المحادثة مغلقة.</AppText> : blocked ? <AppText>ألغِ حظر هذا المستخدم لإرسال الرسائل.</AppText> : <>
       <View style={styles.attachments}>
         {attachments.map((image, index) => <Pressable key={image.uri + index}
           accessibilityRole="button" accessibilityLabel={`إزالة المرفق ${index + 1}`} disabled={waiting || picking}
@@ -294,7 +319,21 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
         onPress={() => void send()} />
       </>}
     </View>
+    {sale && <AppModal open title="إتمام البيع" onClose={() => { if (!working) { setSale(null); setFailure(''); } }}>
+      <AppInput label="السعر النهائي المتفق عليه" value={sale.price} keyboardType="decimal-pad" editable={!working}
+        onChangeText={(price) => setSale({ ...sale, price })} />
+      <AppOptionPicker label="العملة" value={sale.currency} allowEmpty={false} disabled={working}
+        options={saleCurrencies} change={(currency) => setSale({ ...sale, currency })} />
+      {!!failure && <AppText accessibilityRole="alert" color={colors.danger}>{failure}</AppText>}
+      <AppButton label="تأكيد البيع والإغلاق" loading={working} disabled={online === false} onPress={() => void completeSale()} />
+    </AppModal>}
     {options && details.data && <AppModal open title="خيارات المحادثة" onClose={() => { if (!working) setOptions(false); }}>
+      {details.data.canCloseSale && <AppButton label="إتمام البيع" icon="checkmark-circle-outline" disabled={working || online === false}
+        onPress={() => {
+          setSale({ price: details.data.salePrice > 0 ? String(details.data.salePrice) : '', currency: details.data.saleCurrency });
+          setFailure('');
+          setOptions(false);
+        }} />}
       <AppButton label={details.data.pinned ? 'إلغاء التثبيت' : 'تثبيت المحادثة'} disabled={working}
         onPress={() => void act(details.data?.pinned ? 'unpin' : 'pin')} />
       <AppButton label={details.data.muted ? 'إلغاء الكتم' : 'كتم المحادثة'} disabled={working}

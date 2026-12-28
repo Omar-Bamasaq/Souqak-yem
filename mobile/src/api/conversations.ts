@@ -32,6 +32,10 @@ export function decodeConversation(item: unknown) {
       preview: typeof data.lastMessage === 'string' ? data.lastMessage : '',
       pinned: data.isPinned === true,
       muted: data.muted === true,
+      canCloseSale: data.canCloseSale === true,
+      closed: data.isClosed === true,
+      salePrice: typeof ad?.price === 'number' && Number.isFinite(ad.price) ? ad.price : 0,
+      saleCurrency: typeof ad?.currency === 'string' ? ad.currency : 'YER_ADEN',
     };
 }
 

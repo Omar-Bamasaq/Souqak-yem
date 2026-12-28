@@ -122,4 +122,51 @@ test('native Socket.IO carries message and read events only after scoped authent
   await api.conversationAction(id, 'hide', buyer.accessToken);
   assert.equal((await api.conversations(buyer.accessToken)).some((item) => item.id === id), false);
   assert.equal((await api.conversations(seller.accessToken)).some((item) => item.id === id), true);
+
+  const db = mongo.db();
+  const conversationId = new ObjectId(id);
+  const close = () => api.closeConversationSale(id, 120, 'SAR', seller.accessToken);
+  assert.equal((await api.conversation(id, seller.accessToken)).canCloseSale, true);
+  assert.equal((await api.conversation(id, buyer.accessToken)).canCloseSale, false);
+  await assert.rejects(api.closeConversationSale(id, 120, 'SAR', buyer.accessToken), { status: 403 });
+
+  const collection = 'conversationmessages';
+  const { options } = await db.listCollections({ name: collection }).next();
+  try {
+    await db.command({ collMod: collection, validator: { conversationId: { $ne: conversationId } },
+      validationLevel: 'strict', validationAction: 'error' });
+    await assert.rejects(close(), { status: 500 });
+    assert.equal((await listings.findOne({ _id: adId })).sold, false);
+    assert.equal((await db.collection('conversations').findOne({ _id: conversationId })).isClosed, false);
+  } finally {
+    await db.command({ collMod: collection, validator: options.validator ?? {},
+      validationLevel: options.validationLevel ?? 'strict', validationAction: options.validationAction ?? 'error' });
+  }
+
+  const loseResponse = createApiClient({ development: true, transport: async (...request) => {
+    const response = await profile.transport(...request);
+    assert.equal(response.status, 200);
+    throw new Error('Simulated connection loss after server response');
+  } });
+  const replay = async () => {
+    const response = await fetch(origin + '/api/auth/native/conversations/' + id + '/close', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + seller.accessToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ finalPrice: 120, finalCurrency: 'SAR' }),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const [, ...results] = await Promise.all([
+    assert.rejects(loseResponse.closeConversationSale(id, 120, 'SAR', seller.accessToken)),
+    replay(), replay(),
+  ]);
+  results.push(await replay());
+  assert.deepEqual(results[0], results[1]);
+  assert.deepEqual(results[1], results[2]);
+  assert.equal(results[0].sale.price, 120);
+  await assert.rejects(api.closeConversationSale(id, 121, 'SAR', seller.accessToken), { status: 409 });
+  assert.equal((await listings.findOne({ _id: adId })).status, 'sold');
+  assert.equal(await db.collection('commissions').countDocuments({ adId }), 0);
+  assert.equal(await db.collection('soldlistings').countDocuments({ adId }), 0);
+  assert.equal(await db.collection(collection).countDocuments({ conversationId, text: /^تم إغلاق المحادثة/ }), 1);
 });
