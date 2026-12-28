@@ -95,6 +95,15 @@ router.patch(
         if (!claimedOrder) return null;
         if (!claimedOrder.seller) throw new Error("بيانات البائع غير متوفرة في الطلب.");
 
+        const soldAd = await Ad.findOneAndUpdate({
+          _id: claimedOrder.ad, userId: claimedOrder.seller,
+          status: { $in: ["approved", "AVAILABLE"] },
+          sold: { $ne: true }, isDeleted: { $ne: true }, isArchived: { $ne: true }
+        }, {
+          $set: { status: "SOLD", isVisible: false, sold: true, soldAt: claimedOrder.verifiedAt }
+        }, { session });
+        if (!soldAd) throw Object.assign(new Error("الإعلان غير متاح لإتمام الشراء الآمن."), { status: 409 });
+
         const productAmount = Number(claimedOrder.sellerAmount) || 0;
         await addPendingBalance(
           claimedOrder.seller,
@@ -129,18 +138,6 @@ router.patch(
 
       if (!order) return res.status(400).json({ error: "الطلب غير موجود أو تم معالجته مسبقاً." });
 
-      // تحديث حالة الإعلان (Listing Visibility Logic)
-      try {
-        await Ad.findByIdAndUpdate(order.ad, {
-          status: "SOLD",
-          isVisible: false,
-          sold: true,
-          soldAt: new Date()
-        });
-      } catch (adErr) {
-        console.error("Failed to update ad visibility on payment confirm:", adErr);
-      }
-
       // إشعار للبائع
       try {
         await createNotification(req.app, {
@@ -169,6 +166,7 @@ router.patch(
 
       res.json(order);
     } catch (err) {
+      if (err.status === 409) return res.status(409).json({ error: err.message });
       console.error("Admin confirm payment error:", err);
       res.status(500).json({ 
         error: "حدث خطأ في الخادم أثناء تأكيد الدفع.",

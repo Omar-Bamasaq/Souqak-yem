@@ -116,6 +116,14 @@ const AdSchema = new mongoose.Schema(
     // Buyer Information
     buyerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     buyerType: { type: String, enum: ["DIRECT", "SECURE"], default: null },
+    directSaleTerms: { type: new mongoose.Schema({
+      price: Number,
+      currency: String,
+      buyerId: mongoose.Schema.Types.ObjectId,
+      buyerType: { type: String, default: null },
+      conversationId: mongoose.Schema.Types.ObjectId,
+      soldAt: Date
+    }, { _id: false }), select: false },
     reviewId: { type: mongoose.Schema.Types.ObjectId, ref: "Review", default: null },
 
     // Soft Delete Fields (Phase 1)

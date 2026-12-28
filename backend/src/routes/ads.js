@@ -38,7 +38,8 @@ import Favorite from "../models/Favorite.js";
 import { logActivity } from "../services/activityLogService.js";
 import { protectSensitiveFields } from "../middleware/protectSensitiveFields.js";
 import { hasOutstandingCommission } from "../utils/commissionAccess.js";
-import { AD_COMMISSION_ENABLED, calculateSellerCommission } from "../config/commission.js";
+import { AD_COMMISSION_ENABLED } from "../config/commission.js";
+import { completeListingSale } from "../services/directListingSale.js";
 import { getFrontendBaseUrl } from "../utils/siteUrl.js";
 import StoreProfile from "../models/StoreProfile.js";
 import StoreSubscription from "../models/StoreSubscription.js";
@@ -1064,65 +1065,12 @@ export async function closeAd(req, res) {
     }
 
     if (reason === "sold" || reason === "sold_out") {
-      const filter = req.nativeAccount ? { _id: ad._id, userId: req.user.id, storeProfileId: null, status: "approved",
-        sold: { $ne: true }, isArchived: { $ne: true }, isDeleted: { $ne: true }, adType: { $ne: "order" } } : { _id: ad._id };
-      const updatedAd = await Ad.findOneAndUpdate(
-        filter,
-        { $set: { sold: true, status: "sold", soldAt: new Date() } },
-        { new: true }
-      ).populate("categoryId", "name").lean();
-
-      if (!updatedAd) {
-        if (req.nativeAccount) return res.status(409).json({ error: "حالة الإعلان لا تسمح بتسجيل البيع." });
-        return res.status(404).json({ error: "Ad not found after update." });
-      }
-
-      try {
-        if (!AD_COMMISSION_ENABLED) return res.json(updatedAd);
-        const CommissionModel = mongoose.model("Commission");
-        let commission = await CommissionModel.findOne({ adId: updatedAd._id });
-
-        const { price: providedPrice, currency: providedCurrency } = req.body || {};
-        const price = (providedPrice && Number(providedPrice) > 0) ? Number(providedPrice) : (Number(updatedAd.price) || 0);
-        const resolvedCurrency = providedCurrency || updatedAd.currency || "YER_ADEN";
-        const commissionAmount = calculateSellerCommission(price);
-
-        if (!commission) {
-          commission = await CommissionModel.create({
-            adId: updatedAd._id,
-            sellerId: updatedAd.userId,
-            price: price,
-            currency: resolvedCurrency,
-            commissionAmount: commissionAmount,
-            status: "unpaid",
-            commissionStatus: "pending_payment",
-            soldAt: updatedAd.soldAt,
-          });
-        }
-
-        await SoldListing.findOneAndUpdate(
-          { adId: updatedAd._id },
-          {
-            adId: updatedAd._id,
-            sellerId: updatedAd.userId,
-            title: updatedAd.title,
-            price: price,
-            currency: resolvedCurrency,
-            categoryName: updatedAd.categoryId?.name || "N/A",
-            images: updatedAd.images || [],
-            commissionId: commission._id,
-            commissionAmount: commissionAmount,
-            commissionStatus: commission.status,
-            soldAt: updatedAd.soldAt,
-            buyerType: "DIRECT"
-          },
-          { upsert: true, new: true }
-        );
-      } catch (commErr) {
-        console.error(`Commission/SoldListing creation failed for adId ${updatedAd._id} but ad was marked sold.`, commErr);
-      }
-
-      return res.json(updatedAd);
+      if (req.nativeAccount && ad.storeProfileId) return res.status(409).json({ error: "حالة الإعلان لا تسمح بتسجيل البيع." });
+      const sale = await completeListingSale({
+        adId: ad._id, sellerId: req.user.id, price: req.body.price, currency: req.body.currency
+      });
+      const { directSaleTerms, ...publishedAd } = sale.ad.toObject();
+      return res.json(publishedAd);
     } else {
       const archivedAd = await Ad.findByIdAndUpdate(
         req.params.id,
@@ -1132,7 +1080,8 @@ export async function closeAd(req, res) {
       return res.json(archivedAd);
     }
   } catch (error) {
-      console.error("Close ad error:", error);
+      if (error.status) return res.status(error.status).json({ error: error.message });
+    console.error("Close ad error:", error);
       res.status(500).json({ error: "Server error" });
     }
 }
@@ -1177,51 +1126,10 @@ router.patch("/:id/followup-response", auth, requireRole(["seller", "user"]), as
     ad.followUpStatus = "responded";
 
     if (status === "sold") {
-      ad.sold = true;
-      ad.status = "sold";
-      ad.soldAt = new Date();
-      await ad.save();
-
-      try {
-        if (!AD_COMMISSION_ENABLED) {
-          return res.json({ success: true, message: "تم تحديث حالة الإعلان إلى مباع." });
-        }
-        const CommissionModel = mongoose.model("Commission");
-        const { price: providedPrice, currency: providedCurrency } = req.body || {};
-        const price = (providedPrice && Number(providedPrice) > 0) ? Number(providedPrice) : (Number(ad.price) || 0);
-        const resolvedCurrency = providedCurrency || ad.currency || "YER_ADEN";
-        const commissionAmount = calculateSellerCommission(price);
-
-        const commission = await CommissionModel.create({
-          adId: ad._id,
-          sellerId: ad.userId,
-          price: price,
-          currency: resolvedCurrency,
-          commissionAmount: commissionAmount,
-          status: "unpaid",
-          commissionStatus: "pending_payment",
-          soldAt: ad.soldAt,
-        });
-
-        const adWithCategory = await Ad.findById(ad._id).populate("categoryId", "name").lean();
-        await SoldListing.create({
-          adId: ad._id,
-          sellerId: ad.userId,
-          title: ad.title,
-          price: price,
-          currency: resolvedCurrency,
-          categoryName: adWithCategory?.categoryId?.name || "N/A",
-          images: ad.images || [],
-          commissionId: commission._id,
-          commissionAmount: commissionAmount,
-          commissionStatus: commission.status,
-          soldAt: ad.soldAt,
-          buyerType: "DIRECT"
-        });
-      } catch (commErr) {
-        console.error("Commission/SoldListing creation error:", commErr);
-      }
-
+      await completeListingSale({
+        adId: ad._id, sellerId: req.user.id, price: req.body.price, currency: req.body.currency, followUp: true
+      });
+      if (!AD_COMMISSION_ENABLED) return res.json({ success: true, message: "تم تحديث حالة الإعلان إلى مباع." });
       return res.json({ success: true, message: "تم تحديث حالة الإعلان إلى مباع، نذكرك بدفع العمولة لضمان استمرارية خدماتنا." });
     } else {
       ad.publishedAt = new Date();
@@ -1229,6 +1137,7 @@ router.patch("/:id/followup-response", auth, requireRole(["seller", "user"]), as
       return res.json({ success: true, message: "تم تحديث إعلانك ليبقى في المقدمة. هل فكرت في تمييزه لبيعه بشكل أسرع؟" });
     }
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
     console.error("Follow-up response error:", error);
     res.status(500).json({ error: "خطأ في السيرفر" });
   }
@@ -2247,66 +2156,12 @@ router.patch(
   })),
   async (req, res) => {
     try {
-      const ad = await Ad.findById(req.params.id);
-      if (!ad) return res.status(404).json({ error: "الإعلان غير موجود" });
-      if (String(ad.userId) !== String(req.user.id)) return res.status(403).json({ error: "غير مصرح لك" });
-
-      const { buyerId, buyerType } = req.body;
-
-      ad.status = "sold";
-      ad.sold = true;
-      ad.soldAt = new Date();
-      ad.buyerId = buyerId;
-      ad.buyerType = buyerType;
-      await ad.save();
-
-      try {
-        if (!AD_COMMISSION_ENABLED) return res.json({ success: true, ad });
-        const CommissionModel = mongoose.model("Commission");
-        let commission = await CommissionModel.findOne({ adId: ad._id });
-
-        const { price: providedPrice, currency: providedCurrency } = req.body || {};
-        const price = (providedPrice && Number(providedPrice) > 0) ? Number(providedPrice) : (Number(ad.price) || 0);
-        const resolvedCurrency = providedCurrency || ad.currency || "YER_ADEN";
-        const commissionAmount = calculateSellerCommission(price);
-
-        if (!commission) {
-          commission = await CommissionModel.create({
-            adId: ad._id,
-            sellerId: ad.userId,
-            buyerId: buyerId,
-            price: price,
-            currency: resolvedCurrency,
-            commissionAmount: commissionAmount,
-            status: "unpaid",
-            commissionStatus: "pending_payment",
-            soldAt: ad.soldAt,
-          });
-        }
-
-        const adWithCategory = await Ad.findById(ad._id).populate("categoryId", "name").lean();
-        await SoldListing.findOneAndUpdate(
-          { adId: ad._id },
-          {
-            adId: ad._id,
-            sellerId: ad.userId,
-            buyerId: buyerId,
-            title: ad.title,
-            price: price,
-            currency: resolvedCurrency,
-            categoryName: adWithCategory?.categoryId?.name || "N/A",
-            images: ad.images || [],
-            commissionId: commission._id,
-            commissionAmount: commissionAmount,
-            commissionStatus: commission.status,
-            soldAt: ad.soldAt,
-            buyerType: buyerType
-          },
-          { upsert: true, new: true }
-        );
-      } catch (commErr) {
-        console.error("Commission/SoldListing creation error in mark-sold:", commErr);
-      }
+      const { buyerId, buyerType, price, currency } = req.body;
+      const sale = await completeListingSale({
+        adId: req.params.id, sellerId: req.user.id, buyerId, buyerType, price, currency
+      });
+      const { directSaleTerms, ...ad } = sale.ad.toObject();
+      if (!AD_COMMISSION_ENABLED || sale.replayed) return res.json({ success: true, ad });
 
       // Notify the buyer
       try {
@@ -2323,6 +2178,7 @@ router.patch(
 
       res.json({ success: true, ad });
     } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
       res.status(500).json({ error: "Server error" });
     }
   }

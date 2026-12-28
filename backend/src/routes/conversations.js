@@ -8,7 +8,7 @@ import Ad from "../models/Ad.js";
 import Notification from "../models/Notification.js";
 import StoreProfile from "../models/StoreProfile.js";
 import { createNotification, createStoreNotification, STORE_NOTIFICATION_TYPES } from "../services/notificationService.js";
-import { AD_COMMISSION_ENABLED, calculateSellerCommission } from "../config/commission.js";
+import { isSaleAdAvailable, recordListingSale, saleError } from "../services/directListingSale.js";
 import { uploadMessageImages } from "../middleware/upload.js";
 import { rejectClientSuppliedAttachmentRefs } from "../middleware/messageAttachments.js";
 import Block from "../models/Block.js";
@@ -630,10 +630,6 @@ export async function unmuteConversation(req, res) {
 router.patch("/:id/unmute", auth, unmuteConversation);
 
 const saleCurrencies = new Set(["YER_ADEN", "YER_SANAA", "SAR", "USD"]);
-const saleError = (status, message) => Object.assign(new Error(message), { status });
-const isSaleAdAvailable = (ad) => !!ad && !ad.sold && !ad.isDeleted && !ad.isArchived &&
-  (!ad.adType || ad.adType === "sell") && ["approved", "AVAILABLE"].includes(ad.status);
-
 export async function closeConversationSale(req, res) {
   const { finalPrice, finalCurrency } = req.body || {};
   const price = finalPrice == null ? 0 : Number(finalPrice);
@@ -663,41 +659,16 @@ export async function closeConversationSale(req, res) {
       }
 
       const buyerId = [...participants].find((id) => id !== sellerId);
-      const ad = await Ad.findById(conv.adId).session(session).populate("categoryId", "name");
-      if (!ad || String(ad.userId) !== sellerId) throw saleError(403, "غير مصرح لك بإغلاق هذه المحادثة");
-      if (conv.isClosed || !isSaleAdAvailable(ad)) {
-        throw saleError(409, "الإعلان غير متاح للبيع");
-      }
-      if (await User.countDocuments({ _id: { $in: [sellerId, buyerId] }, isDeleted: { $ne: true } }).session(session) !== 2) {
-        throw saleError(409, "أحد طرفي المحادثة غير متاح");
-      }
-
-      const salePrice = price || Number(ad.price) || 0;
-      const currency = finalCurrency || ad.currency || "YER_ADEN";
-      const closedAt = new Date();
-      await Ad.updateOne({ _id: ad._id }, {
-        $set: { sold: true, status: "sold", soldAt: closedAt, buyerId, buyerType: "DIRECT" }
-      }, { session, runValidators: true });
-
-      let commissionId;
-      if (AD_COMMISSION_ENABLED) {
-        const commissionAmount = calculateSellerCommission(salePrice);
-        const [commission] = await mongoose.model("Commission").create([{
-          adId: ad._id, sellerId, buyerId, price: salePrice, currency, commissionAmount,
-          status: "unpaid", commissionStatus: "pending_payment", soldAt: closedAt
-        }], { session });
-        commissionId = commission._id;
-        await mongoose.model("SoldListing").create([{
-          adId: ad._id, sellerId, buyerId, title: ad.title, price: salePrice, currency,
-          categoryName: ad.categoryId?.name || "N/A", images: ad.images || [], commissionId,
-          commissionAmount, commissionStatus: commission.status, soldAt: closedAt, buyerType: "DIRECT"
-        }], { session });
-      }
+      if (conv.isClosed) throw saleError(409, "المحادثة مغلقة بالفعل");
+      const { ad, receipt } = await recordListingSale({
+        adId: conv.adId, sellerId, buyerId, buyerType: "DIRECT", price, currency: finalCurrency, conversationId: conv._id
+      }, session);
+      const { price: salePrice, currency, soldAt: closedAt } = receipt;
 
       const message = `تم إغلاق المحادثة لأن السلعة تم بيعها بمبلغ ${salePrice} ${currency}.`;
       conv.set({
         isClosed: true, closedAt, lastMessage: message,
-        directSale: { sellerId, buyerId, price: salePrice, currency, commissionId }
+        directSale: { sellerId, buyerId, price: salePrice, currency }
       });
       await conv.save({ session });
       const [msg] = await ConversationMessage.create([{

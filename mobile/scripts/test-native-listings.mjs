@@ -14,18 +14,21 @@ const { MongoClient, ObjectId } = require('mongoose').mongo;
 const bcrypt = require('bcryptjs');
 
 test('personal listing actions retain owner and seller authorization', async (t) => {
-  const { password } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
+  const { password, access } = JSON.parse(await readFile(new URL('auth-local.json', profile.local), 'utf8'));
   const db = await MongoClient.connect(profile.mongo);
   const users = db.db().collection('users');
   const ads = db.db().collection('ads');
   const name = 'Nat-Publication-' + randomUUID().slice(0, 8);
   const userId = new ObjectId();
   const adId = new ObjectId();
+  const linkedAd = new ObjectId();
   const source = await ads.findOne({ nat005Fixture: 0 });
   assert.ok(source, 'Start the isolated API with market fixtures');
   const { nat005Fixture, ...listing } = source;
   t.after(async () => {
     await ads.deleteOne({ _id: adId });
+    await ads.deleteOne({ _id: linkedAd });
+    await db.db().collection('conversations').deleteMany({ adId: linkedAd });
     await users.deleteOne({ _id: userId });
     await db.close();
   });
@@ -45,11 +48,71 @@ test('personal listing actions retain owner and seller authorization', async (t)
   await ads.updateOne({ _id: adId }, { $set: { status: 'approved', adType: 'sell' } });
   await assert.rejects(api.ownAdAction(id, 'sold', member.accessToken), { status: 403 });
   const sold = await Promise.allSettled([api.ownAdAction(id, 'sold', seller.accessToken), api.ownAdAction(id, 'sold', seller.accessToken)]);
-  assert.equal(sold.filter((value) => value.status === 'fulfilled').length, 1);
+  assert.equal(sold.filter((value) => value.status === 'fulfilled').length, 2);
   assert.equal((await ads.findOne({ _id: adId })).status, 'sold');
   await api.ownAdAction(id, 'archive', seller.accessToken);
   assert.equal((await api.ownAds('', seller.accessToken)).find((item) => item.id === id)?.archived, true);
   await api.ownAdAction(id, 'delete', seller.accessToken);
   assert.ok(!(await api.ownAds('', seller.accessToken)).some((item) => item.id === id));
   assert.equal((await ads.findOne({ _id: adId })).isDeleted, true);
+
+  const buyerId = new ObjectId((await api.nativeMe(member.accessToken)).id);
+  await ads.insertOne({ ...listing, _id: linkedAd, userId, storeProfileId: null, status: 'approved', adType: 'sell' });
+  const csrf = 'isolated-linked-sale-csrf';
+  const jwt = require('jsonwebtoken').sign({ id: String(userId) }, access, { algorithm: 'HS256', expiresIn: '5m' });
+  const mark = (price = 1000) => fetch(`${profile.origin}/api/ads/${linkedAd}/mark-sold`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer ' + jwt, Cookie: 'csrfToken=' + csrf, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ buyerId, buyerType: 'DIRECT', price, currency: 'SAR' })
+  });
+  assert.equal((await mark()).status, 409);
+  const thread = await api.openConversation(String(linkedAd), member.accessToken);
+  const replies = await Promise.all([mark(), mark()]);
+  assert.ok(replies.every(({ status }) => status === 200));
+  const [first, second] = await Promise.all(replies.map((reply) => reply.json()));
+  assert.equal(first.ad.soldAt, second.ad.soldAt);
+  assert.equal(Object.hasOwn(first.ad, 'directSaleTerms'), false);
+  assert.equal((await mark(2000)).status, 409);
+  await assert.rejects(api.closeConversationSale(thread, 1000, 'SAR', seller.accessToken), { status: 409 });
+  assert.equal((await ads.findOne({ _id: linkedAd })).directSaleTerms.price, 1000);
+  assert.equal(await db.db().collection('commissions').countDocuments({ adId: linkedAd }), 0);
+});
+
+test('isolated commission branch rolls back, then registers a single approved sale', async (t) => {
+  assert.equal(process.env.SOUQAK_LOCAL_TEST_PROFILE, 'listings');
+  const mongoose = require('mongoose');
+  const { recordListingSale } = await import('../../backend/src/services/directListingSale.js');
+  await mongoose.connect(profile.mongo);
+  t.after(() => mongoose.disconnect());
+  const database = mongoose.connection.db;
+  const ads = database.collection('ads');
+  const commissions = database.collection('commissions');
+  const sales = database.collection('soldlistings');
+  const source = await ads.findOne({ nat005Fixture: 0 });
+  assert.ok(source);
+  const { nat005Fixture, ...listing } = source;
+  const adId = new ObjectId();
+  await ads.insertOne({ ...listing, _id: adId, status: 'approved', sold: false, adType: 'sell' });
+  await mongoose.model('SoldListing').init();
+  const input = { adId, sellerId: listing.userId, price: 1000, currency: 'SAR' };
+  const complete = () => mongoose.connection.transaction((session) =>
+    recordListingSale(input, session, { commissionEnabled: true }));
+  const { options } = await database.listCollections({ name: 'soldlistings' }).next();
+  try {
+    await database.command({ collMod: 'soldlistings', validator: { adId: { $ne: adId } } });
+    await assert.rejects(complete(), { code: 121 });
+    assert.equal((await ads.findOne({ _id: adId })).sold, false);
+    assert.equal(await commissions.countDocuments({ adId }), 0);
+  } finally {
+    await database.command({ collMod: 'soldlistings', validator: options.validator ?? {},
+      validationLevel: options.validationLevel ?? 'strict', validationAction: options.validationAction ?? 'error' });
+  }
+  const results = await Promise.all([complete(), complete()]);
+  assert.equal(results.filter(({ replayed }) => !replayed).length, 1);
+  assert.equal(await commissions.countDocuments({ adId }), 1);
+  assert.equal(await sales.countDocuments({ adId }), 1);
+  assert.equal((await commissions.findOne({ adId })).commissionAmount, 10);
+  assert.equal((await sales.findOne({ adId })).price, 1000);
+  await assert.rejects(mongoose.connection.transaction((session) =>
+    recordListingSale({ ...input, price: 2000 }, session, { commissionEnabled: true })), { status: 409 });
 });
