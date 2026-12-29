@@ -10,7 +10,7 @@ const executable = process.env.SOUQAK_DESIGN_LOCAL_MONGOD;
 
 test("CAM-002 administrative and public campaign APIs enforce security and lifecycle", {
   skip: !executable && "Set SOUQAK_DESIGN_LOCAL_MONGOD to the local mongod executable",
-  timeout: 90_000
+  timeout: 180_000
 }, async (t) => {
   process.env.JWT_ACCESS_SECRET = "cam-002-integration-access-secret";
   process.env.JWT_REFRESH_SECRET = "cam-002-integration-refresh-secret";

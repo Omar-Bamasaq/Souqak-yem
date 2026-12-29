@@ -262,6 +262,7 @@ test("CAM-010 push enforces consent, recovery, idempotency, cancellation and sep
     }
   });
   assert.equal(apiScheduled.status, 201);
+  await cancelAdministrativeCampaignPushJob(apiScheduled.data.id, publisher._id, now);
   const apiTestSend = await request("/api/admin/campaign-push/test", {
     user: admin,
     method: "POST",
@@ -431,7 +432,7 @@ test("CAM-010 push enforces consent, recovery, idempotency, cancellation and sep
     }
   });
   await publishAdministrativeCampaignRevision({ campaignId: nativeCampaign._id, revisionId: nativeRevision._id, actorId: admin._id, now });
-  const nativeScheduledAt = new Date(now.getTime() + 45_000);
+  const nativeScheduledAt = new Date(Date.now() + 45_000);
   const nativeInput = {
     campaignId: String(nativeCampaign._id), revisionId: String(nativeRevision._id),
     scheduledAt: nativeScheduledAt.toISOString(), idempotencyKey: `push-native-${suffix}`
@@ -455,7 +456,7 @@ test("CAM-010 push enforces consent, recovery, idempotency, cancellation and sep
   assert.equal((await nativeRequest("campaign-click", { jobId: String(nativeJob._id) })).data.recorded, true);
   assert.equal((await nativeRequest("campaign-click", { jobId: String(nativeJob._id) })).data.recorded, false);
 
-  const revokedConsentAt = new Date(now.getTime() + 55_000);
+  const revokedConsentAt = new Date(nativeScheduledAt.getTime() + 10_000);
   const consentJob = await createAdministrativeCampaignPushJob({
     ...nativeInput, actorId: admin._id, scheduledAt: revokedConsentAt, idempotencyKey: `native-opt-out-${suffix}`, now
   });
@@ -466,7 +467,7 @@ test("CAM-010 push enforces consent, recovery, idempotency, cancellation and sep
   assert.equal(optedOutRecipient.resultCode, "consent_or_subscription_missing");
   assert.equal((await AdminCampaignPushJob.findById(consentJob._id).lean()).acceptedCount, 0);
 
-  const nativeCancelledAt = new Date(now.getTime() + 65_000);
+  const nativeCancelledAt = new Date(nativeScheduledAt.getTime() + 20_000);
   const nativeCancelled = await createAdministrativeCampaignPushJob({
     ...nativeInput, actorId: admin._id, scheduledAt: nativeCancelledAt, idempotencyKey: `native-cancel-${suffix}`, now
   });
