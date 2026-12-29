@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import Order from "../src/models/Order.js";
+import Ad from "../src/models/Ad.js";
 import Wallet from "../src/models/Wallet.js";
 import Transaction from "../src/models/Transaction.js";
 import AdminEscrowLog from "../src/models/AdminEscrowLog.js";
@@ -74,7 +75,10 @@ async function createOrder({
   shippingCurrency = currency,
   shippedAt = null
 } = {}) {
+  const ad = new mongoose.Types.ObjectId();
+  await Ad.collection.insertOne({ _id: ad, title: "Isolated escrow listing", userId: testUsers.seller._id, status: "approved", sold: false });
   return Order.create({
+    ad,
     buyer: testUsers.buyer._id,
     seller: testUsers.seller._id,
     orderType: "secure",
@@ -157,6 +161,7 @@ const integrationTest = test(
         assert.deepEqual(results.map((result) => result.statusCode).sort(), [200, 400]);
         const persistedOrder = await Order.findById(order._id).lean();
         assert.equal(persistedOrder.status, "PAID_CONFIRMED");
+        assert.equal((await Ad.findById(order.ad).lean()).sold, true);
         const wallet = await Wallet.findOne({ user: testUsers.seller._id }).lean();
         assert.deepEqual(wallet.balances.find((balance) => balance.currency === "YER").pendingBalance, 125);
         const entries = await Transaction.find({ order: order._id }).lean();
@@ -199,6 +204,7 @@ const integrationTest = test(
         }
         assert.equal(result.statusCode, 500);
         assert.equal((await Order.findById(order._id).lean()).status, "AWAITING_PAYMENT_CONFIRMATION");
+        assert.equal((await Ad.findById(order.ad).lean()).sold, false);
         assert.deepEqual(
           (await Wallet.findOne({ user: testUsers.seller._id }).lean()).balances,
           walletBefore.balances
