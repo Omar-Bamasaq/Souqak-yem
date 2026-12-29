@@ -5,9 +5,10 @@ import path from 'node:path';
 
 const mobile = fileURLToPath(new URL('../', import.meta.url));
 const qualification = process.argv.includes('--qualification');
-const stage = path.join(mobile, qualification ? '.qual-build' : '.perf-build');
 const label = process.argv[2] ?? 'local';
 if (!/^[a-z0-9-]+$/.test(label)) throw new Error('Provide a lowercase build label, such as before or after.');
+const stageRoot = path.join(mobile, qualification ? '.qual-build' : '.perf-build');
+const stage = process.argv.includes('--isolated-stage') ? path.join(stageRoot, label) : stageRoot;
 await mkdir(stage, { recursive: true });
 const content = ['app', 'src', 'assets'];
 const config = ['plugins', 'package.json', 'package-lock.json', 'app.json', 'app.config.js', 'tsconfig.json'];
