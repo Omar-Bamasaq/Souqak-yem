@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { designColor, storeColorNames, type StoreColorKey } from '../../api/store-design';
+import { designColor, storeColorNames, storeDesignFont, type StoreColorKey } from '../../api/store-design';
 import { AppInput } from '../../components/AppInput';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 
@@ -15,6 +15,9 @@ export function StudioAppearance({ theme, disabled, update }: {
     <AppOptionPicker label="التباعد" value={typeof theme?.spacing === 'string' ? theme.spacing : 'default'} disabled={disabled} allowEmpty={false}
       options={[{ id: 'default', name: 'افتراضي' }, { id: 'compact', name: 'متقارب' }, { id: 'spacious', name: 'واسع' }]}
       change={(value) => update('spacing', value)} />
+    <AppOptionPicker label="الخط" value={storeDesignFont(theme?.font)} disabled={disabled} allowEmpty={false}
+      options={[{ id: 'default', name: 'خط سوقك' }, { id: 'cairo', name: 'القاهرة' }, { id: 'tajawal', name: 'تجوال' }]}
+      change={(value) => update('font', value === 'default' ? undefined : value)} />
   </>;
 }
 

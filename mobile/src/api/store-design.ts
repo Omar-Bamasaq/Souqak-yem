@@ -37,6 +37,10 @@ export function decodeStudioDraft(value: unknown) {
   return { draft: raw, revision: draftRevision, releases };
 }
 
+export function storeDesignFont(value: unknown) {
+  return value === 'cairo' || value === 'tajawal' ? value : 'default';
+}
+
 export function decodeStoreDesign(input: unknown) {
   const data = asRecord(input);
   if (data?.schemaVersion !== 1 || !Array.isArray(data.sections)) return null;
@@ -61,5 +65,6 @@ export function decodeStoreDesign(input: unknown) {
     productCardBackgroundColor: designColor(theme?.productCardBackgroundColor),
     cardStyle: theme?.cardStyle === 'square' ? 'square' : theme?.cardStyle === 'soft' ? 'soft' : 'default',
     spacing: theme?.spacing === 'compact' ? 'compact' : theme?.spacing === 'spacious' ? 'spacious' : 'default',
+    font: storeDesignFont(theme?.font),
   };
 }

@@ -76,7 +76,7 @@ export function ResultsScreen() {
     : title && category ? title : 'إعلانات السوق';
   function openFilters() {
     router.push({ pathname: '/market/search-filters',
-      params: { edit: '1', search, category, title, featured: featured ? '1' : '', ...filters } });
+      params: { edit: '1', mode: smart ? 'search' : 'browse', search, category, title, featured: featured ? '1' : '', ...filters } });
   }
 
   function update(remaining: Record<string, string>, options: { clearCategory?: boolean; clearFeatured?: boolean } = {}) {

@@ -15,6 +15,7 @@ import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { SurfaceTheme, useAppTheme } from '../../design/theme';
+import { StoreTypography } from './StoreTypography';
 import { radius, space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
 import { AdCard, MarketImage } from './Cards';
@@ -99,7 +100,7 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
   const pageColor = root.design?.pageBackgroundColor;
   const infoColor = root.design?.storeInfoBackgroundColor;
   const singleColumn = template === 'pulse';
-  return <SurfaceTheme background={pageColor}><SafeAreaView style={[styles.screen, { backgroundColor: pageColor ?? colors.background }]}>
+  return <StoreTypography font={root.design?.font}><SurfaceTheme background={pageColor}><SafeAreaView style={[styles.screen, { backgroundColor: pageColor ?? colors.background }]}>
     <FlatList key={singleColumn ? 'single' : 'grid'} ref={list} data={products} keyExtractor={(item) => item.id}
       numColumns={singleColumn ? 1 : 2} columnWrapperStyle={singleColumn ? undefined : styles.columns}
       contentContainerStyle={styles.content} refreshing={catalog.isRefetching}
@@ -156,7 +157,7 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
         {root.cartEnabled && fresh && item.available === true && item.stock !== 0 &&
           item.adType === 'sell' && !item.onContact && item.price !== null && <AddStoreCartItem id={item.id} />}
       </View>} />
-  </SafeAreaView></SurfaceTheme>;
+  </SafeAreaView></SurfaceTheme></StoreTypography>;
 }
 
 const styles = StyleSheet.create({

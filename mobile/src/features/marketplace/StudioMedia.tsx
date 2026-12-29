@@ -13,6 +13,7 @@ import { StoreSections, StudioPreviewContext, StudioPrivateImage } from './Store
 import { AdCard } from './Cards';
 import { AppText } from '../../components/AppText';
 import { SurfaceTheme } from '../../design/theme';
+import { StoreTypography } from './StoreTypography';
 
 export function StudioMedia({ id, select, close }: { id: string; select: (asset: string) => void; close: () => void }) {
   const { state, session } = useAuth();
@@ -85,7 +86,7 @@ function StudioPreviewContent({ root }: { root: Awaited<ReturnType<typeof api.st
   const catalog = useQuery({ queryKey: ['public', api.origin, 'studio-catalog', root.store.slug, category],
     enabled: !!category, queryFn: ({ signal }) => api.storeCatalog(root.store.slug, { page: 1, category }, signal) });
   const items = category ? catalog.data?.items ?? [] : root.items;
-  return <StudioPreviewContext.Provider value><SurfaceTheme background={root.design?.pageBackgroundColor}>
+  return <StudioPreviewContext.Provider value><StoreTypography font={root.design?.font}><SurfaceTheme background={root.design?.pageBackgroundColor}>
     <SurfaceTheme background={root.design?.storeInfoBackgroundColor}>
       <AppText variant="title" style={{ backgroundColor: root.design?.storeInfoBackgroundColor }}>{root.store.name}</AppText>
     </SurfaceTheme>
@@ -93,10 +94,12 @@ function StudioPreviewContent({ root }: { root: Awaited<ReturnType<typeof api.st
     {sections.map((section) => section.type === 'catalog' ? <AppCard key={section.id}>
       <AppText variant="subtitle">{category ? root.categories.find((item) => item.id === category)?.name ?? 'المنتجات' : 'المنتجات'}</AppText>
       {!!category && <AppButton label="كل المنتجات" tone="secondary" onPress={() => setCategory('')} />}
-      {category && catalog.isPending ? <LoadingState /> : items.map((item) => <SurfaceTheme key={item.id} background={root.design?.productCardBackgroundColor}>
+      {category && catalog.isPending ? <LoadingState /> : category && catalog.isError
+        ? <ErrorState title="تعذّر تحميل منتجات الفئة" description="تحقق من الاتصال ثم أعد المحاولة."
+          onRetry={() => void catalog.refetch()} /> : items.map((item) => <SurfaceTheme key={item.id} background={root.design?.productCardBackgroundColor}>
         <AdCard ad={item} fresh horizontalTheme={!!root.design?.productCardBackgroundColor} />
       </SurfaceTheme>)}
     </AppCard> : <StoreSections key={section.id} root={root} sections={[section]} fresh now={Date.now()} discounts={false}
       chooseCategory={setCategory} navigate={setTarget} measure={() => {}} />)}
-  </SurfaceTheme></StudioPreviewContext.Provider>;
+  </SurfaceTheme></StoreTypography></StudioPreviewContext.Provider>;
 }

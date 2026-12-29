@@ -63,7 +63,9 @@ export function SearchScreen() {
   function submit(term = query) {
     if (invalidRange) return;
     Keyboard.dismiss();
-    const route = { pathname: '/market/results' as const, params: { mode: 'search', search: term.trim().slice(0, 50),
+    const search = term.trim().slice(0, 50);
+    const mode = !search && params.mode === 'browse' ? 'browse' : 'search';
+    const route = { pathname: '/market/results' as const, params: { mode, search,
       category: form.category ?? '', title: form.category === params.category && typeof params.title === 'string' ? params.title : '', featured: form.featured ?? '', ...searchFilters({ ...form, ...attributeValues }) } };
     if (params.edit === '1') router.dismissTo(route);
     else router.push(route);

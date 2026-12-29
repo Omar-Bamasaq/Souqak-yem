@@ -6,13 +6,17 @@ export const bundledFonts = {
 };
 
 const FontContext = createContext(false);
+export const StoreFontContext = createContext<readonly [string, string] | null>(null);
 
 export function AppFontProvider({ ready, children }: PropsWithChildren<{ ready: boolean }>) {
   return <FontContext.Provider value={ready}>{children}</FontContext.Provider>;
 }
 
 export function useAppFont(semibold: boolean) {
-  return useContext(FontContext)
+  const storeFont = useContext(StoreFontContext);
+  const ready = useContext(FontContext);
+  if (storeFont) return { fontFamily: storeFont[semibold ? 1 : 0] };
+  return ready
     ? { fontFamily: semibold ? 'PlexSemibold' : 'PlexRegular' }
     : { fontWeight: semibold ? '600' as const : '400' as const };
 }
