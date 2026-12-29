@@ -312,14 +312,14 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
           onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: result.data.sellerStoreSlug! } })} />}
         {!result.data.sellerStoreSlug && result.data.sellerId && <AppButton label="ملف البائع" tone="secondary" icon="person-outline"
           onPress={() => router.push({ pathname: '/market/seller/[id]', params: { id: result.data.sellerId! } })} />}
-        {fresh && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
+        {fresh && !result.data.sold && result.data.status === 'approved' && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
           adId={value} sellerId={result.data.sellerId} sellerName={result.data.sellerName} />}
           {fresh && <ListingContacts ad={result.data} />}
         </AppCard>
         {fresh && <AppCard style={styles.detailCard}>
           <View style={styles.detailBadges}>
         {fresh && <FavoriteButton key={value} adId={value} />}
-        {fresh && <AdReport key={value + '-report'} id={value} />}
+        {fresh && result.data.status === 'approved' && <AdReport key={value + '-report'} id={value} />}
         {fresh && <AppButton label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
           const message = data.title + '\nhttps://souqak-yem.com/ad/' + encodeURIComponent(value);
           void Share.share({ title: data.title, message }).catch(() => Alert.alert('تعذرت مشاركة الإعلان'));

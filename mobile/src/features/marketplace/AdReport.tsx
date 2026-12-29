@@ -74,7 +74,7 @@ export function AdReportForm({ id, seller, closeConversationReport }: {
         {options.map((item) => <AppButton key={item.id} label={item.label} disabled={waiting}
           tone={category === item.id ? 'primary' : 'secondary'} onPress={() => { setCategory(item.id); setReason(''); }} />)}
         {options.filter((item) => item.id === category)
-          .flatMap((item) => closeConversationReport ? [...item.reasons, 'أخرى'] : item.reasons).map((item) =>
+          .flatMap((item) => !seller || closeConversationReport ? [...item.reasons, 'أخرى'] : item.reasons).map((item) =>
           <AppButton key={item} label={item} disabled={waiting}
             tone={reason === item ? 'primary' : 'secondary'} onPress={() => setReason(item)} />)}
         {reason && <AppInput label="تفاصيل إضافية" multiline maxLength={1000}

@@ -91,6 +91,8 @@ test('promotion requests use the owner’s draft and server price and survive co
   await assert.rejects(api.discardPromotionDraft(unused._id, other), { status: 404 });
   await api.discardPromotionDraft(unused._id, owner);
   assert.ok(!(await api.promotionDrafts(owner)).some(({ _id }) => _id === unused._id));
+  await settings.updateOne({ _id: originalSettings._id }, { $set: { 'welcomePromotion.enabled': false } });
+  assert.equal((await api.welcomePromotion(owner)).eligible, false);
   await settings.updateOne({ _id: originalSettings._id }, { $set: { 'welcomePromotion.enabled': true, 'welcomePromotion.usedCount': 0,
     'welcomePromotion.maxBeneficiaries': 1, 'welcomePromotion.durationHours': 6, 'welcomePromotion.endDate': new Date(Date.now() + 86_400_000) } });
   await users.updateOne({ _id: user }, { $set: { hasUsedWelcomePromotion: false } });

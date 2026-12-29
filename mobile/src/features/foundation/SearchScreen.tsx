@@ -16,7 +16,7 @@ import { useScreenFocused } from '../../navigation/focus';
 
 const choices = (items: [string, string][]): Option[] => items.map(([id, name]) => ({ id, name }));
 export const searchSorts = choices([['new', 'الأحدث'], ['old', 'الأقدم'], ['views', 'الأكثر مشاهدة'],
-  ['price_asc', 'الأقل سعرًا'], ['price_desc', 'الأعلى سعرًا'], ['featured', 'المميزة']]);
+  ['price_asc', 'الأقل سعرًا'], ['price_desc', 'الأعلى سعرًا'], ['featured', 'المميزة'], ['rating', 'الأعلى تقييمًا']]);
 export const searchTypes = choices([['sell', 'بيع'], ['order', 'طلب شراء']]);
 const currencies = choices([['YER_ADEN', 'ريال (عدن)'], ['YER_SANAA', 'ريال (صنعاء)'], ['SAR', 'ريال سعودي'], ['USD', 'دولار']]);
 const conditions = choices([['new', 'جديد'], ['used', 'مستعمل'], ['like_new', 'كالجديد']]);

@@ -37,7 +37,7 @@ export function decodeStudioDraft(value: unknown) {
   return { draft: raw, revision: draftRevision, releases };
 }
 
-export function storeDesignFont(value: unknown) {
+export function storeDesignFont(value: unknown): 'cairo' | 'tajawal' | 'default' {
   return value === 'cairo' || value === 'tajawal' ? value : 'default';
 }
 

@@ -725,7 +725,7 @@ class SmartSearchService {
           select: "name"
         }
       })
-      .populate("userId", "isVerifiedSeller isTrustedReseller name avatar sellerRating sellerReviewsCount")
+      .populate("userId", "isVerifiedSeller isTrustedReseller name avatar sellerRating resellerRating sellerReviewsCount")
       .populate("storeProfileId", "storeName slug logo businessActivity storeType status")
       .lean();
 
@@ -830,7 +830,7 @@ class SmartSearchService {
       const aDate = new Date(a.publishedAt || a.createdAt || 0).getTime();
       const bDate = new Date(b.publishedAt || b.createdAt || 0).getTime();
       const dateOrder = direction === "asc" ? aDate - bDate : bDate - aDate;
-      return dateOrder || (stablePagination ? String(b._id).localeCompare(String(a._id)) : 0);
+      return dateOrder || (stablePagination || s === "rating" ? String(b._id).localeCompare(String(a._id)) : 0);
     };
 
     const featuredComparator = (a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured));
@@ -849,6 +849,9 @@ class SmartSearchService {
       copy.sort((a, b) => compareByDate(a, b, "asc"));
     } else if (s === "new") {
       copy.sort((a, b) => compareByDate(a, b, "desc"));
+    } else if (s === "rating") {
+      const rating = ({ userId }) => Number(userId?.sellerRating || userId?.resellerRating || 0);
+      copy.sort((a, b) => rating(b) - rating(a) || compareByDate(a, b));
     } else if (s === "views") {
       copy.sort((a, b) =>
         (Number(b.viewCount || 0) - Number(a.viewCount || 0)) || compareByDate(a, b, "desc")

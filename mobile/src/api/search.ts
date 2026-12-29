@@ -4,7 +4,7 @@ import { isPublicId } from './marketplace.ts';
 const ids = ['subCategoryId', 'governorateId', 'cityId'] as const;
 const prices = ['minPrice', 'maxPrice'] as const;
 const options = {
-  sort: ['new', 'old', 'views', 'price_asc', 'price_desc', 'featured'],
+  sort: ['new', 'old', 'views', 'price_asc', 'price_desc', 'featured', 'rating'],
   adType: ['sell', 'order'],
   currency: ['YER', 'YER_ADEN', 'YER_SANAA', 'SAR', 'USD'],
   verifiedOnly: ['true'],

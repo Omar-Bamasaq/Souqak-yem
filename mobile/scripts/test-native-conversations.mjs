@@ -90,6 +90,17 @@ test('native Socket.IO carries message and read events only after scoped authent
   const supportMessage = await api.sendSupportMessage(supportForm, buyer.accessToken);
   supportMessageId = supportMessage._id;
   assert.equal((await support).message._id, supportMessage._id);
+  const guest = await fetch(origin + '/api/auth/native/conversations/open', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adId })
+  });
+  assert.equal(guest.status, 401);
+  await assert.rejects(api.openConversation(String(adId), seller.accessToken), { status: 400 });
+  await listings.updateOne({ _id: adId }, { $set: { sold: true } });
+  try {
+    await assert.rejects(api.openConversation(String(adId), buyer.accessToken), { status: 409 });
+  } finally {
+    await listings.updateOne({ _id: adId }, { $set: { sold: false } });
+  }
   const id = await api.openConversation(String(adId), buyer.accessToken);
   const receive = waitForEvent(receiver, 'conversation:new_message');
   const sent = await api.sendMessage(id, 'اختبار وصول الرسالة', buyer.accessToken);
@@ -114,6 +125,7 @@ test('native Socket.IO carries message and read events only after scoped authent
   await api.setBlocked(sellerId, true, buyer.accessToken);
   try {
     assert.ok((await api.blockedProfiles(buyer.accessToken)).some(({ id }) => id === sellerId));
+    await assert.rejects(api.openConversation(String(adId), buyer.accessToken), { status: 403 });
     await assert.rejects(api.sendMessage(id, 'رسالة بعد الحظر', seller.accessToken),
       (error) => error.status === 403);
   } finally {

@@ -176,7 +176,7 @@ const adsSearchQuerySchema = Joi.object({
   lat: Joi.number().optional(),
   lng: Joi.number().optional(),
   radiusKm: Joi.number().optional(),
-  sort: Joi.string().valid("new", "old", "cheap", "expensive", "views", "price_asc", "price_desc", "featured").optional(),
+  sort: Joi.string().valid("new", "old", "cheap", "expensive", "views", "price_asc", "price_desc", "featured", "rating").optional(),
   adType: Joi.string().valid("sell", "order").optional(),
   currency: Joi.string().valid("YER", "YER_ADEN", "YER_SANAA", "SAR", "USD").optional(),
   isResellEnabled: Joi.string().valid("true", "false").optional(),
@@ -290,7 +290,7 @@ router.get("/",
       filter.userId = { $in: verifiedUserIds };
     }
 
-    const findPage = (queryFilter, offset, size) => Ad.find(queryFilter)
+    const pageQuery = (queryFilter) => Ad.find(queryFilter)
       .select("_id title price currency priceOnContact images condition isAvailable isAvailableForDelivery inventoryEnabled stockQuantity discountEnabled discountType discountValue adType categoryId governorateId cityId userId storeProfileId featured isWelcomePromoted viewCount views contactsCount createdAt publishedAt expiresAt")
       .populate("governorateId", "name")
       .populate("cityId", "name")
@@ -303,11 +303,36 @@ router.get("/",
         }
       })
       .populate("userId", "name avatar verificationStatus role isVerifiedSeller isTrustedReseller sellerRating resellerRating sellerReviewsCount")
-      .populate("storeProfileId", "storeName slug logo businessActivity storeType status")
-      .sort(placement ? { ...sortSpec, _id: -1 } : sortSpec)
-      .skip(offset)
-      .limit(size)
-      .lean();
+      .populate("storeProfileId", "storeName slug logo businessActivity storeType status");
+    const findPage = async (queryFilter, offset, size) => {
+      if (sort !== "rating") {
+        return pageQuery(queryFilter).sort(placement ? { ...sortSpec, _id: -1 } : sortSpec).skip(offset).limit(size).lean();
+      }
+      const ranked = await Ad.aggregate([
+        { $match: Ad.find(queryFilter).cast(Ad) },
+        { $project: { userId: 1, publishedAt: 1, createdAt: 1 } },
+        { $lookup: {
+          from: "users", localField: "userId", foreignField: "_id", as: "seller",
+          pipeline: [{ $project: { sellerRating: 1, resellerRating: 1 } }]
+        } },
+        { $set: {
+          rating: { $cond: [
+            { $gt: [{ $ifNull: [{ $first: "$seller.sellerRating" }, 0] }, 0] },
+            { $first: "$seller.sellerRating" },
+            { $ifNull: [{ $first: "$seller.resellerRating" }, 0] }
+          ] },
+          listingDate: { $ifNull: ["$publishedAt", "$createdAt", new Date(0)] }
+        } },
+        { $sort: { rating: -1, listingDate: -1, _id: -1 } },
+        { $skip: offset },
+        { $limit: size },
+        { $project: { _id: 1 } }
+      ]);
+      if (!ranked.length) return [];
+      const rows = await pageQuery({ $and: [queryFilter, { _id: { $in: ranked.map(({ _id }) => _id) } }] }).lean();
+      const byId = new Map(rows.map((row) => [String(row._id), row]));
+      return ranked.flatMap(({ _id }) => byId.has(String(_id)) ? [byId.get(String(_id))] : []);
+    };
     countQuery = Ad.countDocuments(filter);
     const offset = (p - 1) * l;
     if (placement?.ids.length) {

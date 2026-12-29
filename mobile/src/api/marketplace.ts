@@ -99,7 +99,9 @@ export function decodeAdDetail(value: unknown) {
       const name = str(item?.name);
       return isPublicId(item?._id) && name ? [{ id: item._id, name }] : [];
     }),
-    featured: ad.featured || data?.isFeatured === true, sold: data?.status === 'sold',
+    featured: ad.featured || data?.isFeatured === true,
+    status: str(data?.status, 40),
+    sold: data?.sold === true || data?.status === 'sold' || data?.status === 'SOLD',
     detailSellerVerified: asRecord(data?.userId)?.isVerifiedSeller === true, storeProduct: !!store,
     sellerSince: date(asRecord(data?.userId)?.createdAt), views: number(data?.viewCount),
     negotiable: data?.negotiable === true, contact: store ? {

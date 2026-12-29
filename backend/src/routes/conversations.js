@@ -235,6 +235,10 @@ export async function openAdConversation(req, res) {
     if (!ad) {
       return res.status(400).json({ error: "الإعلان غير موجود" });
     }
+    if (req.nativeAccount && (ad.sold || ad.isArchived || ad.isDeleted || ad.isVisible === false ||
+        ad.adType === "order" || (ad.expiresAt && ad.expiresAt <= new Date()))) {
+      return res.status(409).json({ error: "هذا الإعلان غير متاح للمراسلة حالياً" });
+    }
 
     // السماح بفتح المحادثة حتى لو الإعلان غير نشط في حال كان هناك طرف محدد (سياق طلب شراء)
     if (!participantId && ad.status !== "active" && ad.status !== "approved") {

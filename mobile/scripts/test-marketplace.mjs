@@ -11,13 +11,43 @@ import { currentLocalTestProfile } from './local-test-profile.mjs';
 const { origin, mongo: uri, transport } = currentLocalTestProfile();
 const api = createApiClient({ development: true, transport });
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
-const { MongoClient } = require('mongoose').mongo;
+const { MongoClient, ObjectId } = require('mongoose').mongo;
 async function get(path) {
   const response = await fetch(origin + path, { credentials: 'omit', signal: AbortSignal.timeout(8000), redirect: 'error' });
   assert.equal(response.status, 200, path);
   return response.json();
 }
 const readAds = async (suffix = '') => decodeAds(await get('/api/ads?limit=20&placementPriority=true' + suffix));
+
+test('rating applies the visible seller score before pagination in both listing APIs', async (t) => {
+  const client = await MongoClient.connect(uri);
+  const users = client.db().collection('users');
+  const ads = client.db().collection('ads');
+  const source = await ads.findOne({ nat005Fixture: 0 });
+  const { _id, nat005Fixture, ...fixture } = source;
+  const userIds = Array.from({ length: 4 }, () => new ObjectId());
+  const adIds = Array.from({ length: 4 }, () => new ObjectId());
+  const title = 'ratingfixture' + new ObjectId().toHexString();
+  t.after(async () => {
+    try {
+      await ads.deleteMany({ _id: { $in: adIds } });
+      await users.deleteMany({ _id: { $in: userIds } });
+    } finally { await client.close(); }
+  });
+  await users.insertMany([[4, 5], [0, 4.5], [4, 0], [0, 0]].map(([sellerRating, resellerRating], i) => ({
+    _id: userIds[i], name: `Rating ${userIds[i]}`, email: `${userIds[i]}@rating.invalid`, sellerRating, resellerRating
+  })));
+  const publishedAt = new Date();
+  await ads.insertMany(adIds.map((id, i) => ({
+    ...fixture, _id: id, userId: userIds[i], storeProfileId: null, title, publishedAt, createdAt: publishedAt
+  })));
+  const expected = [adIds[1], adIds[2], adIds[0], adIds[3]].map(String);
+  for (const path of ['/api/ads', '/api/ads/smart-search']) {
+    const query = new URLSearchParams({ q: title, sort: 'rating', limit: '2', governorateId: String(fixture.governorateId) });
+    const pages = await Promise.all([1, 2].map((page) => get(`${path}?${query}&page=${page}`)));
+    assert.deepEqual(pages.flatMap(({ items }) => items.map(({ _id }) => _id)), expected, path);
+  }
+});
 
 test('marketplace reads concrete Express and MongoDB data without modifying commercial rules', async (t) => {
   const client = await MongoClient.connect(uri);
