@@ -36,9 +36,9 @@ test('native publishing uses phone verification, multipart images and server rev
     }
   });
   const image = await sharp({ create: { width: 960, height: 720, channels: 3, background: '#28597e' } }).jpeg().toBuffer();
-  function request(type) {
+  function request(type, suffix = '') {
     const form = new FormData();
-    const fields = { title: 'إعلان اختبار محلي ' + name + ' ' + type, adType: type,
+    const fields = { title: 'إعلان اختبار محلي ' + name + ' ' + type + suffix, adType: type,
       price: type === 'order' ? '0' : '1000', currency: 'YER_ADEN',
       categoryId: String(source.categoryId), governorateId: String(source.governorateId), cityId: String(source.cityId) };
     for (const [key, value] of Object.entries(fields)) form.append(key, value);
@@ -46,6 +46,18 @@ test('native publishing uses phone verification, multipart images and server rev
     return form;
   }
   await assert.rejects(api.createListing(request('sell'), session.accessToken), { status: 403, code: 'PHONE_VERIFICATION_REQUIRED' });
+  await users.updateOne({ _id: id }, { $set: { phone } });
+  await assert.rejects(api.createListing(request('order'), session.accessToken), { status: 403, code: 'PHONE_VERIFICATION_REQUIRED' });
+  const settings = db.collection('systemsettings');
+  const original = await settings.findOne({ singletonKey: 'global' });
+  assert.ok(original);
+  try {
+    await settings.updateOne({ _id: original._id }, { $set: { requirePhoneVerificationForAds: false, adReviewMode: 'manual' } });
+    const unchecked = await api.createListing(request('order', ' manual'), session.accessToken);
+    assert.equal(unchecked.status, 'pending');
+  } finally {
+    await settings.replaceOne({ _id: original._id }, original);
+  }
   await users.updateOne({ _id: id }, { $set: { phone, phoneVerifiedAt: new Date() } });
   const sale = await api.createListing(request('sell'), session.accessToken);
   assert.equal(sale.images.length, 1);
