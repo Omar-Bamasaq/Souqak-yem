@@ -109,6 +109,12 @@ test("admin settings save the phone gate, deny unauthorized changes, and keep su
     });
 
     const baseUrl = `http://127.0.0.1:${server.address().port}/api/admin/settings`;
+    const publicSettings = async () => (await fetch(`${baseUrl}/public`)).json();
+    assert.equal((await publicSettings()).referralProgramEnabled, true);
+    settings = { ...settings, referralProgram: { programEnabled: false } };
+    assert.equal((await publicSettings()).referralProgramEnabled, false);
+    settings = { ...settings, referralProgram: { programEnabled: true } };
+    assert.equal((await publicSettings()).referralProgramEnabled, true);
     const request = async (role, method, body) => {
       const response = await fetch(baseUrl, {
         method,

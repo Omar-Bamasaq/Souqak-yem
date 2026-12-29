@@ -181,7 +181,7 @@ const requireSession = safe(async (req, res, next) => {
     return fail(res, 401, "SESSION_REVOKED");
   }
   const user = await User.findById(claims.id)
-    .select("name email phone phoneVerifiedAt role isDisabled isDeleted mustResetPassword temporaryPassword verificationStatus verificationExpiryDate").lean();
+    .select("name email phone phoneVerifiedAt role isDisabled isDeleted mustResetPassword temporaryPassword verificationStatus verificationExpiryDate nativeCampaignPushConsent").lean();
   if (!user || user.isDisabled || user.isDeleted) return fail(res, 403, "ACCOUNT_UNAVAILABLE");
   if (user.mustResetPassword || user.temporaryPassword) return fail(res, 403, "PASSWORD_RESET_REQUIRED");
   req.user = { id: claims.id };

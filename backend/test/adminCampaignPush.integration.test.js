@@ -385,9 +385,23 @@ test("CAM-010 push enforces consent, recovery, idempotency, cancellation and sep
   const { createAuthSession } = await import("../src/services/authSessions.js");
   const { default: NativePushDevice } = await import("../src/models/NativePushDevice.js");
   await User.updateOne({ _id: optedInUser._id }, { $set: { nativeCampaignPushConsent: true } });
-  const { session: nativeSession } = await createAuthSession({
+  const { session: nativeSession, accessToken: nativeAccess } = await createAuthSession({
     user: optedInUser, context: { appType: "native", storeProfileId: null }
   });
+  const { default: nativeAuthRouter } = await import("../src/routes/nativeAuth.js");
+  app.use("/api/auth/native", nativeAuthRouter);
+  const nativeRequest = async (path, body) => {
+    const response = await fetch(`${origin}/api/auth/native/push/${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { Connection: "close", Authorization: `Bearer ${nativeAccess}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    return { status: response.status, data: await response.json() };
+  };
+  assert.equal((await nativeRequest("config")).data.campaignConsent, true);
+  assert.equal((await nativeRequest("campaign-consent", { enabled: false })).status, 200);
+  assert.equal((await nativeRequest("config")).data.campaignConsent, false);
+  await User.updateOne({ _id: optedInUser._id }, { $set: { nativeCampaignPushConsent: true } });
   await NativePushDevice.create({
     userId: optedInUser._id, sessionId: nativeSession.sessionId,
     token: "ExpoPushToken[isolated_native_campaign_123]", platform: "android", appVersion: "2.1.0",
@@ -438,8 +452,8 @@ test("CAM-010 push enforces consent, recovery, idempotency, cancellation and sep
   assert.equal(nativeJob.acceptedCount, 1);
   assert.equal(await AdminCampaignPushRecipient.countDocuments({ jobId: nativeJob._id, status: "accepted" }), 1);
   assert.equal((await recordAdministrativeCampaignPushClick({ jobId: nativeJob._id, userId: optedInUser._id })).recorded, false);
-  assert.equal((await recordAdministrativeCampaignPushClick({ jobId: nativeJob._id, userId: optedInUser._id, platform: "native" })).recorded, true);
-  assert.equal((await recordAdministrativeCampaignPushClick({ jobId: nativeJob._id, userId: optedInUser._id, platform: "native" })).recorded, false);
+  assert.equal((await nativeRequest("campaign-click", { jobId: String(nativeJob._id) })).data.recorded, true);
+  assert.equal((await nativeRequest("campaign-click", { jobId: String(nativeJob._id) })).data.recorded, false);
 
   const revokedConsentAt = new Date(now.getTime() + 55_000);
   const consentJob = await createAdministrativeCampaignPushJob({

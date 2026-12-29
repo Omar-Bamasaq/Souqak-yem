@@ -33,6 +33,7 @@ router.get("/public", async (req, res) => {
         settings.exchangeRatePairs?.toObject?.() || settings.exchangeRatePairs
       ),
       brokerageEnabled: settings.brokerageEnabled !== false,
+      referralProgramEnabled: settings.referralProgram?.programEnabled !== false,
       exchangeRatesUpdatedAt: settings.exchangeRatesUpdatedAt
     });
   } catch (error) {

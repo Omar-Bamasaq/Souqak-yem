@@ -458,17 +458,23 @@ test("owner and admin retain authorized access to hidden store product details",
 async function withRepublishMocks(ad, { store = publicStore(), currentSubscription = subscription() } = {}, run) {
   const originals = {
     adFind: Ad.findById,
+    adUpdate: Ad.findOneAndUpdate,
     storeFind: StoreProfile.findById,
     subscriptionFind: StoreSubscription.findOne,
     settings: SystemSettings.getSettings
   };
-  let findCount = 0;
   let saveCount = 0;
   ad.userId = OWNER_ID;
-  ad.save = async () => { saveCount += 1; };
-  Ad.findById = () => {
-    findCount += 1;
-    if (findCount === 1) return Promise.resolve(ad);
+  Ad.findById = async () => ad;
+  Ad.findOneAndUpdate = (filter, { $set, $unset }) => {
+    assert.equal(String(filter._id), String(ad._id));
+    assert.equal(filter.userId, OWNER_ID);
+    assert.deepEqual(filter.sold, { $ne: true });
+    assert.deepEqual(filter.status, { $nin: ["sold", "SOLD"] });
+    if (ad.sold || ["sold", "SOLD"].includes(ad.status)) return query(null);
+    saveCount += 1;
+    Object.assign(ad, $set);
+    for (const key of Object.keys($unset)) delete ad[key];
     return query({ ...ad });
   };
   StoreProfile.findById = () => ({
@@ -494,6 +500,7 @@ async function withRepublishMocks(ad, { store = publicStore(), currentSubscripti
     return await run({ res, ad, get saveCount() { return saveCount; } });
   } finally {
     Ad.findById = originals.adFind;
+    Ad.findOneAndUpdate = originals.adUpdate;
     StoreProfile.findById = originals.storeFind;
     StoreSubscription.findOne = originals.subscriptionFind;
     SystemSettings.getSettings = originals.settings;

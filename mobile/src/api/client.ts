@@ -196,6 +196,7 @@ export function createApiClient({
       ? read(`/api/follows/count/${id}`, decodeFollowerCount, signal) : Promise.reject(new ApiError('missing')),
     exchangeRates: (signal?: AbortSignal) => read('/api/admin/settings/public', decodeExchangeRates, signal),
     brokerageEnabled: (signal?: AbortSignal) => read('/api/admin/settings/public', (value) => record(value).brokerageEnabled === true, signal),
+    referralProgramEnabled: (signal?: AbortSignal) => read('/api/admin/settings/public', (value) => record(value).referralProgramEnabled === true, signal),
     administrativeCampaignSession: () => read('/api/auth/native/administrative-campaigns/session', decodeCampaignSession),
     nativePushConfig: (bearer: string, signal?: AbortSignal) => read('/api/auth/native/push/config', (value) => {
       const config = record(value);

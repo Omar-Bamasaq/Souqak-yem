@@ -13,6 +13,7 @@ import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
+import { useScreenFocused } from '../../navigation/focus';
 import { WalletWithdrawal } from './WalletWithdrawal';
 
 const status: Record<string, string> = { PENDING: 'قيد الانتظار', COMPLETED: 'مكتملة', FAILED: 'فشلت', AVAILABLE: 'متاحة', FROZEN: 'مجمّدة', PAID: 'مدفوعة', REVERSED: 'مستردة', TOTAL: 'الإجمالي' };
@@ -21,6 +22,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
   const router = useRouter();
   const { state, session } = useAuth();
   const { online } = useDataState();
+  const focused = useScreenFocused();
   const [page, setPage] = useState(1);
   const [shareError, setShareError] = useState(false);
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
@@ -28,6 +30,13 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
   const userId = state.kind === 'authenticated' ? state.user.id : null;
   const key = ['private', 'native', userId, referrals ? 'referrals' : 'wallet'];
   const enabled = online !== false && !!userId;
+  const checkReferralAvailability = enabled && focused && referrals;
+  const referralAvailability = useQuery({
+    queryKey: ['public', api.origin, 'referral-program-availability'],
+    enabled: checkReferralAvailability,
+    queryFn: ({ signal }) => api.referralProgramEnabled(signal),
+    refetchInterval: checkReferralAvailability ? 30_000 : false,
+  });
   const wallet = useQuery({ queryKey: [...key, 'balance'], enabled: enabled && !referrals,
     queryFn: ({ signal }) => session.read((bearer) => api.wallet(bearer, signal)) });
   const summary = useQuery({ queryKey: [...key, 'summary'], enabled: enabled && referrals,
@@ -43,13 +52,17 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
     queryFn: ({ signal }) => session.read((bearer) => api.withdrawals(bearer, signal)) });
   const code = label(asRecord(summary.data?.profile)?.referralCode);
   const url = label(summary.data?.referralLink);
-  const shareable = /^https:\/\/souqak-yem\.com\/r\/[A-Za-z0-9_-]+$/.test(url);
+  const shareable = referralAvailability.isSuccess && referralAvailability.data &&
+    /^https:\/\/souqak-yem\.com\/r\/[A-Za-z0-9_-]+$/.test(url);
   return <AppScreen standalone>
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
     <AppText variant="title" accessibilityRole="header">{referrals ? 'سفراء سوقك' : 'المحفظة'}</AppText>
     {!userId ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض بيانات حسابك.</AppText> : <>
       {overview.isPending ? <LoadingState /> : overview.isError ? <ErrorState title="تعذر التحميل" description="حاول مرة أخرى." onRetry={() => void overview.refetch()} /> : null}
       {referrals && summary.data ? <AppCard>
+        {referralAvailability.isSuccess && !referralAvailability.data && <AppText>برنامج الإحالات متوقف حاليًا. يمكنك مراجعة سجلك السابق.</AppText>}
+        {referralAvailability.isError && <ErrorState title="تعذر التحقق من إتاحة المشاركة"
+          description="أعد المحاولة لتحميل إعداد البرنامج." onRetry={() => void referralAvailability.refetch()} />}
         <AppText>رمز الإحالة {code}</AppText>
         <AppText>الإحالات {amount(summary.data.totalReferredUsers)}</AppText>
         <AppText>نسبة العمولة {amount(summary.data.ambassadorCommissionRate)}٪</AppText>

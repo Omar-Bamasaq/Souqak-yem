@@ -23,7 +23,7 @@ const originalTransactionCreate = Transaction.create;
 const originalOrderFindOneAndUpdate = Order.findOneAndUpdate;
 const originalOrderFindOne = Order.findOne;
 const originalEscrowLogCreate = AdminEscrowLog.create;
-const originalAdFindByIdAndUpdate = Ad.findByIdAndUpdate;
+const originalAdFindOneAndUpdate = Ad.findOneAndUpdate;
 const originalUserFindById = User.findById;
 const originalUserFind = User.find;
 const originalAdminNotificationCreate = AdminNotification.create;
@@ -120,6 +120,7 @@ function installMocks() {
       const transactionSnapshot = structuredClone(state.transactions);
       const sequenceSnapshot = state.sequence;
       const orderSnapshot = state.order ? structuredClone(state.order) : null;
+      const adSnapshot = state.ad ? structuredClone(state.ad) : null;
       const adminLogSnapshot = structuredClone(state.adminLogs);
       try {
         await callback(this);
@@ -128,6 +129,7 @@ function installMocks() {
         state.transactions = transactionSnapshot;
         state.sequence = sequenceSnapshot;
         state.order = orderSnapshot;
+        state.ad = adSnapshot;
         state.adminLogs = adminLogSnapshot;
         throw error;
       } finally {
@@ -161,7 +163,15 @@ function installMocks() {
     state.adminLogs.push(...documents.map((document) => ({ ...document })));
     return documents;
   };
-  Ad.findByIdAndUpdate = async () => null;
+  Ad.findOneAndUpdate = async (filter, update, { session }) => {
+    assert.ok(session);
+    const ad = state.ad;
+    if (!ad || filter._id !== ad._id || filter.userId !== ad.userId ||
+      !filter.status.$in.includes(ad.status) || ad.sold || ad.isDeleted || ad.isArchived) return null;
+    const original = structuredClone(ad);
+    Object.assign(ad, update.$set);
+    return original;
+  };
   User.findById = () => ({
     select() { return this; },
     lean: async () => ({
@@ -186,6 +196,7 @@ function resetState() {
   state.failType = null;
   state.adminLogs = [];
   state.order = null;
+  state.ad = null;
   state.sequence = 0;
   state.transactionQueue = Promise.resolve();
 }
@@ -200,7 +211,7 @@ test.after(() => {
   Order.findOne = originalOrderFindOne;
   Order.findOneAndUpdate = originalOrderFindOneAndUpdate;
   AdminEscrowLog.create = originalEscrowLogCreate;
-  Ad.findByIdAndUpdate = originalAdFindByIdAndUpdate;
+  Ad.findOneAndUpdate = originalAdFindOneAndUpdate;
   User.findById = originalUserFindById;
   User.find = originalUserFind;
   AdminNotification.create = originalAdminNotificationCreate;
@@ -227,6 +238,7 @@ async function invokeAdminPaymentConfirmation() {
 }
 
 function preparePaymentOrder() {
+  state.ad = { _id: "ad-1", userId: "seller-route", status: "approved", sold: false };
   state.order = {
     _id: "order-confirm-1",
     orderType: "secure",
@@ -360,6 +372,8 @@ test("admin payment confirmation is single-winner under concurrent requests", as
 
   assert.deepEqual(results.map((result) => result.statusCode).sort(), [200, 400]);
   assert.equal(state.order.status, "PAID_CONFIRMED");
+  assert.equal(state.ad.status, "SOLD");
+  assert.equal(state.ad.sold, true);
   assert.equal(state.wallets.get("seller-route").balances[0].pendingBalance, 125);
   assert.equal(state.transactions.filter((transaction) => transaction.type === "ORDER_PAYMENT").length, 2);
   assert.equal(state.adminLogs.filter((entry) => entry.actionType === "CONFIRM_PAYMENT").length, 1);
@@ -377,4 +391,5 @@ test("admin confirmation failure on shipping credit rolls back the order and pro
   assert.equal(state.wallets.size, 0);
   assert.equal(state.transactions.length, 0);
   assert.equal(state.adminLogs.length, 0);
+  assert.equal(state.ad.sold, false);
 });

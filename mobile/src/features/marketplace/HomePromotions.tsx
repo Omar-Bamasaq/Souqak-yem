@@ -226,10 +226,10 @@ export const InFeedPromotion = memo(function InFeedPromotion({ kind, campaign, v
       <View style={styles.inFeedIcon}><AppIcon name={referral ? 'person-add-outline' : 'shield-checkmark-outline'} color="#fff" size={26} /></View>
       <View style={styles.fill}>
         <AppText variant="subtitle" color="#fff">{campaign?.title ?? (referral ? 'كن سفيرًا لسوقك واربح من دعواتك' : 'وجدت منتجًا خارج سوقك؟ اشتره بأمان')}</AppText>
-        <AppText variant="caption" color="#e0f2fe">{campaign?.description ?? (referral ? 'شارك رابطك الخاص واحصل على 10% من العمولات والرسوم المؤهلة' : 'اطلب من البائع إضافته إلى سوقك وأكمل الصفقة مع حماية الشراء الآمن')}</AppText>
+        <AppText variant="caption" color="#e0f2fe">{campaign?.description ?? (referral ? 'شارك رابطك الخاص وراجع شروط الإحالات المؤهلة في حسابك' : 'اطلب من البائع إضافته إلى سوقك وأكمل الصفقة مع حماية الشراء الآمن')}</AppText>
       </View>
     </View>
-    {(!campaign || routes.has(campaign.url) || campaign.details.length > 0) && <Pressable accessibilityRole="button" onPress={() => {
+    {(!campaign || campaignDestination(campaign.url) || campaign.details.length > 0) && <Pressable accessibilityRole="button" onPress={() => {
       if (campaign) {
         void event(campaign, 'impression').then(() => event(campaign, 'click')).catch(() => {});
         const destination = campaignDestination(campaign.url);
