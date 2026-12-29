@@ -95,6 +95,18 @@ test('native Socket.IO carries message and read events only after scoped authent
   });
   assert.equal(guest.status, 401);
   await assert.rejects(api.openConversation(String(adId), seller.accessToken), { status: 400 });
+  const report = { category: 'محتوى الإعلان', reason: 'أخرى', details: 'بلاغ من بيانات الاختبار المعزولة' };
+  const guestReport = await fetch(`${origin}/api/auth/native/ads/${adId}/report`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(report)
+  });
+  assert.equal(guestReport.status, 401);
+  await listings.updateOne({ _id: adId }, { $set: { status: 'pending' } });
+  try {
+    await assert.rejects(api.reportAd(String(adId), report, buyer.accessToken), { status: 404 });
+  } finally {
+    await listings.updateOne({ _id: adId }, { $set: { status: 'approved' } });
+  }
+  await api.reportAd(String(adId), report, buyer.accessToken);
   await listings.updateOne({ _id: adId }, { $set: { sold: true } });
   try {
     await assert.rejects(api.openConversation(String(adId), buyer.accessToken), { status: 409 });
