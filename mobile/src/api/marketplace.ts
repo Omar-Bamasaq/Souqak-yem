@@ -103,6 +103,7 @@ export function decodeAdDetail(value: unknown) {
     status: str(data?.status, 40),
     sold: data?.sold === true || data?.status === 'sold' || data?.status === 'SOLD',
     detailSellerVerified: asRecord(data?.userId)?.isVerifiedSeller === true, storeProduct: !!store,
+    detailStoreType: store ? (store.storeType === 'family-production' ? 'family-production' as const : 'store' as const) : null,
     sellerSince: date(asRecord(data?.userId)?.createdAt), views: number(data?.viewCount),
     negotiable: data?.negotiable === true, contact: store ? {
     phones: phones.length ? phones : numbers(store.phone, false),

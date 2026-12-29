@@ -26,6 +26,9 @@ test('listing contacts honor visibility and build only dialable destinations', (
     phone: '+967 (777) 123-456', whatsapp: [{ value: 'https://untrusted.example' }], email: 'info@example.invalid',
     whatsappOrderingEnabled: true,
   } }).contact, { phones: ['+967777123456'], whatsapp: [], whatsappOrdering: true, email: 'info@example.invalid' });
+  assert.equal(decodeAdDetail(listing).detailStoreType, null);
+  assert.equal(decodeAdDetail({ ...listing, storeProfileId: { storeType: 'family-production' } }).detailStoreType, 'family-production');
+  assert.equal(decodeAdDetail({ ...listing, storeProfileId: { storeType: 'store' } }).detailStoreType, 'store');
 });
 import { collapsePages, publicImage, marketMoney } from '../src/features/marketplace/presentation.ts';
 

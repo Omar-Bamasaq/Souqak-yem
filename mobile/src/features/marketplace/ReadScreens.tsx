@@ -246,6 +246,7 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
     enabled: result?.kind === 'ad' && focused && fresh && !adExpired, staleTime: 30_000,
     queryFn: ({ signal }) => api.similarAds(value, signal) });
   const sellerId = result?.kind === 'ad' ? result.data.sellerId : null;
+  const ownAd = state.kind === 'authenticated' && sellerId === state.user.id;
   const sellerReviews = useQuery({
     queryKey: ['public', api.origin, 'seller-reviews', sellerId],
     enabled: focused && fresh && !adExpired && !!sellerId && result?.kind === 'ad' && !result.data.storeProduct,
@@ -318,6 +319,12 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
         </AppCard>
         {fresh && <AppCard style={styles.detailCard}>
           <View style={styles.detailBadges}>
+        {ownAd && !result.data.sold && <AppButton label={result.data.detailStoreType ? 'تعديل المنتج' : 'تعديل الإعلان'}
+          tone="secondary" icon="create-outline" onPress={() => {
+            const type = result.data.detailStoreType;
+            if (type) router.push({ pathname: '/market/store-product', params: { id: value, type } });
+            else router.push({ pathname: '/market/edit-listing/[id]', params: { id: value } });
+          }} />}
         {fresh && <FavoriteButton key={value} adId={value} />}
         {fresh && result.data.status === 'approved' && <AdReport key={value + '-report'} id={value} />}
         {fresh && <AppButton label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
