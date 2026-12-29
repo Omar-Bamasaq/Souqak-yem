@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { startReplica } from "../testSupport/studioReplica.js";
+import { ADMIN_CAMPAIGN_PLACEMENTS } from "../src/config/adminCampaigns.js";
+import { getAdministrativeCampaignAnalyticsBreakdown } from "../src/services/adminCampaignAnalytics.js";
 import User from "../src/models/User.js";
 import AdminCampaign from "../src/models/AdminCampaign.js";
 import AdminCampaignRevision from "../src/models/AdminCampaignRevision.js";
@@ -55,6 +57,53 @@ import {
 
 const executable = process.env.SOUQAK_DESIGN_LOCAL_MONGOD;
 const secretHash = (value) => crypto.createHash("sha256").update(value).digest("hex");
+
+test("all Native display placements record impressions, clicks and dismissals exactly once", {
+  skip: !executable && "Set SOUQAK_DESIGN_LOCAL_MONGOD to the local mongod executable",
+  timeout: 120_000
+}, async (t) => {
+  await startReplica(t, executable);
+  await Promise.all([
+    AdminCampaignAttentionState, AdminCampaignDeliveryReservation, AdminCampaignDeliveryState,
+    AdminCampaignEvent, AdminCampaignFrequencyState
+  ].map((model) => model.syncIndexes()));
+  const now = new Date();
+  const placements = ADMIN_CAMPAIGN_PLACEMENTS.filter(({ client, surface }) => client !== "web" && surface !== "push");
+  assert.equal(placements.length, 13);
+  for (const placement of placements) {
+    const campaign = {
+      _id: new mongoose.Types.ObjectId(), timezone: "Asia/Aden", type: placement.allowedTypes[0],
+      startAt: new Date(now.getTime() - 60_000), endAt: new Date(now.getTime() + 60_000)
+    };
+    const revision = { _id: new mongoose.Types.ObjectId(), frequency: { mode: "once", maxCount: 1, hideAfterDismissal: true } };
+    const subjectHash = secretHash(placement.key);
+    const sessionHash = secretHash(placement.key + "-session");
+    const input = {
+      campaign, revision, placement, identity: { subjectType: "visitor", subjectHash, sessionHash },
+      pageViewKey: secretHash(placement.key + "-page"), appVersion: "2.1.0",
+      settings: DEFAULT_ADMIN_CAMPAIGN_ATTENTION_SETTINGS, now
+    };
+    const reservation = await reserveAdministrativeCampaignDelivery(input);
+    assert.ok(reservation, placement.key);
+    for (const eventType of ["impression", "click", "dismiss"]) {
+      const event = {
+        eventId: `${placement.key.replaceAll(".", "-")}-${eventType}`, eventType,
+        campaignId: campaign._id, revisionId: revision._id, placementKey: placement.key,
+        subjectHash, sessionHash, platform: "native", appVersion: "2.1.0"
+      };
+      const record = () => recordAdministrativeCampaignDeliveryEvent({ reservation, event, now, hideAfterDismissal: true });
+      assert.equal((await record()).duplicate, false, `${placement.key}/${eventType}`);
+      assert.equal((await record()).duplicate, true, `${placement.key}/${eventType} replay`);
+    }
+    assert.equal(await reserveAdministrativeCampaignDelivery({ ...input, pageViewKey: secretHash(placement.key + "-again") }), null, placement.key);
+  }
+  const rows = await getAdministrativeCampaignAnalyticsBreakdown({
+    range: { from: new Date(now.getTime() - 1000), to: new Date(now.getTime() + 1000) },
+    filters: { platform: "native" }, dimension: "placementKey"
+  });
+  assert.equal(rows.length, placements.length);
+  for (const row of rows) assert.deepEqual([row.impressions, row.clicks, row.closes], [1, 1, 1], row.key);
+});
 
 test("campaign experiments and sequences persist assignment and impression progress in isolated MongoDB", {
   skip: !executable && "Set SOUQAK_DESIGN_LOCAL_MONGOD to the local mongod executable",
