@@ -13,6 +13,7 @@ import { AppCard } from '../../components/AppCard';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { LocationMap } from '../../components/LocationMap';
+import { CurrencyCalculator } from './CurrencyCalculator';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
@@ -317,6 +318,8 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
           {field('price', sell ? 'السعر' : 'السعر التقريبي', 16, 'decimal-pad')}
           <AppOptionPicker label="العملة" options={currencies} value={form.currency}
             disabled={busy} change={(value) => set('currency', value)} />
+          {Number.isFinite(Number(form.price)) && Number(form.price) > 0 && form.currency &&
+            <CurrencyCalculator key={`${form.price}:${form.currency}`} price={Number(form.price)} currency={form.currency} />}
         </>}
         <AppButton label="قابل للتفاوض" tone={form.negotiable ? 'primary' : 'secondary'}
           disabled={busy} onPress={() => set('negotiable', form.negotiable ? '' : '1')} />
