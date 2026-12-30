@@ -22,5 +22,10 @@
   {
     "name": "conversation-sale",
     "ok": true
+  },
+  {
+    "name": "studio-publish",
+    "ok": false,
+    "error": "Control not visible: نشر"
   }
 ]
