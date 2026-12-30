@@ -1,0 +1,145 @@
+[
+  {
+    "placement": "home.services",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-0061f68/campaign-home.services.webp"
+    ]
+  },
+  {
+    "placement": "home.partner",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-5fa5441/campaign-home.partner.webp"
+    ]
+  },
+  {
+    "placement": "home.feed",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-0061f68/campaign-home.feed.webp"
+    ]
+  },
+  {
+    "placement": "category.top",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-5fa5441/campaign-category.top.webp"
+    ]
+  },
+  {
+    "placement": "category.subcategory",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-0061f68/campaign-category.subcategory.webp"
+    ]
+  },
+  {
+    "placement": "category.feed",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-5fa5441/campaign-category.feed.webp"
+    ]
+  },
+  {
+    "placement": "search.feed",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-5fa5441/campaign-search.feed.webp"
+    ]
+  },
+  {
+    "placement": "global.notice",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-0061f68/campaign-global.notice.webp"
+    ]
+  },
+  {
+    "placement": "service.detail",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-0061f68/campaign-service.detail.webp"
+    ]
+  },
+  {
+    "placement": "popup.home",
+    "events": [
+      "dismiss",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-0061f68/campaign-popup.home.webp"
+    ]
+  },
+  {
+    "placement": "popup.category",
+    "events": [
+      "dismiss",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-0061f68/campaign-popup.category.webp"
+    ]
+  },
+  {
+    "placement": "popup.search",
+    "events": [
+      "dismiss",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-5fa5441/campaign-popup.search.webp"
+    ]
+  },
+  {
+    "placement": "app.launch",
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "screenshots": [
+      "wireless-0061f68/campaign-app.launch.webp"
+    ]
+  }
+]

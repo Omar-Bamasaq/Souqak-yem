@@ -1,0 +1,122 @@
+[
+  {
+    "startupMs": 821,
+    "frames": 617,
+    "phaseSamples": {
+      "mainThread": {
+        "count": 0,
+        "medianMs": null
+      },
+      "renderThread": {
+        "count": 0,
+        "medianMs": null
+      },
+      "presentation": {
+        "count": 0,
+        "medianMs": null
+      }
+    },
+    "slowUi": 5,
+    "slowDraw": 5,
+    "missedVsync": 0,
+    "janky": 7,
+    "initialPssKb": 124853,
+    "finalPssKb": 144074
+  },
+  {
+    "startupMs": 609,
+    "frames": 607,
+    "phaseSamples": {
+      "mainThread": {
+        "count": 2,
+        "medianMs": 3.78
+      },
+      "renderThread": {
+        "count": 2,
+        "medianMs": 6.25
+      },
+      "presentation": {
+        "count": 2,
+        "medianMs": 18.23
+      }
+    },
+    "slowUi": 19,
+    "slowDraw": 211,
+    "missedVsync": 0,
+    "janky": 212,
+    "initialPssKb": 124625,
+    "finalPssKb": 143945
+  },
+  {
+    "startupMs": 606,
+    "frames": 601,
+    "phaseSamples": {
+      "mainThread": {
+        "count": 2,
+        "medianMs": 1.98
+      },
+      "renderThread": {
+        "count": 2,
+        "medianMs": 5.49
+      },
+      "presentation": {
+        "count": 2,
+        "medianMs": 21.41
+      }
+    },
+    "slowUi": 9,
+    "slowDraw": 38,
+    "missedVsync": 1,
+    "janky": 39,
+    "initialPssKb": 125726,
+    "finalPssKb": 145420
+  },
+  {
+    "startupMs": 598,
+    "frames": 617,
+    "phaseSamples": {
+      "mainThread": {
+        "count": 0,
+        "medianMs": null
+      },
+      "renderThread": {
+        "count": 0,
+        "medianMs": null
+      },
+      "presentation": {
+        "count": 0,
+        "medianMs": null
+      }
+    },
+    "slowUi": 16,
+    "slowDraw": 132,
+    "missedVsync": 1,
+    "janky": 132,
+    "initialPssKb": 125280,
+    "finalPssKb": 140220
+  },
+  {
+    "startupMs": 601,
+    "frames": 660,
+    "phaseSamples": {
+      "mainThread": {
+        "count": 1,
+        "medianMs": 14.06
+      },
+      "renderThread": {
+        "count": 1,
+        "medianMs": 4.35
+      },
+      "presentation": {
+        "count": 1,
+        "medianMs": 8.61
+      }
+    },
+    "slowUi": 15,
+    "slowDraw": 154,
+    "missedVsync": 0,
+    "janky": 155,
+    "initialPssKb": 125601,
+    "finalPssKb": 146157
+  }
+]
