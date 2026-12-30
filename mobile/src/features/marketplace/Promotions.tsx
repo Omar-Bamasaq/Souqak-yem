@@ -8,6 +8,7 @@ import { amount, label, records } from '../../api/commerce';
 import { asRecord } from '../../api/contracts';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
+import { Badge } from '../../components/Badge';
 import { AppCard } from '../../components/AppCard';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
@@ -86,13 +87,27 @@ export function Promotions() {
 
   return <AppScreen standalone>
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">الترويج المدفوع</AppText>
+    <AppText variant="title" accessibilityRole="header">الترويج المدفوع</AppText>
     {!enabled ? <AppText>يلزم الاتصال لإرسال طلبات الترويج ومتابعتها.</AppText> : !user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : <>
       {plans.isLoading || listings.isLoading ? <LoadingState /> : null}
       {plans.isError || listings.isError ? <ErrorState title="تعذر تحميل الباقات أو الإعلانات" description="حاول مرة أخرى." onRetry={() => void Promise.all([plans.refetch(), listings.refetch()])} /> : null}
-      {drafts.data?.map((item) => <AppButton key={label(item._id)} label="استئناف مسودة الترويج" tone="secondary" disabled={busy} onPress={() => {
-        setDraftId(label(item._id)); setAdId(label(item.adId)); setPlanId(label(item.planId)); setSocial(false); setReceipt(undefined);
-      }} />)}
+      {drafts.isError && <ErrorState title="تعذر تحميل المسودات" description="أعد المحاولة لاسترجاع مسودات الترويج."
+        onRetry={() => void drafts.refetch()} />}
+      {!!drafts.data?.length && <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">مسودات الترويج</AppText>
+        {drafts.data.map((item, index) => {
+          const ad = available.find(({ id }) => id === label(item.adId));
+          const plan = plans.data?.find((row) => label(row._id) === label(item.planId));
+          const title = ad?.title || `المسودة ${index + 1}`;
+          return <AppCard key={label(item._id)}>
+            <AppText variant="label">{title}</AppText>
+            {!!label(plan?.name) && <AppText variant="caption">{label(plan?.name)}</AppText>}
+            <AppButton label={`استئناف ${title}`} tone="secondary" disabled={busy} onPress={() => {
+              setDraftId(label(item._id)); setAdId(label(item.adId)); setPlanId(label(item.planId)); setSocial(false); setReceipt(undefined);
+            }} />
+          </AppCard>;
+        })}
+      </AppCard>}
       {draftId && drafts.data?.some((item) => item._id === draftId) ? <AppButton label="حذف المسودة" tone="secondary" disabled={busy} onPress={() => {
         Alert.alert('حذف مسودة الترويج', 'هل تريد حذف هذه المسودة؟', [{ text: 'رجوع', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => void run(async () => {
           await session.mutate((token, signal) => api.discardPromotionDraft(draftId, token, signal));
@@ -121,7 +136,8 @@ export function Promotions() {
         {Array.isArray(selected.adPositions) ? <AppText>{selected.adPositions.map((entry) => placements[label(entry)] ?? label(entry)).filter(Boolean).join(' · ')}</AppText> : null}
         {selected.socialPromotionIncluded ? <AppText>الترويج الاجتماعي مشمول في الباقة.</AppText> : null}
         {!selected.socialPromotionIncluded && Number(selected.socialPromotionPrice) > 0 ? <AppButton tone="secondary" disabled={busy} label={social ? '✓ أضيف الترويج الاجتماعي' : 'إضافة الترويج الاجتماعي'} onPress={() => setSocial(!social)} /> : null}
-        <AppText>الإجمالي {amount(total)} {label(selected.currency)}</AppText>
+        <AppText variant="caption">إجمالي الترويج</AppText>
+        <AppText variant="title">{amount(total)} {label(selected.currency)}</AppText>
         {banks.isError ? <AppButton label="إعادة تحميل الحسابات البنكية" tone="secondary" onPress={() => void banks.refetch()} /> : null}
         {banks.data?.map((bank) => <AppText key={label(bank._id)}>{label(bank.bankName)} · {label(bank.accountOwner)}
           {Array.isArray(bank.accounts) ? records(bank.accounts).map((row) => `\n${label(row.currency)} · ${label(row.accountNumber)}`).join('') : ''}</AppText>)}
@@ -136,13 +152,16 @@ export function Promotions() {
         <AppButton label="إرسال الطلب للمراجعة" loading={busy} disabled={!valid || !receipt} onPress={submit} />
       </AppCard> : null}
       {message ? <AppText accessibilityRole="alert">{message}</AppText> : null}
-      <AppText variant="subtitle">طلبات الترويج</AppText>
+      <AppText variant="subtitle" accessibilityRole="header">طلبات الترويج</AppText>
+      {requests.isPending && <LoadingState />}
+      {requests.isSuccess && requests.data.length === 0 && <AppText>لا توجد طلبات ترويج بعد.</AppText>}
       {requests.isError ? <ErrorState title="تعذر تحميل الطلبات" description="حاول مرة أخرى." onRetry={() => void requests.refetch()} /> : null}
       {requests.data?.map((row) => {
         const campaign = asRecord(row.campaign);
         return <AppCard key={label(row._id)}>
-        <AppText>{label(asRecord(row.plan)?.name)} · {label(asRecord(row.product)?.title)}</AppText>
-        <AppText>{statuses[label(row.status)] ?? label(row.status)} · {amount(row.price)} {label(row.currency)}</AppText>
+        <AppText variant="label">{label(asRecord(row.plan)?.name)} · {label(asRecord(row.product)?.title)}</AppText>
+        <Badge label={statuses[label(row.status)] ?? (label(row.status) || 'حالة غير متاحة')} />
+        <AppText variant="subtitle">{amount(row.price)} {label(row.currency)}</AppText>
         <AppText>{label(row.createdAt).slice(0, 10)} {label(row.rejectionReason)}</AppText>
         {campaign?.startsAt ? <AppText>{campaign.isActive && Date.parse(label(campaign.endsAt)) > Date.now() ? 'نشط' : 'مدة الترويج'} · {label(campaign.startsAt).slice(0, 10)} – {label(campaign.endsAt).slice(0, 10)}</AppText> : null}
       </AppCard>;
