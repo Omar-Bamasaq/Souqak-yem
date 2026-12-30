@@ -50,7 +50,20 @@
   },
   {
     "name": "auction-bid-phone",
+    "ok": true
+  },
+  {
+    "name": "auction-completion-phone",
+    "ok": true
+  },
+  {
+    "name": "booking-rating-phone",
     "ok": false,
-    "error": "Control not found: قيمة العرض"
+    "error": "Expected synthetic buyer"
+  },
+  {
+    "name": "quote-offer-phone",
+    "ok": false,
+    "error": "Command failed: adb shell am start -W -a android.intent.action.VIEW -d souqak-local-test:///account -p com.souqak.yem.qual"
   }
 ]
