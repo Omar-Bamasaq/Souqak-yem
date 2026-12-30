@@ -1,0 +1,20 @@
+[
+  {
+    "operation": "draft",
+    "method": "GET",
+    "status": 200,
+    "revision": 6
+  },
+  {
+    "operation": "publish",
+    "method": "POST",
+    "status": 200,
+    "revision": 7
+  },
+  {
+    "operation": "draft",
+    "method": "GET",
+    "status": 200,
+    "revision": 7
+  }
+]

@@ -1,0 +1,23 @@
+[
+  {
+    "Total frames rendered": 594,
+    "Janky frames": 13,
+    "Number Slow UI thread": 7,
+    "Number Slow bitmap uploads": 0,
+    "Number Slow issue draw commands": 9
+  },
+  {
+    "Total frames rendered": 587,
+    "Janky frames": 21,
+    "Number Slow UI thread": 8,
+    "Number Slow bitmap uploads": 0,
+    "Number Slow issue draw commands": 17
+  },
+  {
+    "Total frames rendered": 574,
+    "Janky frames": 21,
+    "Number Slow UI thread": 10,
+    "Number Slow bitmap uploads": 1,
+    "Number Slow issue draw commands": 17
+  }
+]

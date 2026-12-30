@@ -1,0 +1,26 @@
+[
+  {
+    "operation": "draft",
+    "method": "GET",
+    "status": 200,
+    "revision": 7
+  },
+  {
+    "operation": "preview",
+    "method": "POST",
+    "status": 200,
+    "revision": 7
+  },
+  {
+    "operation": "restore",
+    "method": "POST",
+    "status": 200,
+    "revision": 8
+  },
+  {
+    "operation": "draft",
+    "method": "GET",
+    "status": 200,
+    "revision": 8
+  }
+]
