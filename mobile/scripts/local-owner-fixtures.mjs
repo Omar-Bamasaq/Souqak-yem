@@ -95,7 +95,9 @@ try {
       content: { title: `حملة التأهيل · ${slot.key}`, description: 'بيانات اصطناعية داخل البيئة المعزولة' },
       cta: { label: 'طريقة الاستخدام', url: '/how-it-works', kind: 'internal' },
     });
-    await db.collection('admincampaigns').updateOne({ _id: campaign._id }, { $set: { status: 'published', priority: 999, startAt: now, endAt: deadline, currentRevisionId: revisionId }, $inc: { revisionCounter: 1 } });
+    await db.collection('admincampaigns').updateOne({ _id: campaign._id }, { $set: {
+      status: 'published', emergencyStopped: false, priority: 999, startAt: now, endAt: deadline, currentRevisionId: revisionId,
+    }, $inc: { revisionCounter: 1 } });
   }
 
   const upload = await db.collection('ads').findOne({ title: 'SouqakQA-USB-Photo' });
