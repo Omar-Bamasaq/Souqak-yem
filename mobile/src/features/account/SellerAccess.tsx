@@ -12,6 +12,7 @@ import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
@@ -99,17 +100,18 @@ export function Subscriptions() {
       const [requests, store, family] = await Promise.all([api.subscriptions(token, signal), api.ownerStoreProfile('store', token, signal), api.ownerStoreProfile('family-production', token, signal)]);
       return { requests, store, family };
     }) });
-  return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">الاشتراكات والطلبات</AppText>
+  return <AppScreen standalone header={<AppSubpageHeading title="الاشتراكات والطلبات" fallback="/account" />}>
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض الاشتراكات.</AppText> : <>
       <AppButton label="الترويج" onPress={() => router.push('/market/promotions')} />
       <AppButton label="توثيق البائع" tone="secondary" onPress={() => router.push('/market/seller-verification')} />
       {query.isPending ? <LoadingState /> : query.isError ? <ErrorState title="تعذر تحميل الاشتراكات" description="حاول مرة أخرى." onRetry={() => void query.refetch()} /> : <>
-        {[query.data.store, query.data.family].flatMap((row) => row ? [<AppCard key={row.id}>
+        {([['store', query.data.store], ['family-production', query.data.family]] as const).flatMap(([type, row]) => row ? [<AppCard key={row.id}>
+          <AppText variant="caption">{type === 'store' ? 'متجر' : 'أسرة منتجة'}</AppText>
           <AppText variant="subtitle">{row.name}</AppText><AppText>{statusLabel(row.status)} · {row.subscription?.name ?? ''}</AppText>
           {row.subscription?.end ? <AppText>انتهاء الاشتراك {row.subscription.end.slice(0, 10)}</AppText> : null}
           <AppButton label="إدارة النشاط" tone="secondary" onPress={() => router.push('/market/my-store')} />
+          <AppButton label="تفاصيل الاشتراك" tone="secondary"
+            onPress={() => router.push({ pathname: '/market/store-subscription', params: { type } })} />
         </AppCard>] : [])}
         {!query.data.requests.length ? <AppText>لا توجد طلبات اشتراك.</AppText> : null}
         {query.data.requests.map((row) => <AppCard key={label(row._id)}>

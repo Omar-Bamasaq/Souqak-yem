@@ -70,9 +70,10 @@ const MarketNav = memo(function MarketNav() {
       <AppText variant="subtitle" color="#1d4ed8" accessibilityRole="header" numberOfLines={1}>سوقك</AppText>
     </View>
     <View style={styles.grow} />
-    {authenticated && <View accessible accessibilityLabel="الإشعارات غير متاحة في هذا الإصدار" style={styles.notifications}>
-      <AppIcon name="notifications-outline" color="#94a3b8" size={20} />
-    </View>}
+    {authenticated && <Pressable accessibilityRole="link" accessibilityLabel="الإشعارات"
+      testID="market-notifications" style={styles.notifications} onPress={() => router.push('/market/notifications')}>
+      <AppIcon name="notifications-outline" color="#dbeafe" size={20} />
+    </Pressable>}
     <Pressable accessibilityRole="button" accessibilityLabel={authenticated ? 'قائمة الحساب' : 'القائمة'}
       testID="market-menu" onPress={() => setOpen(true)} style={({ pressed }) => [styles.menu, pressed && styles.searchPressed]}>
       {authenticated ? <Image source={brand} style={styles.logo} accessible={false} /> :
@@ -213,14 +214,12 @@ function VerifiedShelf({ query, online, onPress, colors }: {
   const stores = online !== false && !query.isError && fresh ? query.data?.items.slice(0, 6) ?? [] : [];
   if (!stores.length && !query.isPending && online !== false && !query.isError) return null;
   return <View style={styles.section}>
-    <SectionHeading title="المتاجر الموثقة" />
+    <SectionHeading title="المتاجر الموثقة" action="عرض الكل" onPress={onPress} />
     {stores.length ? <FlatList horizontal data={stores} keyExtractor={(item) => item.id}
-      showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail} onEndReachedThreshold={0.4}
-      renderItem={({ item }) => <StoreCard store={item} verified compact />}
-      ListFooterComponent={query.data?.nextCursor ? <Pressable accessibilityRole="link" onPress={onPress} style={styles.inlineAction}>
-        <AppText variant="caption" color={colors.selected}>كل المتاجر</AppText>
-      </Pressable> : undefined} /> : query.isPending && online !== false ? <Skeleton /> :
-        <AppText variant="caption" color={colors.muted}>تعذّر تأكيد المتاجر الموثقة.</AppText>}
+      showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}
+      renderItem={({ item }) => <StoreCard store={item} verified compact />} /> : query.isPending && online !== false ? <Skeleton /> :
+        <DiscoveryUnavailable message="تعذّر تأكيد المتاجر الموثقة." online={online}
+          refreshing={query.isFetching} retry={() => void query.refetch()} />}
   </View>;
 }
 
@@ -231,7 +230,11 @@ function EndingAuctions({ query, online, visible }: {
   const router = useRouter();
   const { colors } = useAppTheme();
   const now = useClock(1000, visible && Boolean(query.data?.some(({ endAt }) => endAt > Date.now())));
-  if (query.isError || online === false) return <AppText variant="caption" color={colors.muted}>تعذّر تحديث المزادات.</AppText>;
+  if (query.isError || online === false) return <View style={styles.section}>
+    <SectionHeading title="المزادات" action="عرض الكل" onPress={() => router.push('/market/auctions')} />
+    <DiscoveryUnavailable message="تعذّر تحديث المزادات." online={online}
+      refreshing={query.isFetching} retry={() => void query.refetch()} />
+  </View>;
   const ending = now - query.dataUpdatedAt <= freshness ? (query.data ?? []).filter(
     (auction) => auction.status === 'live' && auction.endAt > now && auction.endAt - now < 86_400_000,
   ).slice(0, 4) : [];
@@ -250,6 +253,21 @@ function EndingAuctions({ query, online, visible }: {
       </Pressable>
     </View>
     {ending.map((item) => <AuctionCard key={item.id} auction={item} now={now} inShelf />)}
+  </View>;
+}
+
+function DiscoveryUnavailable({ message, online, refreshing, retry }: {
+  message: string; online: boolean | null; refreshing: boolean; retry: () => void;
+}) {
+  const { colors } = useAppTheme();
+  return <View style={styles.horizontal}>
+    <AppText variant="caption" color={colors.muted} style={styles.grow} accessibilityRole="alert">
+      {online === false ? 'اتصل بالإنترنت لتحديث هذا القسم.' : message}
+    </AppText>
+    {online !== false && <Pressable accessibilityRole="button" accessibilityState={{ disabled: refreshing, busy: refreshing }}
+      disabled={refreshing} style={styles.inlineAction} onPress={retry}>
+      {refreshing ? <ActivityIndicator color={colors.primary} /> : <AppText variant="label" color={colors.selected}>إعادة المحاولة</AppText>}
+    </Pressable>}
   </View>;
 }
 
@@ -409,7 +427,7 @@ const styles = StyleSheet.create({
   searchPressed: { opacity: 0.8 },
   menu: { width: 44, height: 44, backgroundColor: '#213455', borderWidth: 1, borderColor: '#405374',
     borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  notifications: { alignItems: 'center', justifyContent: 'center', width: 30, height: 44 },
+  notifications: { alignItems: 'center', justifyContent: 'center', width: 48, height: 48 },
   grow: { flex: 1, minWidth: 0 },
   horizontal: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   rail: { gap: 8, paddingVertical: 2 },

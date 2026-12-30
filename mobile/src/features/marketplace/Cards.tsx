@@ -63,7 +63,7 @@ export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horiz
     </View>}
   </View>;
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={[ad.title, price, ad.location].filter(Boolean).join('، ')}
+    <Pressable accessibilityRole="link" accessibilityLabel={[ad.title, price, crossed && original ? `السعر السابق ${original}` : '', ad.location].filter(Boolean).join('، ')}
       testID={`market-ad-${ad.id}`}
       onPress={() => router.push({ pathname: '/market/ad/[id]', params: { id: ad.id } })}
       style={({ pressed }) => [styles.adCard, horizontal && styles.horizontalCard,
@@ -72,12 +72,12 @@ export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horiz
       {horizontal ? <View style={[styles.adCopy, styles.flex]}>
         <View style={styles.titleAndPrice}>
           <AppText variant="label" color={green} style={styles.flex} numberOfLines={2}>{ad.title}</AppText>
-          {amounts ? <AppText variant="label" color={crossed ? colors.danger : blue} style={styles.amount}
-            accessibilityLabel={[price, original].filter(Boolean).join('، ')}>
-            {crossed ? <AppText variant="caption" color={blue} style={styles.strike}>{crossed + ' '}</AppText> : null}
-            {amounts.amount + ' '}
+          {amounts ? <View style={styles.amountGroup}>
+            <AppText variant="label" color={blue} style={styles.amount} numberOfLines={1}
+              adjustsFontSizeToFit minimumFontScale={0.75}>{amounts.amount}</AppText>
             <AppText variant="caption" color={colors.muted} style={styles.currency}>{amounts.currency}</AppText>
-          </AppText> : <AppText variant="caption" color={colors.muted} style={styles.contactPrice}>
+            {crossed ? <AppText variant="caption" color={colors.muted} style={styles.strike}>{crossed}</AppText> : null}
+          </View> : <AppText variant="caption" color={colors.muted} style={styles.contactPrice}>
             {price || (fresh ? 'السعر غير منشور' : 'السعر غير مؤكد')}
           </AppText>}
         </View>
@@ -188,7 +188,8 @@ const styles = StyleSheet.create({
   adCopy: { padding: space.sm, gap: space.xs },
   galleryPrice: { gap: 1 },
   titleAndPrice: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
-  amount: { flexShrink: 0, maxWidth: '55%', fontSize: 15, lineHeight: 21 },
+  amountGroup: { flexShrink: 0, maxWidth: '52%' },
+  amount: { fontSize: 16, lineHeight: 23 },
   currency: { fontSize: 10 },
   contactPrice: { maxWidth: '43%' },
   micro: { fontSize: 11, lineHeight: 15 },

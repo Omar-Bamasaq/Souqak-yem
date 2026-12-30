@@ -8,12 +8,14 @@ import type { decodeNotification } from '../../api/notifications';
 import { useAuth } from '../../auth/AuthProvider';
 import { Badge } from '../../components/Badge';
 import { AppButton } from '../../components/AppButton';
+import { AppIcon } from '../../components/AppIcon';
+import { AppModal } from '../../components/AppModal';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { useAppTheme } from '../../design/theme';
-import { radius, space } from '../../design/tokens';
+import { radius, size, space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
 import { NativePushPreferences } from './NativePush';
 
@@ -56,6 +58,7 @@ function NotificationList({ userId }: { userId: string }) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [menu, setMenu] = useState<'all' | { id: string } | null>(null);
   const query = useInfiniteQuery({
     queryKey: [...key(userId), 'list'], initialPageParam: 1, enabled: focused && online !== false,
     refetchInterval: focused && !liveMessages ? 30_000 : false,
@@ -63,6 +66,16 @@ function NotificationList({ userId }: { userId: string }) {
     getNextPageParam: ({ page, pages }) => page < pages ? page + 1 : undefined,
   });
   const items = [...new Map((query.data?.pages.flatMap((page) => page.items) ?? []).map((item) => [item.id, item])).values()];
+  const selected = menu && menu !== 'all' ? items.find((item) => item.id === menu.id) : undefined;
+  const actionsDisabled = busy || online === false;
+
+  function remove(item?: Item) {
+    setMenu(null);
+    Alert.alert(item ? 'حذف الإشعار؟' : 'حذف كل الإشعارات؟', item?.title || 'سيُحذف سجل الإشعارات من حسابك.', [
+      { text: 'إلغاء', style: 'cancel' },
+      { text: 'حذف', style: 'destructive', onPress: () => void act(item ? 'delete' : 'clear', item?.id ?? null) },
+    ]);
+  }
 
   async function act(operation: Operation, id: string | null = null) {
     if (pending.current || online === false) return false;
@@ -94,22 +107,26 @@ function NotificationList({ userId }: { userId: string }) {
   return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
     <FlatList data={items} keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
       refreshing={query.isRefetching} onRefresh={() => { if (online !== false) void query.refetch(); }}
-      onEndReached={() => { if (query.hasNextPage && !query.isFetching && online !== false) void query.fetchNextPage(); }}
-      ListFooterComponent={query.isFetchingNextPage ? <LoadingState /> : undefined}
+      onEndReached={() => {
+        if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError && online !== false) void query.fetchNextPage();
+      }}
+      ListFooterComponent={query.isFetchingNextPage ? <LoadingState /> : query.isFetchNextPageError
+        ? <ErrorState title="تعذّر تحميل مزيد من الإشعارات" description="الإشعارات الحالية ما زالت متاحة."
+          onRetry={online === false ? undefined : () => void query.fetchNextPage()} /> : undefined}
       ListHeaderComponent={<>
-        <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-        <AppText variant="title" accessibilityRole="header">الإشعارات</AppText>
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" accessibilityLabel="رجوع" style={styles.icon}
+            onPress={() => router.canGoBack() ? router.back() : router.replace('/account')}>
+            <AppIcon name="arrow-forward" color={colors.selected} />
+          </Pressable>
+          <AppText variant="title" accessibilityRole="header" style={styles.title}>الإشعارات</AppText>
+          {items.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="خيارات كل الإشعارات"
+            style={styles.icon} onPress={() => setMenu('all')}>
+            <AppIcon name="ellipsis-horizontal" color={colors.selected} />
+          </Pressable>}
+        </View>
         <NativePushPreferences userId={userId} />
         {error && <AppText accessibilityRole="alert" color={colors.danger}>{error}</AppText>}
-        {items.length > 0 && <>
-          <AppButton label="تحديد الكل كمقروء" tone="secondary" disabled={busy || online === false}
-            onPress={() => void act('read-all')} />
-          <AppButton label="حذف كل الإشعارات" tone="secondary" disabled={busy || online === false}
-            onPress={() => Alert.alert('حذف كل الإشعارات؟', 'سيُحذف سجل الإشعارات من حسابك.', [
-              { text: 'إلغاء', style: 'cancel' },
-              { text: 'حذف', style: 'destructive', onPress: () => void act('clear') },
-            ])} />
-        </>}
       </>}
       ListEmptyComponent={online === false || query.isError
         ? <ErrorState title="الإشعارات غير متاحة" description="تحقق من الاتصال ثم أعد المحاولة."
@@ -122,20 +139,33 @@ function NotificationList({ userId }: { userId: string }) {
           <AppText>{item.body}</AppText>
           {item.created && <AppText variant="caption" color={colors.muted}>{new Date(item.created).toLocaleString('ar')}</AppText>}
         </Pressable>
-        {!item.read && <AppButton label="تحديد كمقروء" tone="secondary" disabled={busy || online === false}
-          onPress={() => void act('read', item.id)} />}
-        <AppButton label="حذف الإشعار" tone="secondary" disabled={busy || online === false}
-          onPress={() => Alert.alert('حذف الإشعار؟', item.title, [
-            { text: 'إلغاء', style: 'cancel' },
-            { text: 'حذف', style: 'destructive', onPress: () => void act('delete', item.id) },
-          ])} />
+        <Pressable accessibilityRole="button" accessibilityLabel={`خيارات إشعار: ${item.title}`}
+          style={styles.icon} onPress={() => setMenu({ id: item.id })}>
+          <AppIcon name="ellipsis-horizontal" color={colors.selected} />
+        </Pressable>
       </View>} />
+    {(menu === 'all' || selected) && <AppModal open sheet title={selected?.title || 'خيارات الإشعارات'}
+      onClose={() => setMenu(null)}>
+      {online === false && <AppText>أعد الاتصال لتحديث الإشعارات.</AppText>}
+      {menu === 'all' ? <>
+        <AppButton label="تحديد الكل كمقروء" tone="secondary" disabled={actionsDisabled}
+          onPress={() => { setMenu(null); void act('read-all'); }} />
+        <AppButton label="حذف كل الإشعارات" tone="secondary" disabled={actionsDisabled} onPress={() => remove()} />
+      </> : selected && <>
+        {!selected.read && <AppButton label="تحديد كمقروء" tone="secondary" disabled={actionsDisabled}
+          onPress={() => { setMenu(null); void act('read', selected.id); }} />}
+        <AppButton label="حذف الإشعار" tone="secondary" disabled={actionsDisabled} onPress={() => remove(selected)} />
+      </>}
+    </AppModal>}
   </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { gap: space.md, padding: space.lg },
-  row: { gap: space.sm, padding: space.md, borderRadius: radius.card },
-  copy: { gap: space.xs, paddingVertical: space.sm },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  title: { flex: 1 },
+  icon: { minWidth: size.touch, minHeight: size.touch, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.card },
+  copy: { flex: 1, minWidth: 0, gap: space.xs, paddingVertical: space.sm },
 });

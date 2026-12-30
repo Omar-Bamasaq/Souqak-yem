@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { api } from '../../api/api';
 import type { DirectoryType } from '../../api/marketplace';
@@ -9,7 +9,9 @@ import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { AppText } from '../../components/AppText';
+import { Badge } from '../../components/Badge';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 
@@ -23,11 +25,9 @@ const mimes: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg
 
 export function StoreSubscriptionScreen() {
   const { state } = useAuth();
-  const router = useRouter();
   const { type } = useLocalSearchParams<{ type?: string }>();
-  return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/my-store')} />
-    <AppText variant="title" accessibilityRole="header">الاشتراك</AppText>
+  const title = type === 'family-production' ? 'اشتراك الأسرة المنتجة' : type === 'store' ? 'اشتراك المتجر' : 'الاشتراك';
+  return <AppScreen standalone header={<AppSubpageHeading title={title} fallback="/market/my-store" />}>
     {state.kind === 'checking' ? <LoadingState /> : state.kind === 'authenticated' && (type === 'store' || type === 'family-production')
       ? <Subscription key={state.user.id + type} type={type} userId={state.user.id} />
       : <AppText>سجّل الدخول بحساب صاحب النشاط لعرض الاشتراك.</AppText>}
@@ -102,14 +102,15 @@ function Subscription({ type, userId }: { type: DirectoryType; userId: string })
   return <>
     {!!message && <AppText accessibilityRole="alert">{message}</AppText>}
     <AppCard>
-      <AppText variant="subtitle">حالة الاشتراك</AppText>
+      <AppText variant="subtitle" accessibilityRole="header">{store.name}</AppText>
       {subscription ? <>
-        <AppText>{subscription.status === 'active' ? 'نشط' : subscription.status === 'expired' ? 'منتهٍ' : 'غير نشط'}</AppText>
-        <AppText>الخطة · {subscription.name || '—'}</AppText>
+        <Badge label={subscription.status === 'active' ? 'اشتراك نشط' : subscription.status === 'expired' ? 'اشتراك منتهٍ' : 'اشتراك غير نشط'}
+          tone={subscription.status === 'active' ? 'success' : 'warning'} />
+        <AppText variant="label">الخطة · {subscription.name || '—'}</AppText>
         <AppText>البداية · {dateLabel(subscription.start)}</AppText>
-        <AppText>الانتهاء · {dateLabel(subscription.end)}</AppText>
+        <AppText variant="label">الانتهاء · {dateLabel(subscription.end)}</AppText>
       </> : <AppText>لا يوجد اشتراك مسجل.</AppText>}
-      {store.renewalPending ? <AppText>طلب تجديد قيد المراجعة.</AppText> :
+      {store.renewalPending ? <Badge label="طلب تجديد قيد المراجعة" tone="warning" /> :
         canRenew && !open && <AppButton label="تجديد أو تغيير الباقة" onPress={() => { setOpen(true); setMessage(''); }} />}
       {open && canRenew && !store.renewalPending && <>
         {plans.isPending ? <LoadingState /> : plans.isError ? <ErrorState title="تعذّر تحميل الباقات" description="أعد المحاولة."

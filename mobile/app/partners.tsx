@@ -3,6 +3,7 @@ import { Image } from 'react-native';
 import { AppButton } from '../src/components/AppButton';
 import { AppCard } from '../src/components/AppCard';
 import { AppScreen } from '../src/components/AppScreen';
+import { AppSubpageHeading } from '../src/components/AppSubpageHeading';
 import { AppText } from '../src/components/AppText';
 
 const partners = [
@@ -13,13 +14,12 @@ const partners = [
 export default function PartnersScreen() {
   const router = useRouter();
   return (
-    <AppScreen>
-      <AppText variant="title" accessibilityRole="header">شركاؤنا</AppText>
+    <AppScreen standalone header={<AppSubpageHeading title="شركاؤنا" />}>
       <AppText>نتعاون مع خدمات مستقلة في مجالات محددة، مع وضوح دور كل شريك عن دور سوقك.</AppText>
       {partners.map((partner) => (
         <AppCard key={partner.name}>
           <Image source={partner.logo} accessible accessibilityLabel={`شعار ${partner.name}`} resizeMode="contain" style={{ width: 140, height: 56 }} />
-          <AppText variant="subtitle">{partner.name}</AppText>
+          <AppText variant="subtitle" accessibilityRole="header">{partner.name}</AppText>
           <AppText>{partner.description}</AppText>
           <AppButton label={partner.action} tone="secondary" onPress={() => router.push(partner.to)} />
         </AppCard>
