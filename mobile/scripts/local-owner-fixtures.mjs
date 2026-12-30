@@ -42,9 +42,19 @@ try {
     const store = await insert('storeprofiles', { slug: `owner-qa-${storeType}` }, {
       userId: user._id, storeName: `نشاط تأهيل ${storeType}`, storeType, status: 'active', businessActivity: 'تجريبي', logo: example.images[0],
     });
-    await insert('storesubscriptions', { storeId: store._id }, { userId: user._id, planId: plan._id, status: 'active', endDate: deadline });
+    const subscription = await insert('storesubscriptions', { storeId: store._id, userId: user._id, planId: plan._id },
+      { userId: user._id, planId: plan._id, status: 'active', endDate: deadline });
+    await db.collection('storesubscriptions').updateOne(
+      { _id: subscription._id, status: 'active', endDate: { $lte: now } }, { $set: { endDate: deadline } },
+    );
     const { _id, nat005Fixture, title, ...fields } = example;
-    await insert('ads', { title: `منتج تأهيل ${storeType}` }, { ...fields, userId: user._id, storeProfileId: store._id, expiresAt: deadline });
+    const product = await insert('ads', {
+      title: `منتج تأهيل ${storeType}`, userId: user._id, storeProfileId: store._id,
+    }, { ...fields, expiresAt: deadline });
+    await db.collection('ads').updateOne(
+      { _id: product._id, status: 'expired', sold: { $ne: true }, isDeleted: { $ne: true } },
+      { $set: { status: 'approved', expiresAt: deadline } },
+    );
   }
   const { _id, nat005Fixture, title, ...ad } = example;
   const listing = await insert('ads', { title: 'إعلان تأهيل الشراء الآمن والترويج' }, { ...ad, userId: seller._id, storeProfileId: null, expiresAt: deadline });

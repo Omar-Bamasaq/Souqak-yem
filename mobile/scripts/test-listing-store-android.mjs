@@ -52,7 +52,22 @@ async function verify(name, verifyScreen) {
 try {
   for (const theme of ['light', 'dark']) {
     shell('cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
+    if (selected.includes(theme + '-currency')) await verify(theme + '-currency', async () => {
+      shell('am', 'force-stop', app);
+      await open('market/ad/' + ad._id);
+      for (let attempt = 0; attempt < 6 && !xml().includes('تحويل العملة'); attempt++) {
+        shell('input', 'swipe', '550', '1780', '550', '950', '400');
+      }
+      tap('content-desc', 'تحويل العملة');
+      for (let attempt = 0; attempt < 5 && !xml().includes('أسعار الصرف'); attempt++) {
+        if (/آخر تحديث للأسعار|لم يُسجّل تاريخ تحديث للأسعار بعد/.test(xml())) break;
+        shell('input', 'swipe', '550', '1580', '550', '1300', '400');
+      }
+      await capture(theme + '-currency');
+      assert.match(xml(), /آخر تحديث للأسعار|لم يُسجّل تاريخ تحديث للأسعار بعد/);
+    });
     await verify(theme + '-ad', async () => {
+      shell('am', 'force-stop', app);
       await open('market/ad/' + ad._id);
       assert.ok(xml().includes(ad.title));
       await capture(theme + '-ad');

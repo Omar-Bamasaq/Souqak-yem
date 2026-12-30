@@ -1,0 +1,37 @@
+[
+  {
+    "startupMs": 662,
+    "frames": 593,
+    "janky": 376,
+    "initialPssKb": 138664,
+    "finalPssKb": 159554
+  },
+  {
+    "startupMs": 559,
+    "frames": 599,
+    "janky": 16,
+    "initialPssKb": 135091,
+    "finalPssKb": 149192
+  },
+  {
+    "startupMs": 564,
+    "frames": 603,
+    "janky": 281,
+    "initialPssKb": 134099,
+    "finalPssKb": 154342
+  },
+  {
+    "startupMs": 549,
+    "frames": 609,
+    "janky": 13,
+    "initialPssKb": 135010,
+    "finalPssKb": 154801
+  },
+  {
+    "startupMs": 582,
+    "frames": 623,
+    "janky": 11,
+    "initialPssKb": 135116,
+    "finalPssKb": 155188
+  }
+]
