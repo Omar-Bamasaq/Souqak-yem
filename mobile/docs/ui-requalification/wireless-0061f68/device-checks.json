@@ -26,6 +26,10 @@
   {
     "name": "studio-publish",
     "ok": false,
-    "error": "Control not visible: نشر"
+    "error": "Expected values to be strictly equal:"
+  },
+  {
+    "name": "studio-preview-restore",
+    "ok": true
   }
 ]

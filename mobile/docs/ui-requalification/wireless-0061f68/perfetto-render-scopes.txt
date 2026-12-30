@@ -1,0 +1,45 @@
+﻿Run 1
+| thread | scope | n | max_ms | over_16ms |
+|---|---|---|---|---|
+| Render | queueBuffer | 1110 | 12.4 | 0 |
+| Render | dequeueBuffer | 1108 | 12.78 | 0 |
+| Render | flush commands | 555 | 5.05 | 0 |
+| Render | eglSwapBuffersWithDamageKHR | 555 | 13.01 | 0 |
+| UI | ReactScrollView.onScrollChanged | 811 | 3.19 | 0 |
+| UI | animation | 569 | 21.55 | 5 |
+| UI | traversal | 554 | 17.3 | 1 |
+| UI | draw | 554 | 16.95 | 1 |
+| UI | MountItemDispatcher::mountViews mountItems to execute | 490 | 18.16 | 1 |
+| UI | SurfaceMountingManager::createViewUnsafe(RCTImageView) | 23 | 0.51 | 0 |
+
+(10 rows)
+Run 2
+| thread | scope | n | max_ms | over_16ms |
+|---|---|---|---|---|
+| Render | queueBuffer | 1128 | 3.7 | 0 |
+| Render | dequeueBuffer | 1128 | 7.52 | 0 |
+| Render | flush commands | 564 | 5.58 | 0 |
+| Render | eglSwapBuffersWithDamageKHR | 564 | 5.22 | 0 |
+| UI | ReactScrollView.onScrollChanged | 850 | 4.16 | 0 |
+| UI | animation | 575 | 27.78 | 9 |
+| UI | traversal | 564 | 14.03 | 0 |
+| UI | draw | 564 | 13.71 | 0 |
+| UI | MountItemDispatcher::mountViews mountItems to execute | 508 | 26.76 | 2 |
+| UI | SurfaceMountingManager::createViewUnsafe(RCTImageView) | 23 | 0.8 | 0 |
+
+(10 rows)
+Run 3
+| thread | scope | n | max_ms | over_16ms |
+|---|---|---|---|---|
+| Render | queueBuffer | 1106 | 12.34 | 0 |
+| Render | dequeueBuffer | 1104 | 13.95 | 0 |
+| Render | flush commands | 553 | 4.58 | 0 |
+| Render | eglSwapBuffersWithDamageKHR | 553 | 14.05 | 0 |
+| UI | ReactScrollView.onScrollChanged | 804 | 3.24 | 0 |
+| UI | animation | 571 | 23.09 | 5 |
+| UI | traversal | 552 | 7.66 | 0 |
+| UI | draw | 552 | 7.38 | 0 |
+| UI | MountItemDispatcher::mountViews mountItems to execute | 484 | 18.57 | 1 |
+| UI | SurfaceMountingManager::createViewUnsafe(RCTImageView) | 24 | 0.6 | 0 |
+
+(10 rows)
