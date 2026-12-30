@@ -14,5 +14,9 @@
   {
     "name": "withdrawal-response-recovery",
     "ok": true
+  },
+  {
+    "name": "secure-pdf-preview",
+    "ok": true
   }
 ]
