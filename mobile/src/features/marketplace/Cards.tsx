@@ -109,7 +109,11 @@ export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horiz
         </View>
       </View> :
       <View style={styles.adCopy}>
-        {price ? <AppText variant={gallery ? 'subtitle' : 'label'} color={colors.selected} numberOfLines={gallery ? 2 : 1}>{price}</AppText>
+        {gallery && amounts ? <View style={styles.galleryPrice} accessible accessibilityLabel={price}>
+          <AppText variant="subtitle" color={colors.selected} numberOfLines={1}
+            adjustsFontSizeToFit minimumFontScale={0.75}>{amounts.amount}</AppText>
+          <AppText variant="caption" color={colors.muted}>{amounts.currency}</AppText>
+        </View> : price ? <AppText variant="label" color={colors.selected} numberOfLines={gallery ? 2 : 1}>{price}</AppText>
           : <AppText variant="caption" color={colors.muted} numberOfLines={1}>{fresh ? 'السعر غير منشور' : 'تحقق من السعر عند الاتصال'}</AppText>}
         {original ? <AppText variant="caption" style={styles.strike} color={colors.muted} numberOfLines={1}>{original}</AppText> : null}
         <AppText variant="label" numberOfLines={2}>{ad.title}</AppText>
@@ -182,6 +186,7 @@ const styles = StyleSheet.create({
   horizontalCard: { flexDirection: 'row', minHeight: 108, borderRadius: 17 },
   horizontalPhoto: { width: '29%', minWidth: 78 },
   adCopy: { padding: space.sm, gap: space.xs },
+  galleryPrice: { gap: 1 },
   titleAndPrice: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
   amount: { flexShrink: 0, maxWidth: '55%', fontSize: 15, lineHeight: 21 },
   currency: { fontSize: 10 },

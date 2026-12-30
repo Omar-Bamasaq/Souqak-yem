@@ -13,6 +13,7 @@ import { AppButton } from '../../components/AppButton';
 import { Badge } from '../../components/Badge';
 import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
+import { AppearanceButton } from '../../components/AppHeader';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { searchSorts, searchTypes } from '../foundation/SearchScreen';
 import { AppScreen } from '../../components/AppScreen';
@@ -41,7 +42,7 @@ import { freshness, useClock, useMarketplaceSections, useVerifiedDirectory } fro
 const readKey = ['public', api.origin, 'market-detail'] as const;
 const resultsLayoutKey = 'souqak.market.results-layout';
 
-function Title({ label }: { label: string }) {
+function Title({ label, appearance = false }: { label: string; appearance?: boolean }) {
   const router = useRouter();
   const { colors } = useAppTheme();
   return <View style={styles.titleRow}>
@@ -51,6 +52,7 @@ function Title({ label }: { label: string }) {
       <AppIcon name="arrow-forward" color={colors.selected} />
     </Pressable>
     <AppText accessibilityRole="header" variant="title" style={styles.flex}>{label}</AppText>
+    {appearance && <AppearanceButton />}
   </View>;
 }
 
@@ -422,8 +424,7 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
       </>}
     </>;
   }
-  return <AppScreen standalone>
-    <Title label={title} />
+  return <AppScreen standalone header={<Title label={title} appearance />}>
     {result && !fresh && <AppText accessibilityRole="alert" color={colors.warning}>المعلومات المعروضة قديمة. حدّث الصفحة لتأكيد السعر أو الحالة.</AppText>}
     {body}
   </AppScreen>;
