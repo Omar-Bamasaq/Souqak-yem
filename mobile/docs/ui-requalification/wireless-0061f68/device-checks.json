@@ -57,13 +57,13 @@
     "ok": true
   },
   {
-    "name": "booking-rating-phone",
-    "ok": false,
-    "error": "Expected synthetic buyer"
-  },
-  {
     "name": "quote-offer-phone",
     "ok": false,
-    "error": "Command failed: adb shell am start -W -a android.intent.action.VIEW -d souqak-local-test:///account -p com.souqak.yem.qual"
+    "error": "Quote control not actionable: إرسال العرض"
+  },
+  {
+    "name": "booking-rating-phone",
+    "ok": true,
+    "rating": 5
   }
 ]
