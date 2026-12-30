@@ -18,5 +18,9 @@
   {
     "name": "secure-pdf-preview",
     "ok": true
+  },
+  {
+    "name": "conversation-sale",
+    "ok": true
   }
 ]
