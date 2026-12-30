@@ -1,0 +1,89 @@
+[
+  {
+    "counters": {
+      "Total frames rendered": 1006,
+      "Janky frames": 372,
+      "Number Slow UI thread": 43,
+      "Number Slow bitmap uploads": 0,
+      "Number Slow issue draw commands": 369
+    },
+    "profile": {
+      "home-header": {
+        "n": 53,
+        "mount": 1,
+        "duration": 568.467889174819,
+        "max": 45.766956865787506
+      },
+      "ad-row": {
+        "n": 91,
+        "mount": 17,
+        "duration": 197.57267281413078,
+        "max": 19.669931009411812
+      },
+      "other-row": {
+        "n": 20,
+        "mount": 4,
+        "duration": 12.7845009714365,
+        "max": 1.3355379775166512
+      }
+    }
+  },
+  {
+    "counters": {
+      "Total frames rendered": 781,
+      "Janky frames": 9,
+      "Number Slow UI thread": 5,
+      "Number Slow bitmap uploads": 1,
+      "Number Slow issue draw commands": 7
+    },
+    "profile": {
+      "home-header": {
+        "n": 64,
+        "mount": 1,
+        "duration": 577.3447113111615,
+        "max": 40.52492403239012
+      },
+      "ad-row": {
+        "n": 144,
+        "mount": 33,
+        "duration": 237.90288326889277,
+        "max": 15.128035992383957
+      },
+      "other-row": {
+        "n": 30,
+        "mount": 6,
+        "duration": 14.47061701118946,
+        "max": 1.264694020152092
+      }
+    }
+  },
+  {
+    "counters": {
+      "Total frames rendered": 838,
+      "Janky frames": 16,
+      "Number Slow UI thread": 13,
+      "Number Slow bitmap uploads": 0,
+      "Number Slow issue draw commands": 10
+    },
+    "profile": {
+      "home-header": {
+        "n": 58,
+        "mount": 1,
+        "duration": 669.8023629188538,
+        "max": 50.58168489485979
+      },
+      "ad-row": {
+        "n": 148,
+        "mount": 30,
+        "duration": 259.432256013155,
+        "max": 16.577768981456757
+      },
+      "other-row": {
+        "n": 30,
+        "mount": 6,
+        "duration": 20.89796096086502,
+        "max": 7.044767998158932
+      }
+    }
+  }
+]
