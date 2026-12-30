@@ -1,0 +1,365 @@
+[
+  {
+    "key": "app.launch",
+    "visible": false,
+    "events": [],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      }
+    ]
+  },
+  {
+    "key": "global.notice",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200
+      },
+      {
+        "status": 200
+      }
+    ]
+  },
+  {
+    "key": "service.detail",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "key": "category.subcategory",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "key": "home.services",
+    "visible": false,
+    "events": [
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "key": "home.feed",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "key": "popup.home",
+    "visible": false,
+    "events": [],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "key": "popup.category",
+    "visible": false,
+    "events": [],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "key": "app.launch",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "key": "home.services",
+    "visible": false,
+    "events": [
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      }
+    ]
+  },
+  {
+    "key": "home.services",
+    "visible": false,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "key": "home.partner",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ],
+    "http": [
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200
+      },
+      {
+        "status": 200,
+        "count": 0
+      },
+      {
+        "status": 200,
+        "count": 0
+      }
+    ]
+  }
+]

@@ -1,0 +1,124 @@
+[
+  {
+    "key": "global.notice",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "service.detail",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "app.launch",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "popup.home",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "home.services",
+    "visible": false,
+    "events": [
+      "impression",
+      "unique_view"
+    ]
+  },
+  {
+    "key": "home.partner",
+    "visible": true,
+    "events": [
+      "impression",
+      "unique_view"
+    ]
+  },
+  {
+    "key": "home.feed",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "search.feed",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ]
+  },
+  {
+    "key": "popup.search",
+    "visible": true,
+    "events": [
+      "dismiss",
+      "impression",
+      "unique_view"
+    ]
+  },
+  {
+    "key": "category.top",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ]
+  },
+  {
+    "key": "category.feed",
+    "visible": true,
+    "events": [
+      "click",
+      "impression",
+      "unique_view"
+    ]
+  },
+  {
+    "key": "popup.category",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "global.notice",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "service.detail",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "app.launch",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "popup.home",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "home.services",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "home.feed",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "popup.category",
+    "visible": false,
+    "events": []
+  },
+  {
+    "key": "category.subcategory",
+    "visible": false,
+    "events": []
+  }
+]
