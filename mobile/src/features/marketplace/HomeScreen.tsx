@@ -391,7 +391,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   </SafeAreaView>;
 }
 
-export function HomeScreen() { return <MarketplaceFeed home gallery />; }
+export function HomeScreen() { return <MarketplaceFeed home />; }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
