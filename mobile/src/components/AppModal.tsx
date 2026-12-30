@@ -6,15 +6,15 @@ import { radius, size, space } from '../design/tokens';
 import { AppIcon } from './AppIcon';
 import { AppText } from './AppText';
 
-type Props = PropsWithChildren<{ open: boolean; title: string; onClose: () => void }>;
+type Props = PropsWithChildren<{ open: boolean; title: string; onClose: () => void; sheet?: boolean }>;
 
-export function AppModal({ open, title, onClose, children }: Props) {
+export function AppModal({ open, title, onClose, sheet, children }: Props) {
   const { colors } = useAppTheme();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <SafeAreaView style={[styles.backdrop, { backgroundColor: colors.scrim }]}>
+      <SafeAreaView style={[styles.backdrop, sheet && styles.sheetBackdrop, { backgroundColor: colors.scrim }]}>
         <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View accessibilityViewIsModal style={[styles.dialog, { backgroundColor: colors.surface }]}>
+        <View accessibilityViewIsModal style={[styles.dialog, sheet && styles.sheet, { backgroundColor: colors.surface }]}>
           <View style={styles.header}>
             <AppText accessibilityRole="header" variant="subtitle" style={styles.title}>{title}</AppText>
             <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={({ pressed }) => [styles.close, { backgroundColor: pressed ? colors.pressed : colors.tint }]}>
@@ -30,7 +30,9 @@ export function AppModal({ open, title, onClose, children }: Props) {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
+  sheetBackdrop: { paddingHorizontal: 0, justifyContent: 'flex-end' },
   dialog: { width: '100%', maxWidth: 440, maxHeight: '88%', flexShrink: 1, borderRadius: radius.hero, padding: space.lg, gap: space.md },
+  sheet: { maxWidth: size.page, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   title: { flex: 1 },
   close: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.round },

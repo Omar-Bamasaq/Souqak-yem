@@ -12,6 +12,7 @@ import { AppInput } from '../../components/AppInput';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSegmented } from '../../components/AppSegmented';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
@@ -95,7 +96,9 @@ export function QuoteDirectory() {
   return <AppScreen standalone>
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
     <AppText variant="title">تسعيرة</AppText>
-    <AppOptionPicker label="عرض الطلبات" value={scope} allowEmpty={false} options={[{ id: 'public', name: 'الطلبات العامة' }, { id: 'own', name: 'طلباتي' }, { id: 'offers', name: 'عروضي' }]} change={(value) => {
+    <AppSegmented label="عرض الطلبات" value={scope} options={[
+      { value: 'public', label: 'الطلبات العامة' }, { value: 'own', label: 'طلباتي' }, { value: 'offers', label: 'عروضي' },
+    ]} onChange={(value) => {
       if (value === 'public') setScope(value);
       else if (userId && (value === 'own' || value === 'offers')) setScope(value);
       else router.push('/account');

@@ -15,6 +15,7 @@ import { AppInput } from '../../components/AppInput';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSegmented } from '../../components/AppSegmented';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
@@ -101,11 +102,14 @@ export function SecureOrders() {
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
     <AppText variant="title">طلبات الشراء الآمن</AppText>
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض الطلبات.</AppText> : <>
-      <AppOptionPicker label="نوع الطلبات" options={[{ id: 'buyer', name: 'مشترياتي' }, { id: 'seller', name: 'مبيعاتي' }]} value={side} allowEmpty={false} change={(value) => setSide(value === 'seller' ? 'seller' : 'buyer')} />
+      <AppSegmented label="نوع الطلبات" value={side} onChange={setSide} options={[
+        { value: 'buyer', label: 'مشترياتي' }, { value: 'seller', label: 'مبيعاتي' },
+      ]} />
       {list.isPending ? <LoadingState /> : list.isError ? <ErrorState title="تعذر تحميل الطلبات" description="حاول مرة أخرى." onRetry={() => void list.refetch()} /> : !list.data.length ? <AppText>لا توجد طلبات.</AppText> : null}
       {list.data?.map((row) => <AppCard key={label(row._id)}>
         <AppText variant="subtitle">{label(asRecord(row.ad)?.title) || label(row._id)}</AppText>
-        <AppText>{statusNames[label(row.status)]} · {amount(row.totalAmount)} {label(row.currency)}</AppText>
+        <AppText variant="label">{statusNames[label(row.status)] ?? 'حالة غير متاحة'}</AppText>
+        <AppText variant="subtitle">{amount(row.totalAmount)} {label(row.currency)}</AppText>
         <AppButton label="عرض الطلب" tone="secondary" onPress={() => setSelected(label(row._id))} />
       </AppCard>)}
       <AppModal open={!!selected} title="تفاصيل طلب الشراء" onClose={() => setSelected('')}>

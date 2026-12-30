@@ -8,6 +8,7 @@ import type { DirectoryType, DirectoryView } from '../../api/marketplace';
 import { AppCard } from '../../components/AppCard';
 import { Badge } from '../../components/Badge';
 import { AppButton } from '../../components/AppButton';
+import { AppSegmented } from '../../components/AppSegmented';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -65,14 +66,12 @@ export function StoreDirectoryScreen() {
           <AppButton label={type === 'store' ? 'تسجيل متجر' : 'تسجيل أسرة منتجة'} icon="add-outline"
             onPress={() => router.push({ pathname: '/market/register-store', params: { type } })} />
         </AppCard>
-        <View style={styles.tabs}>
-          <AppButton label="المتاجر" tone={type === 'store' ? 'primary' : 'secondary'} onPress={() => chooseType('store')} />
-          <AppButton label="الأسر المنتجة" tone={type === 'family-production' ? 'primary' : 'secondary'} onPress={() => chooseType('family-production')} />
-        </View>
-        <View style={styles.tabs}>
-          <AppButton label="الدليل" tone={view === 'stores' ? 'primary' : 'secondary'} onPress={() => setView('stores')} />
-          <AppButton label="التخفيضات" tone={view === 'discounts' ? 'primary' : 'secondary'} onPress={() => setView('discounts')} />
-        </View>
+        <AppSegmented label="نوع النشاط" value={type} onChange={chooseType} options={[
+          { value: 'store', label: 'المتاجر' }, { value: 'family-production', label: 'الأسر المنتجة' },
+        ]} />
+        <AppSegmented label="عرض الدليل" value={view} onChange={setView} options={[
+          { value: 'stores', label: 'الدليل' }, { value: 'discounts', label: 'التخفيضات' },
+        ]} />
         <AppCard>
         <AppText variant="subtitle" accessibilityRole="header">النشاط والموقع</AppText>
         <AppOptionPicker label="النشاط" options={activities.data ?? []} value={activity} change={setActivity} disabled={!activities.data} />
@@ -101,5 +100,5 @@ export function StoreDirectoryScreen() {
 }
 const styles = StyleSheet.create({
   root: { flex: 1 }, content: { gap: space.md, padding: space.lg },
-  group: { gap: space.sm }, tabs: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  group: { gap: space.sm },
 });

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Share } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
 import { amount, label } from '../../api/commerce';
 import { asRecord } from '../../api/contracts';
@@ -10,9 +10,12 @@ import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
 import { AppModal } from '../../components/AppModal';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSegmented } from '../../components/AppSegmented';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
+import { useAppTheme } from '../../design/theme';
+import { space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
 import { WalletWithdrawal } from './WalletWithdrawal';
 
@@ -21,6 +24,7 @@ const status: Record<string, string> = { PENDING: 'قيد الانتظار', COM
 export function CommerceAccount({ referrals = false }: { referrals?: boolean }) {
   const router = useRouter();
   const { state, session } = useAuth();
+  const { colors } = useAppTheme();
   const { online } = useDataState();
   const focused = useScreenFocused();
   const [page, setPage] = useState(1);
@@ -80,28 +84,33 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
         </AppCard>) : <AppText>لا توجد إحالات مسجلة.</AppText> : null}
       </> : null}
       {!referrals && <AppText variant="subtitle" accessibilityRole="header">الأرصدة حسب العملة</AppText>}
-      {wallet.data?.map((balance) => <AppCard key={label(balance.currency)}>
-        <AppText variant="subtitle">{label(balance.currency)}</AppText>
-        <AppText>المتاح {amount(balance.availableBalance)}</AppText>
-        <AppText>المعلق {amount(balance.pendingBalance)}</AppText>
+      {wallet.data?.map((balance) => <AppCard key={label(balance.currency)} style={{ backgroundColor: colors.tint }}>
+        <AppText variant="label" color={colors.selected}>{label(balance.currency)}</AppText>
+        <View style={styles.balances}>
+          <View style={styles.metric}>
+            <AppText variant="caption" color={colors.muted}>المتاح</AppText>
+            <AppText variant="title" color={colors.selected}>{amount(balance.availableBalance)}</AppText>
+          </View>
+          <View style={styles.metric}>
+            <AppText variant="caption" color={colors.muted}>المعلق</AppText>
+            <AppText variant="subtitle">{amount(balance.pendingBalance)}</AppText>
+          </View>
+        </View>
       </AppCard>)}
       {!referrals ? <>
         <AppButton label="طلب سحب" onPress={() => { setWithdrawalOpen(true); setWithdrawalSent(false); setWalletView('withdrawals'); }} />
         {withdrawalSent ? <AppText accessibilityRole="alert">تم تسجيل طلب السحب.</AppText> : null}
-        <AppCard>
-          <AppText variant="subtitle" accessibilityRole="header">سجل المحفظة</AppText>
-          <AppButton label="سجل العمليات" tone={walletView === 'history' ? 'primary' : 'secondary'}
-            onPress={() => setWalletView('history')} />
-          <AppButton label="طلبات السحب" tone={walletView === 'withdrawals' ? 'primary' : 'secondary'}
-            onPress={() => setWalletView('withdrawals')} />
-        </AppCard>
+        <AppSegmented label="سجل المحفظة" value={walletView} onChange={setWalletView} options={[
+          { value: 'history', label: 'سجل العمليات' }, { value: 'withdrawals', label: 'طلبات السحب' },
+        ]} />
         {walletView === 'withdrawals' && <>
           {withdrawals.isPending && <LoadingState />}
           {withdrawals.isError && <ErrorState title="تعذر تحميل طلبات السحب" description="حاول مرة أخرى."
             onRetry={() => void withdrawals.refetch()} />}
           {withdrawals.isSuccess && !withdrawals.data.length && <AppText>لا توجد طلبات سحب.</AppText>}
           {withdrawals.data?.map((row) => <AppCard key={label(row._id)}>
-            <AppText>{amount(row.amount)} {label(row.currency)} · {status[label(row.status)] ?? label(row.status)}</AppText>
+            <AppText variant="subtitle">{amount(row.amount)} {label(row.currency)}</AppText>
+            <AppText variant="label" color={colors.selected}>{status[label(row.status)] ?? label(row.status)}</AppText>
             <AppText>{label(row.createdAt).slice(0, 10)} {label(row.adminNotes)}</AppText>
           </AppCard>)}
         </>}
@@ -116,7 +125,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
       <AppText variant="subtitle" accessibilityRole="header">{referrals ? 'سجل العمولات' : 'سجل العمليات'}</AppText>
       {history.isPending ? <LoadingState /> : history.isError ? <ErrorState title="تعذر تحميل السجل" description="حاول مرة أخرى." onRetry={() => void history.refetch()} /> : history.data?.length === 0 ? <AppText>لا توجد عمليات في هذه الصفحة.</AppText> : null}
       {history.data?.map((row) => <AppCard key={label(row._id)}>
-        <AppText>{amount(referrals ? row.commissionAmount : row.amount)} {label(row.currency)}</AppText>
+        <AppText variant="subtitle">{amount(referrals ? row.commissionAmount : row.amount)} {label(row.currency)}</AppText>
         <AppText>{label(row.description) || label(row.platformRevenueType) || label(row.type)}</AppText>
         <AppText>{status[label(row.status)] ?? label(row.status)} · {label(row.createdAt).slice(0, 10)}</AppText>
       </AppCard>)}
@@ -126,3 +135,8 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
     </>}
   </AppScreen>;
 }
+
+const styles = StyleSheet.create({
+  balances: { flexDirection: 'row', gap: space.md },
+  metric: { flex: 1, minWidth: 0 },
+});

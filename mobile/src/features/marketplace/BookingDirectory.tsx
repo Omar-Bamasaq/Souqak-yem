@@ -11,6 +11,7 @@ import { AppInput } from '../../components/AppInput';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSegmented } from '../../components/AppSegmented';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
@@ -31,6 +32,7 @@ export function BookingDirectory() {
   const client = useQueryClient();
   const userId = state.kind === 'authenticated' ? state.user.id : null;
   const [showFilters, setShowFilters] = useState(false);
+  const [view, setView] = useState<'directory' | 'requests'>('directory');
   const [filters, setFilters] = useState(empty);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Booking | null>(null);
@@ -68,12 +70,20 @@ export function BookingDirectory() {
     <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
     <AppText variant="title" accessibilityRole="header">دليل الخدمات والحجوزات</AppText>
     <AppButton label="أضف خدمتك" onPress={() => userId ? setOpen(true) : router.push('/account')} />
-    {userId && mine.isError && <ErrorState title="تعذّر تحميل طلباتك" description="أعد المحاولة لمتابعة حالة طلبات المراجعة."
+    {userId && <AppSegmented label="عرض الخدمات والحجوزات" value={view} onChange={setView} options={[
+      { value: 'directory', label: 'دليل الخدمات' }, { value: 'requests', label: 'طلباتي' },
+    ]} />}
+    {userId && view === 'requests' ? <>
+    {!enabled ? <AppText>اتصل بالإنترنت لمتابعة حالة طلباتك.</AppText> : mine.isPending && <LoadingState />}
+    {enabled && mine.isError && <ErrorState title="تعذّر تحميل طلباتك" description="أعد المحاولة لمتابعة حالة طلبات المراجعة."
       onRetry={() => void mine.refetch()} />}
-    {!!mine.data?.length && <AppCard><AppText variant="subtitle">طلباتي</AppText>
-      {mine.data.map((item) => <AppText key={item.id}>{item.name} · {statuses[item.status] ?? item.status}
-        {item.status === 'rejected' && item.reason ? ' · ' + item.reason : ''}</AppText>)}
-    </AppCard>}
+    {mine.isSuccess && !mine.data.length && <AppText>لا توجد طلبات مراجعة لخدماتك حاليًا.</AppText>}
+    {mine.data?.map((item) => <AppCard key={item.id}>
+      <AppText variant="subtitle">{item.name}</AppText>
+      <AppText variant="label">{statuses[item.status] ?? item.status}</AppText>
+      {item.status === 'rejected' && item.reason ? <AppText>{item.reason}</AppText> : null}
+    </AppCard>)}
+    </> : <>
     <AppButton label={showFilters ? 'إخفاء الفلاتر' : 'تصفية الخدمات والترتيب'} tone="secondary"
       icon="options-outline" onPress={() => setShowFilters((visible) => !visible)} />
     {showFilters && <AppCard>
@@ -98,6 +108,7 @@ export function BookingDirectory() {
         <AppText>{item.area} · {ratingLabel(item.rating)} ({item.count})</AppText>
         <AppButton label="التفاصيل" tone="secondary" onPress={() => { setSelected(item); setMessage(''); }} />
       </AppCard>)}
+    </>}
     {service && <AppModal open title={service.name} onClose={() => setSelected(null)}>
       <AdGallery images={service.images} title={service.name} />
       <AppText>{service.type} · {service.area}</AppText>
@@ -120,7 +131,7 @@ export function BookingDirectory() {
     {open && userId && <BookingForm key={userId} types={typeOptions} areas={areas.data ?? []}
       retryOptions={types.isError || areas.isError ? () => void Promise.all([types, areas].filter((query) => query.isError).map((query) => query.refetch())) : undefined}
       close={() => setOpen(false)}
-      saved={() => { setOpen(false); void client.invalidateQueries({ queryKey: privateKey }); Alert.alert('أُرسلت الخدمة للمراجعة'); }} />}
+      saved={() => { setOpen(false); setView('requests'); void client.invalidateQueries({ queryKey: privateKey }); Alert.alert('أُرسلت الخدمة للمراجعة'); }} />}
   </AppScreen>;
 }
 

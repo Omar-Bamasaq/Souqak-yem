@@ -12,6 +12,7 @@ import { AppInput } from '../../components/AppInput';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSegmented } from '../../components/AppSegmented';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
@@ -45,11 +46,9 @@ function OwnerChooser({ userId, initial, canArchive }: { userId: string; initial
   return <AppScreen>
     <AppCard>
     <AppText variant="title" accessibilityRole="header">إدارة النشاط</AppText>
-    <View style={styles.actions}>
-      <AppButton label="متجري" tone={type === 'store' ? 'primary' : 'secondary'} onPress={() => setType('store')} />
-      <AppButton label="مشروع الأسرة" tone={type === 'family-production' ? 'primary' : 'secondary'}
-        onPress={() => setType('family-production')} />
-    </View>
+    <AppSegmented label="إدارة النشاط" value={type} onChange={setType} options={[
+      { value: 'store', label: 'متجري' }, { value: 'family-production', label: 'مشروع الأسرة' },
+    ]} />
     </AppCard>
     <OwnerDashboard key={type} userId={userId} type={type} canArchive={canArchive} />
   </AppScreen>;
