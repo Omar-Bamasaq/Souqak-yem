@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, FlatList, Image, Pressable, RefreshControl, StyleSheet, View,
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, View,
   type ListRenderItem } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,7 +18,7 @@ import { AdCard, AuctionCard, StoreCard } from './Cards';
 import { AdministrativePlacement, Gradient, HomeCampaignPopup, HomeTrustCards, InFeedPromotion, ServiceCarousel } from './HomePromotions';
 import { SponsoredSlot } from './SponsoredSlot';
 import { useAdministrativeCampaigns } from './administrative-campaigns';
-import { freshness, useAdsFeed, useClock, useMarketplaceSections } from './queries';
+import { freshness, useAdsFeed, useClock, useDeadline, useMarketplaceSections } from './queries';
 import { homeGradients } from './service-content';
 import { categoryIconBySlug, categoryIcons, serviceIcons } from './site-icons';
 import { galleryRows } from './gallery-rows';
@@ -171,27 +171,6 @@ function Skeleton({ count = 2 }: { count?: number }) {
     {Array.from({ length: count }, (_, index) =>
       <View key={index} style={[styles.placeholder, { backgroundColor: colors.skeleton }]} />)}
   </View>;
-}
-
-function useDeadline(deadline: number | undefined) {
-  const [, tick] = useState(0);
-  const focused = useScreenFocused();
-  useEffect(() => {
-    if (!focused) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const update = () => {
-      if (timer !== undefined) clearTimeout(timer);
-      if (AppState.currentState === 'active' && deadline !== undefined) {
-        timer = setTimeout(() => tick((value) => value + 1), Math.min(Math.max(0, deadline - Date.now()), 2_147_483_647));
-      }
-    };
-    update();
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state === 'active') tick((value) => value + 1);
-      update();
-    });
-    return () => { if (timer !== undefined) clearTimeout(timer); listener.remove(); };
-  }, [deadline, focused]);
 }
 
 const DiscoveryShelf = memo(function DiscoveryShelf({ section, visible = true }: { section: 'stores' | 'auctions'; visible?: boolean }) {

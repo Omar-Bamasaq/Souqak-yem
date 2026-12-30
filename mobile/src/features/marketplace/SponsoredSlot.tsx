@@ -9,7 +9,7 @@ import { useScreenFocused } from '../../navigation/focus';
 import { countRender } from '../../performance/local-profile';
 import { radius, size, space } from '../../design/tokens';
 import { MarketImage } from './Cards';
-import { freshness, useCampaign, useClock } from './queries';
+import { freshness, useCampaign, useDeadline } from './queries';
 
 export const SponsoredSlot = memo(function SponsoredSlot({ position }: { position: CampaignPosition }) {
   countRender('sponsored');
@@ -17,7 +17,7 @@ export const SponsoredSlot = memo(function SponsoredSlot({ position }: { positio
   const { colors } = useAppTheme();
   const focused = useScreenFocused();
   const { data, dataUpdatedAt, isError } = useCampaign(position, focused);
-  const now = useClock(1000, Boolean(data?.some((item) => item.endsAt > Date.now())));
+  const now = Date.now();
   const [selected, select] = useState<string>();
   const [reduceMotion, setReduceMotion] = useState(true);
   useEffect(() => {
@@ -28,6 +28,8 @@ export const SponsoredSlot = memo(function SponsoredSlot({ position }: { positio
   }, []);
   const active = !isError && now - dataUpdatedAt <= freshness
     ? (data ?? []).filter((candidate) => candidate.endsAt > now && candidate.image) : [];
+  const nextExpiry = active.reduce((deadline, item) => Math.min(deadline, item.endsAt), dataUpdatedAt + freshness);
+  useDeadline(active.length ? nextExpiry : undefined);
   const selectedIndex = Math.max(0, active.findIndex(({ id }) => id === selected));
   const campaign = active[selectedIndex];
   const next = active[(selectedIndex + 1) % active.length];

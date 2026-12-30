@@ -34,6 +34,26 @@ export function useClock(interval = 10_000, enabled = true) {
   return now;
 }
 
+export function useDeadline(deadline: number | undefined) {
+  const focused = useScreenFocused();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!focused || deadline === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (active: boolean) => {
+      clearTimeout(timer);
+      if (active) timer = setTimeout(() => tick((value) => value + 1),
+        Math.min(Math.max(0, deadline - Date.now() + 1), 2_147_483_647));
+    };
+    schedule(AppState.currentState === 'active');
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') tick((value) => value + 1);
+      schedule(state === 'active');
+    });
+    return () => { clearTimeout(timer); listener.remove(); };
+  }, [deadline, focused]);
+}
+
 export function useAdsFeed(criteria: Criteria = {}, home = false) {
   const client = useQueryClient();
   const focused = useScreenFocused();
