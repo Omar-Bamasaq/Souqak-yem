@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react';
+import { useEffect, useRef, type ComponentRef, type PropsWithChildren } from 'react';
 import { usePathname } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
@@ -17,12 +17,18 @@ const serviceDetailRoute = /^\/market\/(?:auction|store)\/[^/]+$/;
 const tabEdges: Edge[] = ['top', 'left', 'right'];
 const allEdges: Edge[] = [...tabEdges, 'bottom'];
 
-export function AppScreen({ children, standalone = false }: PropsWithChildren<{ standalone?: boolean }>) {
+export function AppScreen({ children, standalone = false, scrollSection }: PropsWithChildren<{
+  standalone?: boolean; scrollSection?: string | number;
+}>) {
   const { colors } = useAppTheme();
   const pathname = usePathname();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (scrollSection !== undefined) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [scrollSection]);
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={standalone ? allEdges : tabEdges}>
-      <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+      <ScrollView ref={scroll} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <AppHeader />
           <AdministrativePlacement key={`notice:${pathname}`} placement="global.notice" />

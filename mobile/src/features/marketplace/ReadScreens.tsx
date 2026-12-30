@@ -1,7 +1,8 @@
 import { useScreenFocused } from '../../navigation/focus';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import * as SecureStore from 'expo-secure-store';
 import { Alert, FlatList, Image, Pressable, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/api';
@@ -38,6 +39,7 @@ import { auctionTime, marketMoney } from './presentation';
 import { freshness, useClock, useMarketplaceSections, useVerifiedDirectory } from './queries';
 
 const readKey = ['public', api.origin, 'market-detail'] as const;
+const resultsLayoutKey = 'souqak.market.results-layout';
 
 function Title({ label }: { label: string }) {
   const router = useRouter();
@@ -58,6 +60,18 @@ function Fail({ retry }: { retry: () => void }) {
 
 export function ResultsScreen() {
   const router = useRouter();
+  const { colors } = useAppTheme();
+  const [layout, setLayout] = useState<'gallery' | 'list'>('gallery');
+  const [layoutBusy, setLayoutBusy] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void SecureStore.getItemAsync(resultsLayoutKey).catch(() => null).then((saved) => {
+      if (!active) return;
+      if (saved === 'list') setLayout('list');
+      setLayoutBusy(false);
+    });
+    return () => { active = false; };
+  }, []);
   const params = useLocalSearchParams<Record<string, string | string[] | undefined>>();
   const category = isPublicId(params.category) ? params.category : undefined;
   const search = typeof params.search === 'string' ? params.search.trim().slice(0, 50) : undefined;
@@ -106,6 +120,7 @@ export function ResultsScreen() {
   }
 
   return <MarketplaceFeed category={category} search={search} featured={featured} filters={filters} smart={smart}
+    gallery={layout === 'gallery'}
     searchGuide={smart ? <AppCard>
       <AppText variant="subtitle">حوّل منتجًا خارجيًا إلى صفقة آمنة</AppText>
       <AppText>اطّلع على آلية الشراء الآمن ومتابعة الطلبات.</AppText>
@@ -114,6 +129,28 @@ export function ResultsScreen() {
     onCorrection={(suggestion) => router.setParams({ search: suggestion })}
     heading={<>
       <Title label={label} />
+      <View style={styles.layoutPicker} accessibilityLabel="طريقة عرض النتائج">
+        {(['gallery', 'list'] as const).map((option) => {
+          const selected = layout === option;
+          const name = option === 'gallery' ? 'شبكة' : 'قائمة';
+          return <Pressable key={option} testID={`market-layout-${option}`}
+            accessibilityRole="button" accessibilityState={{ selected, disabled: layoutBusy }}
+            disabled={layoutBusy} style={[styles.layoutOption, { backgroundColor: selected ? colors.tint : colors.surface,
+              borderColor: selected ? colors.selected : colors.border }]}
+            onPress={async () => {
+              if (selected) return;
+              setLayout(option);
+              setLayoutBusy(true);
+              try { await SecureStore.setItemAsync(resultsLayoutKey, option); }
+              catch { Alert.alert('تعذّر حفظ العرض', 'يسري الاختيار على هذه الشاشة حاليًا.'); }
+              finally { setLayoutBusy(false); }
+            }}>
+            <AppIcon name={option === 'gallery' ? 'grid-outline' : 'list-outline'} size={18}
+              color={selected ? colors.selected : colors.muted} />
+            <AppText variant="caption" color={selected ? colors.selected : colors.muted}>{name}</AppText>
+          </Pressable>;
+        })}
+      </View>
       {showControls && <>
         <View style={styles.searchControls}>
           <View style={styles.flex}><AppButton label="البحث والفلاتر" tone="secondary" icon="options-outline"
@@ -257,12 +294,12 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
   if (query.isPending && online !== false) body = <LoadingState />;
   else if (result && !adExpired) {
     const data = result.data;
-    title = data.title;
+    title = result.kind === 'ad' ? 'تفاصيل الإعلان' : data.title;
     const money = result.kind === 'ad'
       ? result.data.onContact ? 'السعر عند التواصل' : marketMoney(result.data.price, result.data.currency)
       : marketMoney(result.data.amount, result.data.currency);
     body = <>
-      <AdGallery key={value} images={data.images} title={data.title} />
+      <AdGallery key={value} images={data.images} title={data.title} edgeToEdge={result.kind === 'ad'} />
       {result.kind === 'auction' && fresh && money ? <AppText variant="subtitle" color={colors.selected}>{money}</AppText> : null}
       {result.kind === 'auction' && data.location ? <AppText color={colors.muted}>{data.location}</AppText> : null}
       {result.kind === 'auction' && fresh && <AppText color={colors.warning}>
@@ -273,6 +310,7 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
       {result.kind === 'auction' && <AuctionDetails key={value} auction={result.data} fresh={fresh} now={now} refresh={query.refetch} />}
       {result.kind === 'ad' && <>
         <AppCard style={styles.detailCard}>
+          <AppText variant="subtitle" accessibilityRole="header">{data.title}</AppText>
           <View style={styles.detailBadges}>
             {result.data.adType === 'order' && <Badge label="طلب شراء" />}
             {fresh && result.data.featured && <Badge label="إعلان مميز" />}
@@ -392,6 +430,9 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
 }
 
 const styles = StyleSheet.create({
+  layoutPicker: { flexDirection: 'row', gap: space.xs },
+  layoutOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: size.touch,
+    paddingHorizontal: space.md, gap: space.xs, borderWidth: 1, borderRadius: radius.card },
   searchControls: { direction: 'rtl', flexDirection: 'row', alignItems: 'stretch', gap: space.sm },
   categoryHeading: { gap: space.md },
   categoryGrid: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

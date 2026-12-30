@@ -16,6 +16,7 @@ import { LocationMap } from '../../components/LocationMap';
 import { CurrencyCalculator } from './CurrencyCalculator';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSwitch } from '../../components/AppSwitch';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
@@ -96,6 +97,8 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
   const [oldImages, setOldImages] = useState(existing?.images ?? []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [step, setStep] = useState(0);
+  const staged = !existing && !store;
   const [phoneRequired, setPhoneRequired] = useState(false);
   const editing = useRef(false);
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -144,20 +147,21 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
     const lat = form.lat?.trim();
     const lng = form.lng?.trim();
     if (!store && (lat || lng) && (!lat || !lng || !(Math.abs(Number(lat)) <= 90) || !(Math.abs(Number(lng)) <= 180))) {
-      setMessage('أدخل خط العرض والطول معًا ضمن النطاق الصحيح.'); return;
+      setStep(0); setMessage('أدخل خط العرض والطول معًا ضمن النطاق الصحيح.'); return;
     }
     if (form.title?.trim().length < 3 || !form.title || !category || (!store && (!form.governorate || !form.city)) ||
         !Number.isFinite(price) || price < 0 || (sell && (!images.length && !oldImages.length || (!form.onContact && price === 0)))) {
+      setStep(!form.title || form.title.trim().length < 3 || !category || (!store && (!form.governorate || !form.city)) ? 0 : 1);
       setMessage(store ? 'أكمل العنوان وتصنيف المنتج والصور والسعر عند عرضه.'
         : 'أكمل العنوان والفئة والموقع. يتطلب إعلان البيع صورة وسعرًا عند عرض السعر.');
       return;
     }
     if (showAttributes && attributes.data?.some((attribute) => attribute.required && !form['attr_' + attribute.id]?.trim())) {
-      setMessage('أكمل خصائص الفئة المطلوبة قبل النشر.');
+      setStep(0); setMessage('أكمل خصائص الفئة المطلوبة قبل النشر.');
       return;
     }
     if (showAttributes && (attributes.isPending || attributes.isError)) {
-      setMessage('انتظر تحميل خصائص الفئة قبل نشر الإعلان.');
+      setStep(0); setMessage('انتظر تحميل خصائص الفئة قبل نشر الإعلان.');
       return;
     }
     editing.current = true;
@@ -252,7 +256,7 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
     <AppInput label={label} value={form[name] ?? ''} onChangeText={(value) => set(name, value)}
       maxLength={maxLength} keyboardType={keyboardType} editable={!busy} multiline={name === 'description'} />;
   const optionsError = [categories, children, attributes, governorates, cities].some((query) => query.isError);
-  return <AppScreen standalone={!!existing || !!store}>
+  return <AppScreen standalone={!!existing || !!store} scrollSection={staged ? step : undefined}>
     {(existing || store) && <AppButton label="رجوع" tone="secondary" onPress={() => router.back()} disabled={busy} />}
     <AppText variant="title" accessibilityRole="header">{store ? (existing ? 'تعديل المنتج' : 'إضافة منتج')
       : existing ? 'تعديل الإعلان' : form.adType ? (sell ? 'بيع غرض' : 'طلب غرض') : 'نوع الإعلان'}</AppText>
@@ -269,8 +273,12 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
     </> : <>
       {!existing && !store && <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => Alert.alert('تغيير نوع الإعلان؟', 'سيُعاد فتح اختيار النوع وتُمسح المدخلات الحالية.', [
           { text: 'متابعة التحرير', style: 'cancel' },
-          { text: 'تغيير النوع', onPress: () => { setForm(blank()); setImages([]); } },
+          { text: 'تغيير النوع', onPress: () => { setForm(blank()); setImages([]); setStep(0); } },
         ])} />}
+      {staged && <AppText variant="label" accessibilityLiveRegion="polite" color={colors.selected}>
+        {['١ من ٣ · المعلومات والمواصفات', '٢ من ٣ · السعر والصور', '٣ من ٣ · مراجعة الإعلان'][step]}
+      </AppText>}
+      {(!staged || step === 0) && <>
       <AppCard>
         <AppText variant="subtitle" accessibilityRole="header">معلومات الإعلان والموقع</AppText>
         {field('title', 'عنوان الإعلان', 120)}
@@ -299,9 +307,9 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
               subcategory: value }));
           }} />}
         {showAttributes && attributes.data?.map((attribute) => attribute.type === 'select'
-          ? <AppOptionPicker key={attribute.id} label={attribute.name} options={attribute.options.map((name) => ({ id: name, name }))}
+          ? <AppOptionPicker key={attribute.id} label={attribute.required ? attribute.name + ' · مطلوب' : attribute.name} options={attribute.options.map((name) => ({ id: name, name }))}
             value={form['attr_' + attribute.id]} disabled={busy} change={(value) => set('attr_' + attribute.id, value)} />
-          : <View key={attribute.id}>{field('attr_' + attribute.id, attribute.name, 200,
+          : <View key={attribute.id}>{field('attr_' + attribute.id, attribute.required ? attribute.name + ' · مطلوب' : attribute.name, 200,
             attribute.type === 'number' ? 'decimal-pad' : 'default')}</View>)}
         {!store && <><AppOptionPicker label="المحافظة" options={governorates.data ?? []} value={form.governorate}
           disabled={busy} change={(value) => setForm((current) => ({ ...current, governorate: value, city: '' }))} />
@@ -310,10 +318,12 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
         <AppOptionPicker label="الحالة" options={conditions} value={form.condition}
           disabled={busy} change={(value) => set('condition', value)} /></>}
       </AppCard>
+      </>}
+      {(!staged || step === 1) && <>
       <AppCard>
         <AppText variant="subtitle" accessibilityRole="header">السعر والتواصل والتوفر</AppText>
-        <AppButton label="السعر عند التواصل" tone={form.onContact ? 'primary' : 'secondary'}
-          disabled={busy} onPress={() => set('onContact', form.onContact ? '' : '1')} />
+        <AppSwitch label="السعر عند التواصل" value={!!form.onContact}
+          disabled={busy} onChange={(value) => set('onContact', value ? '1' : '')} />
         {!form.onContact && <>
           {field('price', sell ? 'السعر' : 'السعر التقريبي', 16, 'decimal-pad')}
           <AppOptionPicker label="العملة" options={currencies} value={form.currency}
@@ -321,21 +331,21 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
           {Number.isFinite(Number(form.price)) && Number(form.price) > 0 && form.currency &&
             <CurrencyCalculator key={`${form.price}:${form.currency}`} price={Number(form.price)} currency={form.currency} />}
         </>}
-        <AppButton label="قابل للتفاوض" tone={form.negotiable ? 'primary' : 'secondary'}
-          disabled={busy} onPress={() => set('negotiable', form.negotiable ? '' : '1')} />
+        <AppSwitch label="قابل للتفاوض" value={!!form.negotiable}
+          disabled={busy} onChange={(value) => set('negotiable', value ? '1' : '')} />
         {!store ? <>
           {field('phone', 'رقم الهاتف الظاهر للتواصل، اختياري', 24, 'phone-pad')}
           {field('whatsapp', 'رقم واتساب الظاهر للتواصل، اختياري', 24, 'phone-pad')}
         </> : <>
-          <AppButton label="متاح للبيع" tone={form.available ? 'primary' : 'secondary'}
-            disabled={busy} onPress={() => set('available', form.available ? '' : '1')} />
-          {store.delivery && <AppButton label="التوصيل متاح" tone={form.delivery ? 'primary' : 'secondary'}
-            disabled={busy} onPress={() => set('delivery', form.delivery ? '' : '1')} />}
-          {store.inventory && <AppButton label="إدارة المخزون" tone={form.inventory ? 'primary' : 'secondary'}
-            disabled={busy} onPress={() => set('inventory', form.inventory ? '' : '1')} />}
+          <AppSwitch label="متاح للبيع" value={!!form.available}
+            disabled={busy} onChange={(value) => set('available', value ? '1' : '')} />
+          {store.delivery && <AppSwitch label="التوصيل متاح" value={!!form.delivery}
+            disabled={busy} onChange={(value) => set('delivery', value ? '1' : '')} />}
+          {store.inventory && <AppSwitch label="إدارة المخزون" value={!!form.inventory}
+            disabled={busy} onChange={(value) => set('inventory', value ? '1' : '')} />}
           {store.inventory && !!form.inventory && field('stock', 'كمية المخزون', 10, 'decimal-pad')}
-          {store.discounts && !form.onContact && <AppButton label="تفعيل الخصم" tone={form.discount ? 'primary' : 'secondary'}
-            disabled={busy} onPress={() => set('discount', form.discount ? '' : '1')} />}
+          {store.discounts && !form.onContact && <AppSwitch label="تفعيل الخصم" value={!!form.discount}
+            disabled={busy} onChange={(value) => set('discount', value ? '1' : '')} />}
           {store.discounts && !!form.discount && !form.onContact && <>
             <AppOptionPicker label="نوع الخصم" options={[{ id: 'percentage', name: 'نسبة' }, { id: 'fixed', name: 'مبلغ' }]}
               value={form.discountType || 'percentage'} allowEmpty={false} disabled={busy} change={(value) => set('discountType', value)} />
@@ -363,6 +373,15 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
         <AppButton label="التقاط صورة" icon="camera-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
           onPress={() => void chooseImages(true)} />
       </AppCard>
+      </>}
+      {staged && step === 2 && <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">راجع الإعلان</AppText>
+        <AppText variant="label">{form.title?.trim() || 'لم يُكتب العنوان بعد'}</AppText>
+        {form.description?.trim() ? <AppText>{form.description.trim()}</AppText> : null}
+        <AppText color={colors.muted}>{images.length + oldImages.length} صورة</AppText>
+        <AppText color={colors.muted}>{form.onContact ? 'السعر عند التواصل'
+          : form.price ? `${form.price} ${currencies.find(({ id }) => id === form.currency)?.name ?? ''}` : 'لم يُحدد سعر'}</AppText>
+      </AppCard>}
       {!existing && !store && <AppButton label="حفظ المسودة" tone="secondary" disabled={busy} onPress={() => {
         if (editing.current) return;
         editing.current = true;
@@ -373,8 +392,13 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
           setMessage('حُفظت المسودة وصورها على الجهاز.');
         }).catch(() => setMessage('تعذّر حفظ المسودة.')).finally(() => { editing.current = false; setBusy(false); });
       }} />}
-      <AppButton label={existing ? 'حفظ التعديلات' : 'إرسال الإعلان للمراجعة'}
-        disabled={online === false} loading={busy} onPress={() => void publish()} />
+      {staged && step > 0 && <AppButton label="السابق" tone="secondary" disabled={busy} onPress={() => {
+        setMessage(''); setStep(step - 1);
+      }} />}
+      {staged && step < 2 ? <AppButton label="متابعة" disabled={busy} onPress={() => {
+        setMessage(''); setStep(step + 1);
+      }} /> : <AppButton label={existing ? 'حفظ التعديلات' : 'إرسال الإعلان للمراجعة'}
+        disabled={online === false} loading={busy} onPress={() => void publish()} />}
     </>}
   </AppScreen>;
 }

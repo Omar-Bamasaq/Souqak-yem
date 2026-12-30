@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { AppIcon, type IconName } from '../../components/AppIcon';
 import { ApiError } from '../../api/errors';
 import { useAuth } from '../../auth/AuthProvider';
 import type { Login } from '../../auth/session';
@@ -11,7 +12,7 @@ import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useAppTheme } from '../../design/theme';
-import { space } from '../../design/tokens';
+import { radius, size, space } from '../../design/tokens';
 import { AccountLifecycle, AccountPolicies } from './AccountLifecycle';
 import { NotificationEntry } from '../notifications/NotificationsScreen';
 
@@ -23,6 +24,16 @@ const messages: Record<string, string> = {
   USE_PHONE_OR_USERNAME: 'سجّل الدخول باستخدام اسم المستخدم أو رقم الهاتف.',
   PASSWORD_RESET_REQUIRED: 'يجب تغيير كلمة المرور قبل تسجيل الدخول.',
 };
+
+function DashboardLink({ label, icon, onPress }: { label: string; icon: IconName; onPress: () => void }) {
+  const { colors } = useAppTheme();
+  return <Pressable accessibilityRole="link" onPress={onPress} style={({ pressed }) => [
+    styles.dashboardLink, { backgroundColor: pressed ? colors.pressed : colors.tint },
+  ]}>
+    <AppIcon name={icon} color={colors.selected} />
+    <AppText variant="label">{label}</AppText>
+  </Pressable>;
+}
 
 export function AccountScreen() {
   const router = useRouter();
@@ -91,19 +102,30 @@ export function AccountScreen() {
     <AppScreen>
       <AppText variant="title" accessibilityRole="header">حسابي</AppText>
       {notice && <AppText accessibilityRole="alert">{notice}</AppText>}
-      <AppCard>
-        <AppText variant="subtitle">{state.user.name}</AppText>
-        {state.user.email && <AppText color={colors.muted}>{state.user.email}</AppText>}
-        {state.user.phone && <AppText color={colors.muted}>{state.user.phone}</AppText>}
-        <AppText color={colors.muted}>{state.user.phoneVerifiedAt ? 'رقم الهاتف موثّق' : 'رقم الهاتف غير موثّق'}</AppText>
+      <AppCard style={styles.profile}>
+        <View style={[styles.profileIcon, { backgroundColor: colors.tint }]}>
+          <AppIcon name="person-outline" color={colors.selected} />
+        </View>
+        <View style={styles.identity}>
+          <AppText variant="subtitle">{state.user.name}</AppText>
+          {state.user.email && <AppText color={colors.muted}>{state.user.email}</AppText>}
+          {state.user.phone && <AppText color={colors.muted}>{state.user.phone}</AppText>}
+          <AppText variant="caption" color={state.user.phoneVerifiedAt ? colors.success : colors.muted}>
+            {state.user.phoneVerifiedAt ? 'رقم الهاتف موثّق' : 'رقم الهاتف غير موثّق'}
+          </AppText>
+        </View>
       </AppCard>
+      <View style={styles.dashboardRow}>
+        <DashboardLink label="إعلاناتي" onPress={() => router.push('/market/my-listings')} icon="pricetags-outline" />
+        <DashboardLink label="المفضلة" onPress={() => router.push('/market/favorites')} icon="heart-outline" />
+      </View>
+      <View style={styles.dashboardRow}>
+        <DashboardLink label="إدارة النشاط" onPress={() => router.push('/market/my-store')} icon="storefront-outline" />
+        <DashboardLink label="الإحصائيات" onPress={() => router.push('/market/account-statistics')} icon="stats-chart-outline" />
+      </View>
       <AppCard>
         <AppText variant="subtitle" accessibilityRole="header">نشاطي في السوق</AppText>
-        <AppButton label="إعلاناتي" onPress={() => router.push('/market/my-listings')} tone="secondary" icon="pricetags-outline" />
-        <AppButton label="المفضلة" onPress={() => router.push('/market/favorites')} tone="secondary" icon="heart-outline" />
-        <AppButton label="إدارة النشاط" onPress={() => router.push('/market/my-store')} tone="secondary" icon="storefront-outline" />
         <AppButton label="مزاداتي" onPress={() => router.push('/market/my-auctions')} tone="secondary" />
-        <AppButton label="الإحصائيات" onPress={() => router.push('/market/account-statistics')} tone="secondary" />
         <AppButton label="سفراء سوقك" onPress={() => router.push('/market/referrals')} tone="secondary" />
         <AppButton label="تقييمات سوقك" onPress={() => router.push('/market/platform-reviews')} tone="secondary" />
       </AppCard>
@@ -171,6 +193,12 @@ export function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
+  profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  profileIcon: { width: size.touch, height: size.touch, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center' },
+  identity: { flex: 1, gap: space.xs },
+  dashboardRow: { flexDirection: 'row', gap: space.sm },
+  dashboardLink: { flex: 1, minHeight: size.touch, borderRadius: radius.card, padding: space.md,
+    flexDirection: 'row', alignItems: 'center', gap: space.sm },
   form: { gap: space.md },
   choices: { gap: space.sm },
 });

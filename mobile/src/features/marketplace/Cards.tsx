@@ -38,8 +38,8 @@ function Tag({ label, type = 'accent' }: { label: string; type?: 'accent' | 'suc
 
 const conditionLabel: Record<string, string> = { new: 'جديد', used: 'مستعمل', like_new: 'كالجديد' };
 
-export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horizontal = false, horizontalTheme = false }: {
-  ad: Ad; fresh: boolean; sponsored?: boolean; horizontal?: boolean; horizontalTheme?: boolean;
+export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horizontal = false, horizontalTheme = false, gallery = false }: {
+  ad: Ad; fresh: boolean; sponsored?: boolean; horizontal?: boolean; horizontalTheme?: boolean; gallery?: boolean;
 }) {
   countRender('ad');
   const router = useRouter();
@@ -109,7 +109,7 @@ export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horiz
         </View>
       </View> :
       <View style={styles.adCopy}>
-        {price ? <AppText variant="label" color={colors.selected} numberOfLines={1}>{price}</AppText>
+        {price ? <AppText variant={gallery ? 'subtitle' : 'label'} color={colors.selected} numberOfLines={gallery ? 2 : 1}>{price}</AppText>
           : <AppText variant="caption" color={colors.muted} numberOfLines={1}>{fresh ? 'السعر غير منشور' : 'تحقق من السعر عند الاتصال'}</AppText>}
         {original ? <AppText variant="caption" style={styles.strike} color={colors.muted} numberOfLines={1}>{original}</AppText> : null}
         <AppText variant="label" numberOfLines={2}>{ad.title}</AppText>
@@ -120,6 +120,10 @@ export const AdCard = memo(function AdCard({ ad, fresh, sponsored = false, horiz
         {fresh && (condition || availability || ad.delivery || ad.sellerVerified) ? <AppText variant="caption" color={colors.muted} numberOfLines={2}>
           {[condition, availability, ad.delivery ? 'توصيل' : '', ad.sellerVerified ? 'بائع موثّق' : ''].filter(Boolean).join(' · ')}
         </AppText> : null}
+        {gallery && ad.sellerName ? <AppText variant="caption" color={colors.muted} numberOfLines={2}>
+          {[ad.sellerName, shop].filter(Boolean).join(' · ')}
+        </AppText> : null}
+        {gallery && fresh && ad.contacts !== null ? <AppText variant="caption" color={colors.muted}>تواصل {ad.contacts}</AppText> : null}
       </View>}
       {horizontal && photo}
     </Pressable>

@@ -14,7 +14,7 @@ function GalleryButton({ icon, label, onPress, disabled }: { icon: IconName; lab
   </Pressable>;
 }
 
-export function AdGallery({ images, title }: { images: string[]; title: string }) {
+export function AdGallery({ images, title, edgeToEdge = false }: { images: string[]; title: string; edgeToEdge?: boolean }) {
   const { colors } = useAppTheme();
   const [index, setIndex] = useState<number | null>(null);
   const [scale, setScale] = useState(1);
@@ -47,9 +47,9 @@ export function AdGallery({ images, title }: { images: string[]; title: string }
   const close = () => open(null);
   const step = (direction: number) => open((activeIndex + direction + images.length) % images.length);
 
-  return <View style={[styles.gallery, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+  return <View style={[styles.gallery, edgeToEdge && styles.expanded, { borderColor: colors.border, backgroundColor: colors.surface }]}>
     {images.length ? <Pressable testID="ad-gallery-cover" accessibilityRole="button"
-      accessibilityLabel={`عرض صور ${title}`} onPress={() => open(0)} style={styles.cover}>
+      accessibilityLabel={`عرض صور ${title}`} onPress={() => open(0)} style={[styles.cover, edgeToEdge && styles.expandedCover]}>
       <MarketImage image={images[0]} full contain />
       <View style={styles.count}>
         <AppIcon name="expand-outline" size={17} color="#fff" />
@@ -97,7 +97,9 @@ export function AdGallery({ images, title }: { images: string[]; title: string }
 
 const styles = StyleSheet.create({
   gallery: { borderRadius: radius.card, borderWidth: 1, overflow: 'hidden' },
+  expanded: { marginHorizontal: -space.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0 },
   cover: { aspectRatio: 1.35, minHeight: 220, maxHeight: 360 },
+  expandedCover: { aspectRatio: 1.18 },
   count: { flexDirection: 'row', alignItems: 'center', gap: space.xs, position: 'absolute', bottom: space.md, end: space.md, padding: space.sm,
     borderRadius: radius.card, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   empty: { height: 300, alignItems: 'center', justifyContent: 'center', gap: space.sm },

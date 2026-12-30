@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppIcon } from '../../components/AppIcon';
 import { api } from '../../api/api';
 import { isPublicId } from '../../api/marketplace';
 import { useAuth } from '../../auth/AuthProvider';
@@ -270,14 +271,32 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
     }
   }
 
+  function openSale() {
+    const conversation = details.data;
+    if (!conversation?.canCloseSale || waiting || online === false) return;
+    setSale({ price: conversation.salePrice > 0 ? String(conversation.salePrice) : '', currency: conversation.saleCurrency });
+    setFailure('');
+    setOptions(false);
+  }
+
   return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
     <View style={styles.content}>
-      <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/messages')} />
-      <AppText variant="title" accessibilityRole="header">{details.data?.title || title || 'المحادثة'}</AppText>
+      <View style={styles.threadHeader}>
+        <Pressable accessibilityRole="button" accessibilityLabel="رجوع" style={styles.threadIcon}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/messages')}>
+          <AppIcon name="arrow-forward" color={colors.selected} />
+        </Pressable>
+        <AppText variant="subtitle" accessibilityRole="header" style={styles.threadTitle}>{details.data?.title || title || 'المحادثة'}</AppText>
+        <Pressable accessibilityRole="button" accessibilityLabel="خيارات المحادثة" style={styles.threadIcon}
+          accessibilityState={{ disabled: !details.data || online === false || waiting }}
+          disabled={!details.data || online === false || waiting} onPress={() => setOptions(true)}>
+          <AppIcon name="ellipsis-horizontal" color={details.data && online !== false && !waiting ? colors.selected : colors.muted} />
+        </Pressable>
+      </View>
       {details.isError && !details.data && <ErrorState title="تعذّر تحميل خيارات المحادثة"
         description="أعد المحاولة للوصول إلى إجراءات المحادثة." onRetry={online === false ? undefined : () => void details.refetch()} />}
-      <AppButton label="خيارات المحادثة" tone="secondary" icon="ellipsis-horizontal"
-        disabled={!details.data || online === false || waiting} onPress={() => setOptions(true)} />
+      {details.data?.canCloseSale && <AppButton label="إتمام البيع" icon="checkmark-circle-outline"
+        disabled={online === false || waiting} onPress={openSale} />}
     </View>
     <FlatList inverted data={query.data?.slice().reverse() ?? []} keyExtractor={(item) => item.id}
       contentContainerStyle={styles.content}
@@ -328,12 +347,6 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
       <AppButton label="تأكيد البيع والإغلاق" loading={working} disabled={online === false} onPress={() => void completeSale()} />
     </AppModal>}
     {options && details.data && <AppModal open title="خيارات المحادثة" onClose={() => { if (!working) setOptions(false); }}>
-      {details.data.canCloseSale && <AppButton label="إتمام البيع" icon="checkmark-circle-outline" disabled={working || online === false}
-        onPress={() => {
-          setSale({ price: details.data.salePrice > 0 ? String(details.data.salePrice) : '', currency: details.data.saleCurrency });
-          setFailure('');
-          setOptions(false);
-        }} />}
       <AppButton label={details.data.pinned ? 'إلغاء التثبيت' : 'تثبيت المحادثة'} disabled={working}
         onPress={() => void act(details.data?.pinned ? 'unpin' : 'pin')} />
       <AppButton label={details.data.muted ? 'إلغاء الكتم' : 'كتم المحادثة'} disabled={working}
@@ -385,6 +398,9 @@ function AttachmentPreview({ conversationId, filename, userId, close }: {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { gap: space.sm, padding: space.lg },
+  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  threadTitle: { flex: 1 },
+  threadIcon: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   bubble: { gap: space.xs, padding: space.md, borderRadius: radius.card },
   attachments: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   thumbnail: { width: 52, height: 42, borderRadius: radius.control },

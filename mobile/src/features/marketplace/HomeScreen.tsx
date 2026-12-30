@@ -21,6 +21,7 @@ import { useAdministrativeCampaigns } from './administrative-campaigns';
 import { freshness, useAdsFeed, useClock, useMarketplaceSections } from './queries';
 import { homeGradients } from './service-content';
 import { categoryIconBySlug, categoryIcons, serviceIcons } from './site-icons';
+import { galleryRows } from './gallery-rows';
 
 const shortcuts = [
   { name: 'متاجر', icon: 'store', href: '/market/stores', ink: '#2563eb', tint: '#eff6ff' },
@@ -256,11 +257,13 @@ function EndingAuctions({ query, online, visible }: {
 }
 
 type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition } | { key: string; promo: 'referral' | 'secure' } | { key: string; searchGuide: true };
-const rowKey = (item: Row) => item.key;
+type FeedRow = Row | { key: string; pair: Ad[] };
+const rowKey = (item: FeedRow) => item.key;
 
-export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading, onCorrection, searchGuide }: {
+export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading, onCorrection, searchGuide, gallery = false }: {
   home?: boolean; category?: string; search?: string; featured?: boolean; heading?: ReactNode;
   searchGuide?: ReactNode; filters?: Record<string, string>; smart?: boolean; onCorrection?: (value: string) => void;
+  gallery?: boolean;
 }) {
   countRender('feed');
   const { colors, scheme } = useAppTheme();
@@ -270,7 +273,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   const campaigns = useAdministrativeCampaigns(home ? 'home.feed' : category ? 'category.feed' : 'search.feed', home || !!category || !!search || !!smart, target);
   const [firstCampaign, secondCampaign] = campaigns.campaigns;
   const viewability = useRef({ itemVisiblePercentThreshold: 50 });
-  const onViewable = useRef(({ viewableItems }: { viewableItems: { item: Row }[] }) => {
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { item: FeedRow }[] }) => {
     setPromoVisibility(viewableItems.filter(({ item }) => 'promo' in item).map(({ item }) => item.key).join(' '));
   });
   const promotionBottom = useRef(0);
@@ -336,8 +339,17 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
     });
     return result;
   }, [category, expiration, feed.items, home, firstCampaign, secondCampaign, searchGuide]);
-  const renderRow: ListRenderItem<Row> = useCallback(({ item }) => {
+  const displayRows = useMemo(() => gallery
+    ? galleryRows<Ad, Exclude<Row, { ad: Ad }>>(rows) : rows, [gallery, rows]);
+  const renderRow: ListRenderItem<FeedRow> = useCallback(({ item }) => {
     countRender('row');
+    if ('pair' in item) return <View style={styles.galleryRow}>
+      {item.pair.map((ad) => <View key={ad.id} style={styles.galleryColumn}>
+        <AdCard ad={ad} gallery fresh={freshIds.has(ad.id)}
+          sponsored={ad.sponsoredUntil !== null && ad.sponsoredUntil > endedSponsorshipThrough} />
+      </View>)}
+      {item.pair.length === 1 && <View style={styles.galleryColumn} />}
+    </View>;
     return <View style={styles.cell}>
       {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
         sponsored={item.ad.sponsoredUntil !== null && item.ad.sponsoredUntil > endedSponsorshipThrough} /> :
@@ -354,7 +366,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
     ? (scheme === 'light' ? '#f4f7fb' : '#0f172a') : colors.background }]}
     edges={home ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
     {home && <MarketNav />}
-    <FlatList testID="market-feed" data={rows} keyExtractor={rowKey} renderItem={renderRow}
+    <FlatList testID="market-feed" data={displayRows} keyExtractor={rowKey} renderItem={renderRow}
       style={styles.screen} contentContainerStyle={styles.content}
       initialNumToRender={4} maxToRenderPerBatch={4} windowSize={5}
       scrollEventThrottle={64} onScroll={home ? onScroll : undefined}
@@ -429,5 +441,7 @@ const styles = StyleSheet.create({
   placeholder: { flex: 1, height: 86, borderRadius: 16 },
   section: { gap: 6 },
   cell: { marginBottom: 6 },
+  galleryRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  galleryColumn: { flex: 1, minWidth: 0 },
   footer: { alignItems: 'center', gap: 8, paddingVertical: 8 },
 });
