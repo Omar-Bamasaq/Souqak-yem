@@ -28,11 +28,15 @@ function xml() {
   return shell('cat', '/data/local/tmp/souqak-listing-audit.xml');
 }
 function tap(attribute, value) {
-  const node = [...xml().matchAll(/<node\s+[^>]+>/g)].map(match => match[0])
-    .find(entry => entry.includes(attribute + '="' + value + '"'));
-  assert.ok(node, 'Control not visible: ' + value);
-  const [left, top, right, bottom] = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number);
-  shell('input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
+  const bounds = [...xml().matchAll(/<node\s+[^>]+>/g)].flatMap(([node]) => {
+    if (!node.includes(attribute + '="' + value + '"') || !node.includes('enabled="true"')) return [];
+    const match = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (!match) return [];
+    const [left, top, right, bottom] = match.slice(1).map(Number);
+    return right > left && bottom > top ? [{ left, top, right, bottom }] : [];
+  })[0];
+  assert.ok(bounds, 'Control not enabled and visible: ' + value);
+  shell('input', 'tap', String((bounds.left + bounds.right) >> 1), String((bounds.top + bounds.bottom) >> 1));
 }
 async function capture(name) {
   const image = sharp(adb('exec-out', 'screencap', '-p'));
