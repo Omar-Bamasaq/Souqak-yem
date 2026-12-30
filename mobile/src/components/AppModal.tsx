@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from '../design/theme';
@@ -6,9 +6,9 @@ import { radius, size, space } from '../design/tokens';
 import { AppIcon } from './AppIcon';
 import { AppText } from './AppText';
 
-type Props = PropsWithChildren<{ open: boolean; title: string; onClose: () => void; sheet?: boolean }>;
+type Props = PropsWithChildren<{ open: boolean; title: string; onClose: () => void; sheet?: boolean; footer?: ReactNode }>;
 
-export function AppModal({ open, title, onClose, sheet, children }: Props) {
+export function AppModal({ open, title, onClose, sheet, footer, children }: Props) {
   const { colors } = useAppTheme();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
@@ -21,7 +21,9 @@ export function AppModal({ open, title, onClose, sheet, children }: Props) {
               <AppIcon name="close" />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>{children}</ScrollView>
+          <ScrollView style={footer ? styles.body : undefined} keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.content}>{children}</ScrollView>
+          {footer ? <View style={[styles.footer, { borderColor: colors.border }]}>{footer}</View> : null}
         </View>
       </SafeAreaView>
     </Modal>
@@ -37,4 +39,6 @@ const styles = StyleSheet.create({
   title: { flex: 1 },
   close: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.round },
   content: { gap: space.sm },
+  body: { flexGrow: 0, flexShrink: 1 },
+  footer: { flexShrink: 0, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.sm },
 });

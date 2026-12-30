@@ -136,7 +136,11 @@ export function QuoteDirectory() {
         setCreating(false); setScope('own'); select(label(created._id));
       })} />
     </AppModal> : null}
-    <AppModal open={!!selected} title={label(item?.itemName) || 'طلب تسعير'} onClose={() => { if (!pending.current) select(''); }}>
+    <AppModal open={!!selected} title={label(item?.itemName) || 'طلب تسعير'} onClose={() => { if (!pending.current) select(''); }}
+      footer={enabled && item?.status === 'open' && !item.isOwner && userId &&
+        !sent && !mine && !personalOffers.isError && personalOffers.data !== undefined ?
+        <AppButton label="إرسال العرض" disabled={!offer.price || !offer.availableQuantity} loading={working}
+          onPress={() => void submit()} /> : undefined}>
       {!enabled ? <AppText>يلزم الاتصال لعرض التفاصيل.</AppText> : detail.isPending ? <LoadingState /> : detail.isError ? <ErrorState title="تعذر التحميل" description="حاول مرة أخرى." onRetry={() => void detail.refetch()} /> : null}
       {item && enabled ? <>
         {label(item.image) ? <AdGallery images={[label(item.image)]} title={label(item.itemName)} /> : null}
@@ -165,10 +169,11 @@ export function QuoteDirectory() {
         {item.status === 'open' && !item.isOwner ? userId ? sent || mine ? <AppText accessibilityRole="alert">تم إرسال عرضك.</AppText>
           : personalOffers.isError ? <ErrorState title="تعذر التحقق من عروضك" description="أعد تحميل عروضك قبل إرسال عرض جديد." onRetry={() => void personalOffers.refetch()} />
           : personalOffers.data === undefined ? <LoadingState /> : <>
-          <AppOptionPicker label="العملة" value={offer.currency} options={['YER_ADEN', 'YER_SANAA', 'SAR', 'USD'].map((id) => ({ id, name: id }))} change={(currency) => setOffer({ ...offer, currency })} />
+          <AppOptionPicker label="العملة" value={offer.currency} options={['YER_ADEN', 'YER_SANAA', 'SAR', 'USD'].map((id) => ({ id, name: id }))} change={(currency) => setOffer((current) => ({ ...current, currency }))} />
           {([['price', 'السعر'], ['availableQuantity', 'الكمية المتاحة'], ['deliveryCost', 'تكلفة التوصيل'], ['validUntil', 'صالح حتى (YYYY-MM-DD)'], ['notes', 'ملاحظات']] as const).map(([key, title]) =>
-            <AppInput key={key} label={title} value={offer[key]} onChangeText={(value) => setOffer({ ...offer, [key]: value })} />)}
-          <AppButton label="إرسال العرض" disabled={!enabled || !offer.price || !offer.availableQuantity} loading={working} onPress={() => void submit()} />
+            <AppInput key={key} label={title} value={offer[key]}
+              keyboardType={key === 'price' || key === 'deliveryCost' ? 'decimal-pad' : key === 'availableQuantity' ? 'number-pad' : 'default'}
+              onChangeText={(value) => setOffer((current) => ({ ...current, [key]: value }))} />)}
         </> : <AppButton label="سجل الدخول لتقديم عرض" onPress={() => { select(''); router.push('/account'); }} /> : null}
         {userId && !item.isOwner ? <>
           <AppInput label="سبب الإبلاغ" value={report} maxLength={500} onChangeText={setReport} />
