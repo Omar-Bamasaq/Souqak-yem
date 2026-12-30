@@ -1,0 +1,26 @@
+{
+  "status": "pending",
+  "files": [
+    {
+      "bytes": 63988,
+      "format": "webp",
+      "width": 554,
+      "height": 1200
+    },
+    {
+      "bytes": 9586,
+      "format": "webp",
+      "width": 554,
+      "height": 1200
+    },
+    {
+      "bytes": 9586,
+      "format": "webp",
+      "width": 554,
+      "height": 1200
+    }
+  ],
+  "imageEntries": 3,
+  "distinctPaths": 3,
+  "distinctContents": 2
+}
