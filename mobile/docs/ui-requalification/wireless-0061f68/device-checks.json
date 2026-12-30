@@ -24,12 +24,33 @@
     "ok": true
   },
   {
-    "name": "studio-publish",
-    "ok": false,
-    "error": "Expected values to be strictly equal:"
-  },
-  {
     "name": "studio-preview-restore",
     "ok": true
+  },
+  {
+    "name": "studio-publish-http",
+    "ok": true,
+    "revision": 7
+  },
+  {
+    "name": "attachment-send",
+    "ok": true
+  },
+  {
+    "name": "escrow-delivery",
+    "ok": true
+  },
+  {
+    "name": "store-cart-order",
+    "ok": true
+  },
+  {
+    "name": "store-owner-order",
+    "ok": true
+  },
+  {
+    "name": "auction-bid-phone",
+    "ok": false,
+    "error": "Control not found: قيمة العرض"
   }
 ]
