@@ -20,7 +20,8 @@ import { AdGallery } from './AdGallery';
 type Booking = Awaited<ReturnType<typeof api.bookings>>[number];
 const directoryKey = ['public', api.origin, 'bookings'] as const;
 const empty = { type: '', governorateId: '', cityId: '', minRating: '', sort: '' };
-const stars = [1, 2, 3, 4, 5].map((i) => ({ id: String(i), name: `${i} / 5` }));
+const ratingLabel = (value: number) => `${value} من 5`;
+const stars = [1, 2, 3, 4, 5].map((i) => ({ id: String(i), name: ratingLabel(i) }));
 const statuses: Record<string, string> = { pending: 'قيد المراجعة', approved: 'معتمدة', rejected: 'مرفوضة' };
 
 export function BookingDirectory() {
@@ -94,14 +95,14 @@ export function BookingDirectory() {
       onRetry={enabled ? () => void listings.refetch() : undefined} /> : listings.isPending ? <LoadingState />
       : !listings.data.length ? <AppText>لا توجد خدمات مطابقة.</AppText> : listings.data.map((item) => <AppCard key={item.id}>
         <AppText variant="label">{item.name} · {item.type}</AppText>
-        <AppText>{item.area} · {item.rating} / 5 ({item.count})</AppText>
+        <AppText>{item.area} · {ratingLabel(item.rating)} ({item.count})</AppText>
         <AppButton label="التفاصيل" tone="secondary" onPress={() => { setSelected(item); setMessage(''); }} />
       </AppCard>)}
     {service && <AppModal open title={service.name} onClose={() => setSelected(null)}>
       <AdGallery images={service.images} title={service.name} />
       <AppText>{service.type} · {service.area}</AppText>
       <AppText>{service.location}</AppText>
-      <AppText>التقييم · {service.rating} / 5 ({service.count})</AppText>
+      <AppText>التقييم · {ratingLabel(service.rating)} ({service.count})</AppText>
       {!!service.note && <AppText>{service.note}</AppText>}
       {service.contacts.map((contact, index) => <AppButton key={index} label={contact.label + ' ' + (index + 1)}
         tone="secondary" onPress={() => void Linking.openURL(contact.url).catch(() => Alert.alert('تعذّر فتح وسيلة التواصل'))} />)}
@@ -109,7 +110,7 @@ export function BookingDirectory() {
         void Linking.openURL('geo:' + service.point + '?q=' + encodeURIComponent(service.point)).catch(() => Alert.alert('تعذّر فتح الخريطة'))} />}
       {userId && ratings.isError && <ErrorState title="تعذّر تحميل تقييمك" description="أعد المحاولة للتحقق من تقييمك السابق."
         onRetry={() => void ratings.refetch()} />}
-      {ratings.data?.[service.id] ? <AppText>تقييمك · {ratings.data[service.id]} / 5</AppText> :
+      {ratings.data?.[service.id] ? <AppText>تقييمك · {ratingLabel(ratings.data[service.id])}</AppText> :
         <AppOptionPicker label="تقييم الخدمة" options={stars} allowEmpty={false} disabled={working || !enabled || (!!userId && !ratings.data)}
           change={(value) => Alert.alert('تأكيد التقييم', `إرسال تقييم ${value} من 5؟`, [
             { text: 'إلغاء', style: 'cancel' }, { text: 'إرسال', onPress: () => void rate(service.id, value) },
