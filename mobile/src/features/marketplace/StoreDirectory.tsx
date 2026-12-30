@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,12 +21,13 @@ import { freshness, useClock } from './queries';
 
 export function StoreDirectoryScreen() {
   const router = useRouter();
+  const { type: initialType } = useLocalSearchParams<{ type?: string }>();
   const { colors } = useAppTheme();
   const { online } = useDataState();
   const focused = useScreenFocused();
   const now = useClock();
   const enabled = focused && online !== false;
-  const [type, setType] = useState<DirectoryType>('store');
+  const [type, setType] = useState<DirectoryType>(initialType === 'family-production' ? 'family-production' : 'store');
   const [view, setView] = useState<DirectoryView>('stores');
   const [activity, setActivity] = useState('');
   const [governorate, setGovernorate] = useState('');

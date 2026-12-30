@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, FlatList, Image, Pressable, RefreshControl, StyleSheet, View,
-  type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+  type ListRenderItem } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { AppearanceButton } from '../../components/AppHeader';
@@ -25,7 +25,7 @@ import { galleryRows } from './gallery-rows';
 
 const shortcuts = [
   { name: 'متاجر', icon: 'store', href: '/market/stores', ink: '#2563eb', tint: '#eff6ff' },
-  { name: 'أسر منتجة', icon: 'family', ink: '#c026d3', tint: '#fdf4ff' },
+  { name: 'أسر منتجة', icon: 'family', href: '/market/stores?type=family-production', ink: '#c026d3', tint: '#fdf4ff' },
   { name: 'الخدمات الرقمية', icon: 'payment', href: '/market/digital-services', ink: '#0891b2', tint: '#ecfeff' },
   { name: 'تسعيرة', icon: 'quote', href: '/market/quotes', ink: '#7c3aed', tint: '#f5f3ff' },
   { name: 'مزادات', icon: 'auction', href: '/market/auctions', ink: '#d97706', tint: '#fffbeb' },
@@ -59,19 +59,17 @@ function SectionHeading({ title, subtitle, action, onPress }: {
 const MarketNav = memo(function MarketNav() {
   const router = useRouter();
   const { state } = useAuth();
+  const { scheme } = useAppTheme();
   const [open, setOpen] = useState(false);
   const authenticated = state.kind === 'authenticated';
+  const searchInk = scheme === 'dark' ? '#e4efff' : '#294772';
   return <View style={styles.nav}>
+    <View style={styles.navTop}>
     <View style={styles.brand}>
       <Image source={brand} style={styles.logo} accessible={false} />
       <AppText variant="subtitle" color="#1d4ed8" accessibilityRole="header" numberOfLines={1}>سوقك</AppText>
     </View>
-    <Pressable accessibilityRole="link" accessibilityLabel="ابحث في سوقك" testID="market-search"
-      onPress={() => router.navigate('/search')} style={({ pressed }) => [styles.search, pressed && styles.searchPressed]}>
-      <AppIcon name="search-outline" size={16} color="#cbd5e1" />
-      <AppText variant="caption" color="#cbd5e1" style={styles.grow} numberOfLines={1}>ابحث في سوقك..</AppText>
-      <View style={styles.searchButton}><AppIcon name="search-outline" size={18} color="#fff" /></View>
-    </Pressable>
+    <View style={styles.grow} />
     {authenticated && <View accessible accessibilityLabel="الإشعارات غير متاحة في هذا الإصدار" style={styles.notifications}>
       <AppIcon name="notifications-outline" color="#94a3b8" size={20} />
     </View>}
@@ -79,6 +77,13 @@ const MarketNav = memo(function MarketNav() {
       testID="market-menu" onPress={() => setOpen(true)} style={({ pressed }) => [styles.menu, pressed && styles.searchPressed]}>
       {authenticated ? <Image source={brand} style={styles.logo} accessible={false} /> :
         <AppIcon name="menu-outline" color="#fff" size={21} />}
+    </Pressable>
+    </View>
+    <Pressable accessibilityRole="link" accessibilityLabel="ابحث في سوقك" testID="market-search"
+      onPress={() => router.navigate('/search')} style={({ pressed }) => [styles.search,
+        scheme === 'dark' && styles.darkSearch, pressed && styles.searchPressed]}>
+      <AppIcon name="search-outline" size={20} color={searchInk} />
+      <AppText color={searchInk} style={styles.grow} numberOfLines={1}>ابحث عن إعلان أو متجر</AppText>
     </Pressable>
     {open && <AppModal open title="سوقك" onClose={() => setOpen(false)}>
       <Pressable accessibilityRole="link" style={styles.serviceOption} onPress={() => {
@@ -92,22 +97,16 @@ const MarketNav = memo(function MarketNav() {
   </View>;
 });
 
-const HomeHeader = memo(function HomeHeader({ notice, promotionsVisible, onPromotionsLayout }: {
-  notice?: string; promotionsVisible: boolean; onPromotionsLayout: (height: number) => void;
+const HomeHeader = memo(function HomeHeader({ notice }: {
+  notice?: string;
 }) {
   countRender('header');
   const router = useRouter();
   const { colors, scheme } = useAppTheme();
-  const [servicesOpen, setServicesOpen] = useState(false);
-  const categories = usePublicCategories(useScreenFocused());
-  return <View style={styles.header}>
-    <AdministrativePlacement placement="global.notice" enabled={promotionsVisible} />
+  const focused = useScreenFocused();
+  const categories = usePublicCategories(focused);
+  return <View style={styles.homeHeader}>
     <HomeCampaignPopup />
-    <View style={styles.promotions} onLayout={(event) => onPromotionsLayout(event.nativeEvent.layout.height)}>
-      <ServiceCarousel visible={promotionsVisible} />
-      <DiscoveryShelf section="auctions" visible={promotionsVisible} />
-    </View>
-    <HomeTrustCards visible={promotionsVisible} />
     <View style={styles.section}>
       <SectionHeading title="تصفح حسب الفئة" action="عرض الكل" onPress={() => router.push('/market/categories')} />
       {categories.data?.length ? <FlatList horizontal data={categories.data} keyExtractor={(item) => item.id}
@@ -125,15 +124,28 @@ const HomeHeader = memo(function HomeHeader({ notice, promotionsVisible, onPromo
         </Pressable>} /> : categories.isPending ? <Skeleton count={3} /> :
         <AppText variant="caption" color={colors.muted}>تعذّر تحميل الأقسام الآن.</AppText>}
     </View>
+    <AdministrativePlacement placement="global.notice" />
+    {notice ? <View style={[styles.notice, { backgroundColor: colors.warningSurface }]}>
+      <AppIcon name="cloud-offline-outline" size={19} color={colors.warning} />
+      <AppText variant="caption" color={colors.warning} accessibilityRole="alert" style={styles.grow}>{notice}</AppText>
+    </View> : null}
+    <SectionHeading title="أحدث الإعلانات" action="الإعلانات المميزة"
+      onPress={() => router.push('/market/results?featured=1')} />
+  </View>;
+});
+
+const HomeServices = memo(function HomeServices() {
+  const router = useRouter();
+  const { colors, scheme } = useAppTheme();
+  const [servicesOpen, setServicesOpen] = useState(false);
+  return <View style={styles.section}>
     <View style={styles.section}>
       <SectionHeading title="خدمات سوقك" subtitle="اكتشف خدمات التسوق والتجارة في سوقك"
         action="عرض الكل" onPress={() => setServicesOpen(true)} />
       <FlatList horizontal data={shortcuts} keyExtractor={(item) => item.icon} contentContainerStyle={styles.rail}
         showsHorizontalScrollIndicator={false} renderItem={({ item }) => {
-          const href = 'href' in item ? item.href : undefined;
-          return <Pressable accessibilityRole={href ? 'link' : 'text'} accessibilityState={{ disabled: !href }}
-            accessibilityLabel={href ? item.name : item.name + '، غير متاحة في هذا الإصدار'}
-            disabled={!href} onPress={() => { if (href) router.push(href); }}
+          return <Pressable accessibilityRole="link" accessibilityLabel={item.name}
+            onPress={() => router.push(item.href)}
             style={({ pressed }) => [styles.shortcut, { backgroundColor: pressed ? colors.pressed : colors.surface,
               borderColor: scheme === 'light' ? '#edf1f6' : colors.border }]}>
             <View style={[styles.serviceOrb, { backgroundColor: scheme === 'light' ? item.tint : item.ink + '33' }]}>
@@ -143,26 +155,11 @@ const HomeHeader = memo(function HomeHeader({ notice, promotionsVisible, onPromo
           </Pressable>;
         }} />
     </View>
-    <DiscoveryShelf section="stores" />
-    <View style={styles.horizontal}>
-      <View style={[styles.latest, styles.grow]}>
-        <AppText variant="title" accessibilityRole="header">أحدث الإعلانات</AppText>
-        <AppText variant="label" color={colors.muted}>إعلانات جديدة تضاف كل دقيقة</AppText>
-      </View>
-      <Pressable accessibilityLabel="الإعلانات المميزة" accessibilityRole="link" style={styles.inlineAction}
-        onPress={() => router.push('/market/results?featured=1')}>
-        <AppIcon name="options-outline" size={19} color={colors.muted} />
-      </Pressable>
-    </View>
-    {notice ? <View style={[styles.notice, { backgroundColor: colors.warningSurface }]}>
-      <AppIcon name="cloud-offline-outline" size={19} color={colors.warning} />
-      <AppText variant="caption" color={colors.warning} accessibilityRole="alert" style={styles.grow}>{notice}</AppText>
-    </View> : null}
     {servicesOpen && <AppModal open title="خدمات سوقك" onClose={() => setServicesOpen(false)}>
-      {shortcuts.map((item) => 'href' in item ? <Pressable key={item.icon} accessibilityRole="link" style={styles.serviceOption}
+      {shortcuts.map((item) => <Pressable key={item.icon} accessibilityRole="link" style={styles.serviceOption}
         onPress={() => { setServicesOpen(false); router.push(item.href); }}>
         <AppText color={colors.selected}>{item.name}</AppText>
-      </Pressable> : <AppText variant="caption" key={item.icon} color={colors.muted}>{item.name} · غير متاحة في هذا الإصدار</AppText>)}
+      </Pressable>)}
     </AppModal>}
   </View>;
 });
@@ -256,7 +253,11 @@ function EndingAuctions({ query, online, visible }: {
   </View>;
 }
 
-type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition } | { key: string; promo: 'referral' | 'secure' } | { key: string; searchGuide: true };
+const homeShelves = ['auctions', 'stores', 'services', 'carousel', 'trust'] as const;
+const discoveryRows = homeShelves.map((shelf) => ({ key: 'home:' + shelf, shelf }));
+type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition }
+  | { key: string; promo: 'referral' | 'secure' } | { key: string; searchGuide: true }
+  | (typeof discoveryRows)[number];
 type FeedRow = Row | { key: string; pair: Ad[] };
 const rowKey = (item: FeedRow) => item.key;
 
@@ -267,32 +268,14 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
 }) {
   countRender('feed');
   const { colors, scheme } = useAppTheme();
-  const [promotionsVisible, setPromotionsVisible] = useState(true);
   const [promoVisibility, setPromoVisibility] = useState('');
   const target = { categoryId: category, cityId: filters?.cityId, governorateId: filters?.governorateId };
   const campaigns = useAdministrativeCampaigns(home ? 'home.feed' : category ? 'category.feed' : 'search.feed', home || !!category || !!search || !!smart, target);
   const [firstCampaign, secondCampaign] = campaigns.campaigns;
   const viewability = useRef({ itemVisiblePercentThreshold: 50 });
   const onViewable = useRef(({ viewableItems }: { viewableItems: { item: FeedRow }[] }) => {
-    setPromoVisibility(viewableItems.filter(({ item }) => 'promo' in item).map(({ item }) => item.key).join(' '));
+    setPromoVisibility(viewableItems.filter(({ item }) => 'promo' in item || 'shelf' in item).map(({ item }) => item.key).join(' '));
   });
-  const promotionBottom = useRef(0);
-  const scrolled = useRef(0);
-  const visible = useRef(true);
-  const updateVisibility = useCallback(() => {
-    const next = scrolled.current <= promotionBottom.current + 12;
-    if (visible.current === next) return;
-    visible.current = next;
-    setPromotionsVisible(next);
-  }, []);
-  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrolled.current = event.nativeEvent.contentOffset.y;
-    updateVisibility();
-  }, [updateVisibility]);
-  const onPromotionsLayout = useCallback((height: number) => {
-    promotionBottom.current = height;
-    updateVisibility();
-  }, [updateVisibility]);
   const feed = useAdsFeed({ category, search, featured, filters, smart }, home);
   const pages = feed.data?.pages;
   const correction = smart && pages?.[0]?.spellingSuggestion;
@@ -329,7 +312,9 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   const rows = useMemo(() => {
     const result: Row[] = [];
     const visible = feed.items.filter((item) => !item.expiresAt || item.expiresAt > expiration);
+    const discoveryIndex = Math.min(2, visible.length);
     visible.forEach((ad, index) => {
+      if (home && index === discoveryIndex) result.push(...discoveryRows);
       if (index === 4 && (home || category)) result.push({ key: 'sponsored:first', position: home ? 'home' : 'category' });
       if (index === 8 && !home && searchGuide) result.push({ key: 'search:guide', searchGuide: true });
       if (index === 10 && (firstCampaign || home && localPerformance)) result.push({ key: 'promo:referral', promo: 'referral' });
@@ -337,8 +322,9 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
       if (index === 20 && (secondCampaign || home && localPerformance)) result.push({ key: 'promo:secure', promo: 'secure' });
       result.push({ key: ad.id, ad });
     });
+    if (home && visible.length === discoveryIndex && (!feed.isPending || feed.online === false)) result.push(...discoveryRows);
     return result;
-  }, [category, expiration, feed.items, home, firstCampaign, secondCampaign, searchGuide]);
+  }, [category, expiration, feed.items, feed.isPending, feed.online, home, firstCampaign, secondCampaign, searchGuide]);
   const displayRows = useMemo(() => gallery
     ? galleryRows<Ad, Exclude<Row, { ad: Ad }>>(rows) : rows, [gallery, rows]);
   const renderRow: ListRenderItem<FeedRow> = useCallback(({ item }) => {
@@ -350,6 +336,15 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
       </View>)}
       {item.pair.length === 1 && <View style={styles.galleryColumn} />}
     </View>;
+    if ('shelf' in item) {
+      const visible = promoVisibility.split(' ').includes(item.key);
+      return <View style={styles.cell}>
+        {item.shelf === 'carousel' ? <ServiceCarousel visible={visible} /> :
+          item.shelf === 'trust' ? <HomeTrustCards visible={visible} /> :
+          item.shelf === 'services' ? <HomeServices /> :
+          <DiscoveryShelf section={item.shelf} visible={visible} />}
+      </View>;
+    }
     return <View style={styles.cell}>
       {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
         sponsored={item.ad.sponsoredUntil !== null && item.ad.sponsoredUntil > endedSponsorshipThrough} /> :
@@ -369,14 +364,12 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
     <FlatList testID="market-feed" data={displayRows} keyExtractor={rowKey} renderItem={renderRow}
       style={styles.screen} contentContainerStyle={styles.content}
       initialNumToRender={4} maxToRenderPerBatch={4} windowSize={5}
-      scrollEventThrottle={64} onScroll={home ? onScroll : undefined}
       onViewableItemsChanged={onViewable.current} viewabilityConfig={viewability.current}
       onEndReachedThreshold={0.35} onEndReached={next}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={feed.refreshing || feed.isRefetching && !feed.isFetchingNextPage}
         onRefresh={() => void feed.refresh()} tintColor={colors.primary} colors={[colors.primary]} />}
-      ListHeaderComponent={home ? <HomeHeader notice={notice} promotionsVisible={promotionsVisible}
-        onPromotionsLayout={onPromotionsLayout} /> : <View style={styles.header}>
+      ListHeaderComponent={home ? <HomeHeader notice={notice} /> : <View style={styles.header}>
         {heading}{notice && <AppText accessibilityRole="alert" color={colors.warning}>{notice}</AppText>}
         <AdministrativePlacement placement="global.notice" target={target} />
         {!!category && <AdministrativePlacement placement={filters?.subCategoryId ? 'category.subcategory' : 'category.top'} target={target} />}
@@ -398,21 +391,22 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   </SafeAreaView>;
 }
 
-export function HomeScreen() { return <MarketplaceFeed home />; }
+export function HomeScreen() { return <MarketplaceFeed home gallery />; }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 24 },
   header: { gap: 20, marginBottom: 12 },
-  promotions: { gap: 20 },
-  nav: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 59, paddingHorizontal: 13, backgroundColor: '#0a1a40' },
+  homeHeader: { gap: 12, marginBottom: 8 },
+  nav: { gap: 9, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 13, backgroundColor: '#0a1a40' },
+  navTop: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   brand: { backgroundColor: '#e3e9f5', borderRadius: 16, paddingHorizontal: 9, minHeight: 44, flexDirection: 'row',
     gap: 4, alignItems: 'center', borderColor: '#f1f5f9', borderWidth: 1 },
   logo: { width: 28, height: 28, borderRadius: 9 },
-  search: { backgroundColor: '#1e3154', borderColor: '#3d5071', borderRadius: 15, borderWidth: 1, flexDirection: 'row',
-    alignItems: 'center', paddingStart: 8, paddingEnd: 4, minHeight: 44, gap: 4, flex: 1, minWidth: 0 },
-  searchPressed: { backgroundColor: '#2d4264' },
-  searchButton: { width: 30, height: 34, backgroundColor: '#405374', borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  search: { backgroundColor: '#f5f8ff', borderRadius: 14, flexDirection: 'row',
+    alignItems: 'center', paddingHorizontal: 12, minHeight: 48, gap: 8 },
+  darkSearch: { backgroundColor: '#213a62' },
+  searchPressed: { opacity: 0.8 },
   menu: { width: 44, height: 44, backgroundColor: '#213455', borderWidth: 1, borderColor: '#405374',
     borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   notifications: { alignItems: 'center', justifyContent: 'center', width: 30, height: 44 },
@@ -420,7 +414,7 @@ const styles = StyleSheet.create({
   horizontal: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   rail: { gap: 8, paddingVertical: 2 },
   inlineAction: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 3 },
-  category: { width: 86, minHeight: 117, alignItems: 'center', gap: 5, paddingHorizontal: 2 },
+  category: { width: 86, minHeight: 94, alignItems: 'center', gap: 3, paddingHorizontal: 2 },
   categoryOrb: { width: 49, height: 49, borderRadius: 25, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   categoryArt: { width: 39, height: 39 },
   categoryLabel: { textAlign: 'center', fontSize: 12, lineHeight: 17, minHeight: 34 },
@@ -435,7 +429,6 @@ const styles = StyleSheet.create({
   auctions: { overflow: 'hidden', padding: 9, gap: 4, borderRadius: 18, backgroundColor: '#be123c' },
   auctionAction: { minHeight: 37, paddingHorizontal: 7, borderRadius: 11, alignItems: 'center',
     flexDirection: 'row', gap: 3, backgroundColor: '#fff' },
-  latest: { gap: 3 },
   notice: { padding: 9, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   skeleton: { flexDirection: 'row', gap: 8 },
   placeholder: { flex: 1, height: 86, borderRadius: 16 },
