@@ -44,11 +44,11 @@ function getOrIssueCookie(req, res, name, maxAge) {
   return value;
 }
 
-export function createAdministrativeCampaignIdentity(req, res, { platform = "web", sessionId } = {}) {
+export function createAdministrativeCampaignIdentity(req, res, { platform = "web", sessionId, installationId } = {}) {
   const subjectType = req.user?.id ? "user" : "visitor";
   const subjectKey = req.user?.id
     ? `user:${req.user.id}`
-    : req.nativeCampaign ? `native-visitor:${sessionId}`
+    : req.nativeCampaign ? `native-visitor:${installationId ?? sessionId}`
       : `visitor:${getOrIssueCookie(req, res, "souqak_campaign_visitor", 180 * 24 * 60 * 60 * 1000)}`;
   const sessionKey = platform === "native" && typeof sessionId === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(sessionId)
     ? `native-session:${sessionId}`

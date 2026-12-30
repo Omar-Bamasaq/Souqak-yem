@@ -34,6 +34,7 @@ const router = Router();
 export const nativeAdministrativeCampaigns = Router();
 const nativeOnly = (req, res, next) => req.body?.platform === "native" && req.body?.sessionId ? next() : res.sendStatus(400);
 const objectId = Joi.string().hex().length(24);
+const nativeIdentityId = Joi.string().trim().min(16).max(128).pattern(/^[A-Za-z0-9_-]+$/);
 const appVersion = Joi.string().trim().max(64).pattern(/^[0-9]+(?:\.[0-9]+){0,3}(?:[-+][A-Za-z0-9.-]+)?$/);
 const eligibleSchema = Joi.object({
   placementKey: Joi.string().trim().lowercase().max(120).pattern(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/).required(),
@@ -48,7 +49,8 @@ const eligibleSchema = Joi.object({
     otherwise: Joi.forbidden()
   }),
   pageViewId: Joi.string().trim().min(16).max(128).pattern(/^[A-Za-z0-9_-]+$/).required(),
-  sessionId: Joi.string().trim().min(16).max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null)
+  sessionId: nativeIdentityId.allow(null),
+  installationId: nativeIdentityId.when("platform", { is: "native", otherwise: Joi.forbidden() })
 });
 
 async function publicCampaign(candidate, placementKey, token, expiresAt) {
@@ -179,7 +181,8 @@ async function readEligibility(req, res) {
     }
     const identity = createAdministrativeCampaignIdentity(req, res, {
       platform: req.body.platform,
-      sessionId: req.body.sessionId
+      sessionId: req.body.sessionId,
+      installationId: req.body.installationId
     });
     const pageViewKey = administrativeCampaignPageViewHash(req.body.pageViewId);
     const { placement, campaigns: candidates } = await findEligibleAdministrativeCampaigns({
@@ -272,7 +275,8 @@ const eventValidation = [
       "suppressed"
     ).required(),
     categoryId: objectId.allow(null),
-    sessionId: Joi.string().trim().min(16).max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null),
+    sessionId: nativeIdentityId.allow(null),
+    installationId: nativeIdentityId,
     requestId: Joi.string().max(128).pattern(/^[A-Za-z0-9_-]+$/).allow(null)
   }))
 ];
@@ -283,7 +287,8 @@ async function writeEvent(req, res) {
       if (payload.campaignId !== req.params.id) throw new Error("Token campaign mismatch");
       const identity = createAdministrativeCampaignIdentity(req, res, {
         platform: payload.platform,
-        sessionId: req.body.sessionId
+        sessionId: req.body.sessionId,
+        installationId: req.body.installationId
       });
       if (payload.subjectHash !== identity.subjectHash) {
         throw new Error("Token subject mismatch");

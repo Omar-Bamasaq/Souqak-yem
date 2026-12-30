@@ -8,6 +8,37 @@ const now = new Date("2026-12-28T12:00:00Z");
 const id = "0123456789abcdef01234567";
 const categoryId = "0123456789abcdef01234568";
 
+test("Native popup sessions can renew while existing guest frequency history keeps its identity", async () => {
+  const secrets = {
+    ADMIN_CAMPAIGN_ELIGIBILITY_SECRET: "native-campaign-identity-isolated-test",
+    JWT_ACCESS_SECRET: "native-campaign-access-isolated-test",
+    JWT_REFRESH_SECRET: "native-campaign-refresh-isolated-test"
+  };
+  const previous = Object.keys(secrets).map((name) => [name, process.env[name]]);
+  Object.assign(process.env, secrets);
+  try {
+    const { createAdministrativeCampaignIdentity } = await import("../src/services/adminCampaignTokens.js");
+    const request = { nativeCampaign: true };
+    const installationId = "test-native-installation";
+    const identity = (sessionId, options = {}, req = request) =>
+      createAdministrativeCampaignIdentity(req, null, { platform: "native", sessionId, ...options });
+    const legacy = identity(installationId);
+    const first = identity("native-session-first", { installationId });
+    const next = identity("native-session-second", { installationId });
+    assert.equal(first.subjectHash, legacy.subjectHash);
+    assert.equal(next.subjectHash, first.subjectHash);
+    assert.notEqual(next.sessionHash, first.sessionHash);
+    assert.notEqual(identity("native-session-first", { installationId: "different-installation" }).subjectHash, first.subjectHash);
+    const user = { nativeCampaign: true, user: { id } };
+    assert.equal(identity(installationId, {}, user).subjectHash, identity("native-session-first", { installationId }, user).subjectHash);
+  } finally {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test("all 13 Native in-app placements apply the same publication, time, audience and targeting gates", async (t) => {
   assert.equal(nativePlacements.length, 13);
   for (const definition of nativePlacements) await t.test(definition.key, () => {
