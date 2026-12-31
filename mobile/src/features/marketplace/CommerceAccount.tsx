@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
 import { AppModal } from '../../components/AppModal';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { AppScreen } from '../../components/AppScreen';
 import { AppSegmented } from '../../components/AppSegmented';
 import { AppText } from '../../components/AppText';
@@ -58,9 +59,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
   const url = label(summary.data?.referralLink);
   const shareable = referralAvailability.isSuccess && referralAvailability.data &&
     /^https:\/\/souqak-yem\.com\/r\/[A-Za-z0-9_-]+$/.test(url);
-  return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title" accessibilityRole="header">{referrals ? 'سفراء سوقك' : 'المحفظة'}</AppText>
+  return <AppScreen standalone header={<AppSubpageHeading title={referrals ? 'سفراء سوقك' : 'المحفظة'} fallback="/account" />}>
     {!userId ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض بيانات حسابك.</AppText> : <>
       {overview.isPending ? <LoadingState /> : overview.isError ? <ErrorState title="تعذر التحميل" description="حاول مرة أخرى." onRetry={() => void overview.refetch()} /> : null}
       {referrals && summary.data ? <AppCard>

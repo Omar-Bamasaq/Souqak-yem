@@ -9,6 +9,7 @@ import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { AppScreen } from '../../components/AppScreen';
 import { AppSegmented } from '../../components/AppSegmented';
 import { Badge } from '../../components/Badge';
@@ -45,9 +46,7 @@ export function DigitalServices() {
   const visible = orders ? (userId ? history.data ?? [] : []) : (catalog.data ?? []).filter((row) =>
     (!category || row.categoryId === category) && `${label(row.name)} ${label(row.description)}`.toLocaleLowerCase('ar').includes(search));
   const item = visible.find((row) => row._id === selected);
-  return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-    <AppText variant="title" accessibilityRole="header">الخدمات الرقمية</AppText>
+  return <AppScreen standalone header={<AppSubpageHeading title="الخدمات الرقمية" />}>
     <AppSegmented label="الخدمات والطلبات" value={orders ? 'orders' : 'catalog'} options={[
       { value: 'catalog', label: 'كتالوج الخدمات' }, { value: 'orders', label: 'طلباتي' },
     ]} onChange={(view) => { setSelected(''); setOrderForm(false); setOrders(view === 'orders'); }} />
@@ -69,7 +68,7 @@ export function DigitalServices() {
         <Badge label={status(row.status) || 'حالة غير متاحة'} />
         {typeof row.totalAmount === 'number' && <AppText variant="subtitle">{amount(row.totalAmount)} {label(row.currency)}</AppText>}
         {!!label(row.createdAt) && <AppText variant="caption">{label(row.createdAt).slice(0, 10)}</AppText>}
-      </> : <AppText>{label(row.description)}</AppText>}
+      </> : label(row.description).trim() ? <AppText>{label(row.description)}</AppText> : null}
       <AppButton label="عرض التفاصيل" tone="secondary" onPress={() => setSelected(label(row._id))} />
     </AppCard>)}
     <AppModal open={enabled && (!!item || orderForm)} title={label(orders ? item?.serviceName : item?.name) || 'طلب خدمة مخصصة'} onClose={() => { setOrderForm(false); setSelected(''); }}>

@@ -11,6 +11,7 @@ import { AppButton } from '../../components/AppButton';
 import { Badge } from '../../components/Badge';
 import { AppCard } from '../../components/AppCard';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -85,9 +86,7 @@ export function Promotions() {
     }]);
   }
 
-  return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title" accessibilityRole="header">الترويج المدفوع</AppText>
+  return <AppScreen standalone header={<AppSubpageHeading title="الترويج المدفوع" fallback="/account" />}>
     {!enabled ? <AppText>يلزم الاتصال لإرسال طلبات الترويج ومتابعتها.</AppText> : !user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : <>
       {plans.isLoading || listings.isLoading ? <LoadingState /> : null}
       {plans.isError || listings.isError ? <ErrorState title="تعذر تحميل الباقات أو الإعلانات" description="حاول مرة أخرى." onRetry={() => void Promise.all([plans.refetch(), listings.refetch()])} /> : null}
