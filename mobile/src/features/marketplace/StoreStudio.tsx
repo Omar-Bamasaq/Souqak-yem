@@ -2,7 +2,7 @@ import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
 import { isPublicId, isPublicSlug, type DirectoryType } from '../../api/marketplace';
 import type { decodeStudioDraft, StudioDraft } from '../../api/store-design';
@@ -11,8 +11,13 @@ import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
 import { AppScreen } from '../../components/AppScreen';
+import { AppIcon } from '../../components/AppIcon';
+import { AppModal } from '../../components/AppModal';
+import { AppNavRow } from '../../components/AppNavRow';
+import { AppSwitch } from '../../components/AppSwitch';
 import { AppSegmented } from '../../components/AppSegmented';
 import { space } from '../../design/tokens';
+import { useAppTheme } from '../../design/theme';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
@@ -33,8 +38,7 @@ export function StoreStudioScreen() {
   const { id, slug, type } = useLocalSearchParams<{ id?: string; slug?: string; type?: DirectoryType }>();
   const router = useRouter();
   const { state } = useAuth();
-  return <AppScreen standalone>
-    <AppSubpageHeading fallback="/market/my-store" title="استوديو المتجر" />
+  return <AppScreen standalone compact header={<AppSubpageHeading fallback="/market/my-store" title="استوديو التصميم" />}>
     {state.kind === 'checking' ? <LoadingState /> : state.kind === 'authenticated' && isPublicId(id)
       ? <DraftLoader key={state.user.id + ':' + id} userId={state.user.id} id={id} slug={isPublicSlug(slug) ? slug : ''} type={type === 'family-production' ? type : 'store'} />
       : <AppText>سجّل الدخول بحساب صاحب النشاط.</AppText>}
@@ -62,14 +66,18 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
   reload: () => Promise<ReturnType<typeof decodeStudioDraft> | undefined> }) {
   const { session } = useAuth();
   const { online } = useDataState();
+  const { colors } = useAppTheme();
   const [design, setDesign] = useState(initial.draft);
+  const [undoStack, setUndoStack] = useState<StudioDraft[]>([]);
+  const [redoStack, setRedoStack] = useState<StudioDraft[]>([]);
+  const committed = useRef(initial.draft);
   const [revision, setRevision] = useState(initial.revision);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [conflict, setConflict] = useState(false);
-  const [preview, setPreview] = useState(false);
-  const [panel, setPanel] = useState<'appearance' | 'sections' | 'history'>('appearance');
+  const [panel, setPanel] = useState<'preview' | 'appearance' | 'sections' | 'history'>(slug ? 'preview' : 'appearance');
+  const [sectionEditor, setSectionEditor] = useState<string | null>(null);
   const [mediaTarget, setMediaTarget] = useState<{ section: string; slide?: number; category?: string } | null>(null);
   const [productPage, setProductPage] = useState(1);
   const owner = useQuery({ queryKey: ['private', 'native', userId, 'studio-owner', id, type], enabled: online !== false,
@@ -79,9 +87,33 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
     queryFn: ({ signal }) => session.read((token) => api.ownerStoreProducts(type, productPage, 'approved', '', token, signal)) });
   const categories = owner.data?.id === id ? owner.data.categories : [];
   const saving = useRef(false);
-  function change(sections: StudioDraft['sections']) {
-    setDesign({ ...design, sections });
-    setDirty(true);
+  function edit(next: StudioDraft) {
+    setUndoStack((history) => [...history.slice(-39), design]);
+    setRedoStack([]);
+    setDesign(next);
+    setDirty(next !== committed.current);
+  }
+  function change(sections: StudioDraft['sections']) { edit({ ...design, sections }); }
+  function acceptSaved(next: StudioDraft) {
+    committed.current = next;
+    setDesign(next);
+    setUndoStack([]);
+    setRedoStack([]);
+    setDirty(false);
+  }
+  function historyStep(redo: boolean) {
+    const source = redo ? redoStack : undoStack;
+    const next = source.at(-1);
+    if (!next) return;
+    if (redo) {
+      setRedoStack(source.slice(0, -1));
+      setUndoStack((history) => [...history, design]);
+    } else {
+      setUndoStack(source.slice(0, -1));
+      setRedoStack((history) => [...history, design]);
+    }
+    setDesign(next);
+    setDirty(next !== committed.current);
   }
   function changeProps(id: string, props: Record<string, unknown>) {
     change(design.sections.map((item) => item.id === id ? { ...item, props: { ...item.props, ...props } } : item));
@@ -100,9 +132,8 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
     try {
       const result = await session.mutate((token, signal) => api.saveStudioDraft(id, revision, design, token, signal));
       setRevision(result.revision);
-      setDesign(result.draft);
+      acceptSaved(result.draft);
       saved(result);
-      setDirty(false);
       setMessage('حُفظت المسودة.');
     } catch (error) {
       const stale = !!error && typeof error === 'object' && 'status' in error && error.status === 409;
@@ -123,7 +154,7 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
         saved({ draft: design, revision: next, releases: initial.releases });
       }
       const updated = await reload();
-      if (updated) { setRevision(updated.revision); setDesign(updated.draft); }
+      if (updated) { setRevision(updated.revision); acceptSaved(updated.draft); }
       else if (release) setConflict(true);
       setMessage(release ? 'استُعيد الإصدار ونُشر.' : 'نُشر تصميم المتجر.');
     } catch (error) {
@@ -137,12 +168,14 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
       description="أعد المحاولة لاسترجاع فئات النشاط وخيارات اختيار المنتجات."
       onRetry={online === false ? undefined : () => void owner.refetch()} />}
     {!!message && <AppText accessibilityRole="alert">{message}</AppText>}
-    <AppCard>
-      <AppText variant="subtitle" accessibilityRole="header">مسودة واجهة النشاط</AppText>
+    <View style={styles.workspace}>
+      {!!owner.data?.name && <AppText variant="label">{owner.data.name}</AppText>}
       <AppText variant="caption">{conflict ? 'توجد نسخة أحدث على الخادم' : dirty ? 'تغييرات تنتظر الحفظ' : revision > 0 ? 'المسودة محفوظة' : 'المسودة لم تُحفظ بعد'}</AppText>
-      {!!slug && <AppButton label="معاينة التصميم" tone="secondary" disabled={busy || online === false}
-        onPress={() => setPreview(true)} />}
       <View style={styles.releaseActions}>
+        <AppButton layout="icon" label="تراجع عن التعديل" icon="arrow-undo-outline" tone="secondary"
+          disabled={busy || !undoStack.length} onPress={() => historyStep(false)} />
+        <AppButton layout="icon" label="إعادة التعديل" icon="arrow-redo-outline" tone="secondary"
+          disabled={busy || !redoStack.length} onPress={() => historyStep(true)} />
         <View style={styles.releaseAction}><AppButton label="حفظ المسودة" tone={dirty ? 'primary' : 'secondary'} loading={busy}
           disabled={!dirty || conflict || online === false} onPress={() => void save()} /></View>
         <View style={styles.releaseAction}><AppButton label="نشر التصميم" tone={dirty ? 'secondary' : 'primary'}
@@ -156,31 +189,47 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
           setBusy(true);
           void reload().then((result) => {
             if (!result) return;
-            setDesign(result.draft); setRevision(result.revision); setDirty(false); setConflict(false); setMessage('');
+            acceptSaved(result.draft); setRevision(result.revision); setConflict(false); setMessage('');
           }).finally(() => setBusy(false));
         }} />}
-    </AppCard>
+    </View>
     <AppSegmented label="أقسام الاستوديو" value={panel} onChange={setPanel} options={[
+      ...(slug ? [{ value: 'preview' as const, label: 'المعاينة' }] : []),
       { value: 'appearance', label: 'المظهر' }, { value: 'sections', label: 'الأقسام' }, { value: 'history', label: 'الإصدارات' },
     ]} />
+    {panel === 'preview' && slug && (online === false ? <AppText>اتصل بالإنترنت لمعاينة المسودة.</AppText>
+      : <StudioPreview id={id} slug={slug} design={design} />)}
     <View style={[styles.appearance, panel !== 'appearance' && styles.inactive]}>
-    <AppOptionPicker label="القالب" options={templates} allowEmpty={false} value={design.templateId} disabled={busy}
-      change={(value) => {
-        const selected = templates.find((template) => template.id === value);
-        if (!selected) return;
+    <AppText variant="subtitle" accessibilityRole="header">القوالب</AppText>
+    <View style={styles.templateGrid}>
+      {templates.map((selected) => {
         const { id: templateId, name: _name, ...palette } = selected;
-        setDesign({ ...design, templateId, theme: { ...design.theme, ...palette } });
-        setDirty(true);
-      }} />
+        const selectedNow = design.templateId === templateId;
+        return <Pressable key={templateId} accessibilityRole="button" accessibilityLabel={selected.name}
+          accessibilityState={{ selected: selectedNow, disabled: busy }} disabled={busy}
+          style={[styles.template, { borderColor: selectedNow ? colors.selected : colors.border, backgroundColor: colors.surface }]}
+          onPress={() => {
+            if (selectedNow) return;
+            edit({ ...design, templateId, theme: { ...design.theme, ...palette } });
+          }}>
+          <View style={[styles.templatePreview, { backgroundColor: palette.pageBackgroundColor }]}>
+            <View style={[styles.templateBar, { backgroundColor: palette.secondaryColor }]} />
+            <View style={[styles.templateHero, { backgroundColor: palette.primaryColor,
+              borderRadius: palette.cardStyle === 'square' ? 2 : palette.cardStyle === 'soft' ? 14 : 7 }]} />
+            <View style={styles.templateGrid}>
+              {[1, 2].map((item) => <View key={item} style={[styles.templateTile, { backgroundColor: palette.primaryColor }]} />)}
+            </View>
+          </View>
+          <AppText variant="label">{selected.name}</AppText>
+        </Pressable>;
+      })}
+    </View>
     <StudioAppearance theme={design.theme} disabled={busy} update={(key, value) => {
       if (design.theme?.[key] === value) return;
-      setDesign((current) => {
-        const theme = { ...current.theme };
-        if (value === undefined) delete theme[key];
-        else theme[key] = value;
-        return { ...current, theme };
-      });
-      setDirty(true);
+      const theme = { ...design.theme };
+      if (value === undefined) delete theme[key];
+      else theme[key] = value;
+      edit({ ...design, theme });
     }} />
     </View>
     {panel === 'sections' && <>
@@ -191,7 +240,9 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
         const type = value as Exclude<keyof typeof labels, 'catalog'>;
         const props = type === 'image' ? { image: '' } : type === 'slideshow' ? { slides: [] }
           : type === 'productCollection' ? { productIds: [], source: 'recent' } : {};
-        change([...design.sections, { id: 'section-' + Date.now().toString(36), type, enabled: true, props }]);
+        const sectionId = 'section-' + Date.now().toString(36);
+        change([...design.sections, { id: sectionId, type, enabled: true, props }]);
+        setSectionEditor(sectionId);
       }} />
     {design.sections.map((section, index) => {
       const slides = Array.isArray(section.props.slides) ? section.props.slides as Record<string, unknown>[] : [];
@@ -206,11 +257,17 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
         [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
         changeProps(section.id, { slides: reordered });
       };
-      return <AppCard key={section.id}>
-      <AppText variant="label">{labels[section.type]}</AppText>
-      {section.type !== 'catalog' && <AppButton label={section.enabled ? 'إخفاء القسم' : 'إظهار القسم'}
-        tone="secondary" disabled={busy} onPress={() => change(design.sections.map((item) =>
-          item.id === section.id ? { ...item, enabled: !item.enabled } : item))} />}
+      return <View key={section.id}>
+      <View style={styles.sectionRow}>
+        <View style={styles.releaseAction}><AppNavRow action icon="layers-outline"
+          label={labels[section.type] + (section.enabled ? '' : ' · مخفي')} disabled={busy} onPress={() => setSectionEditor(section.id)} /></View>
+        <AppButton layout="icon" icon="arrow-up-outline" label="تحريك لأعلى" tone="secondary" disabled={busy || index === 0} onPress={() => move(index, -1)} />
+        <AppButton layout="icon" icon="arrow-down-outline" label="تحريك لأسفل" tone="secondary" disabled={busy || index === design.sections.length - 1} onPress={() => move(index, 1)} />
+      </View>
+      {sectionEditor === section.id && <AppModal sheet open title={labels[section.type]} onClose={() => setSectionEditor(null)}>
+      {section.type !== 'catalog' && <AppSwitch label="إظهار القسم" value={section.enabled}
+        disabled={busy} onChange={(enabled) => change(design.sections.map((item) =>
+          item.id === section.id ? { ...item, enabled } : item))} />}
       {(['banner', 'story', 'text', 'productCollection', 'categories'] as string[]).includes(section.type) &&
         <AppInput label="العنوان" value={typeof section.props.title === 'string' ? section.props.title : ''}
           editable={!busy} maxLength={100} onChangeText={(title) => change(design.sections.map((item) =>
@@ -293,18 +350,17 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
           <AppButton label="إزالة الفئة" tone="secondary" disabled={busy} onPress={() => changeProps(section.id, { items: categoryItems.filter((row) => row.categoryId !== item.categoryId) })} />
         </AppCard>)}
       </>}
-      {section.type !== 'catalog' && <AppButton label="حذف القسم من المسودة" tone="secondary" disabled={busy}
-        onPress={() => change(design.sections.filter((item) => item.id !== section.id))} />}
-      <AppButton label="تحريك لأعلى" tone="secondary" disabled={busy || index === 0} onPress={() => move(index, -1)} />
-      <AppButton label="تحريك لأسفل" tone="secondary" disabled={busy || index === design.sections.length - 1} onPress={() => move(index, 1)} />
-    </AppCard>;
+      {section.type !== 'catalog' && <AppNavRow action danger icon="trash-outline" label="حذف القسم من المسودة" disabled={busy}
+        onPress={() => { change(design.sections.filter((item) => item.id !== section.id)); setSectionEditor(null); }} />}
+      </AppModal>}
+    </View>;
     })}
     </>}
     {panel === 'history' && <AppCard>
       <AppText variant="subtitle">سجل الإصدارات</AppText>
       {!initial.releases?.length && <AppText>لا توجد إصدارات منشورة بعد.</AppText>}
       {initial.releases?.map((release, index) => <AppCard key={release.id}>
-        <AppText>{Number.isFinite(Date.parse(release.date)) ? new Date(release.date).toLocaleString('ar') : release.id}</AppText>
+        <AppText>{Number.isFinite(Date.parse(release.date)) ? new Date(release.date).toLocaleString('ar') : 'تاريخ النشر غير متاح'}</AppText>
         {index === 0 ? <AppText>الإصدار المنشور</AppText> : <AppButton label="استعادة ونشر" tone="secondary"
           disabled={busy || dirty || conflict || online === false} onPress={() => Alert.alert('استعادة الإصدار',
             'سيُنشر هذا الإصدار ويحل محل التصميم المنشور.', [
@@ -312,7 +368,6 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
             ])} />}
       </AppCard>)}
     </AppCard>}
-    {preview && <StudioPreview id={id} slug={slug} design={design} close={() => setPreview(false)} />}
     {mediaTarget && <StudioMedia id={id} close={() => setMediaTarget(null)} select={(image) => {
       const section = design.sections.find((item) => item.id === mediaTarget.section);
       if (section?.type === 'slideshow' && Array.isArray(section.props.slides)) {
@@ -329,6 +384,14 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
 }
 
 const styles = StyleSheet.create({
+  workspace: { gap: space.xs },
+  templateGrid: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  template: { flexBasis: '47%', flexGrow: 1, borderWidth: 1, borderRadius: 12, padding: space.sm, gap: space.xs },
+  templatePreview: { gap: space.xs, padding: space.sm, borderRadius: 8 },
+  templateBar: { width: '60%', height: 7, borderRadius: 4 },
+  templateHero: { height: 30 },
+  templateTile: { height: 13, flex: 1, opacity: 0.36, borderRadius: 3 },
+  sectionRow: { direction: 'rtl', flexDirection: 'row', alignItems: 'center', gap: space.xs },
   releaseActions: { flexDirection: 'row', gap: space.sm },
   releaseAction: { flex: 1, minWidth: 0 },
   appearance: { gap: space.md },

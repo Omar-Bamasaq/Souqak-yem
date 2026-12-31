@@ -315,7 +315,7 @@ export function MarketplaceFeed({ home = false, tab = false, category, search, f
   const fresh = feed.online !== false && !feed.isRefetchError && !feed.refreshFailed &&
     feed.confirmedAt > 0 && now - feed.confirmedAt < freshness;
   const notice = feed.online === false ? 'لا يوجد اتصال. الأسعار والتوفر غير مؤكّدين.'
-    : feed.isError || feed.refreshFailed ? 'تعذّر تحديث السوق. الأسعار والتوفر غير مؤكّدين.' : undefined;
+    : (feed.isError && !feed.isFetchNextPageError) || feed.refreshFailed ? 'تعذّر تحديث السوق. الأسعار والتوفر غير مؤكّدين.' : undefined;
   const expiredPageThrough = pages?.reduce((latest, page) => page.receivedAt + freshness <= now
     ? Math.max(latest, page.receivedAt) : latest, -1) ?? -1;
   const freshIds = useMemo(() => new Set(fresh ? pages
@@ -413,6 +413,7 @@ export function MarketplaceFeed({ home = false, tab = false, category, search, f
         {!feed.items.length && !feed.isPending && !feed.isError ? <AppText color={colors.muted}>لا توجد إعلانات مطابقة الآن.</AppText> : null}
         {!feed.items.length && (feed.isError || feed.online === false) ?
           <AppText accessibilityRole="alert" color={colors.muted}>الإعلانات غير متاحة حاليًا. أعد المحاولة عند عودة الاتصال.</AppText> : null}
+        {feed.isFetchNextPageError && <AppText accessibilityRole="alert" color={colors.muted}>تعذّر تحميل المزيد من الإعلانات.</AppText>}
         {feed.isError || feed.refreshFailed || feed.isFetchNextPageError ?
           <Pressable accessibilityRole="button" style={styles.inlineAction} onPress={() => {
             if (feed.isFetchNextPageError) void feed.fetchNextPage(); else void feed.refresh();

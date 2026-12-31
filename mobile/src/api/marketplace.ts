@@ -17,7 +17,7 @@ const date = (value: unknown) => typeof value === 'string' && Number.isFinite(Da
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 const pictures = (value: unknown) => Array.isArray(value) ? value.slice(0, 10).map((item) => str(item, 600)).filter(Boolean) : [];
 const named = (value: unknown) => str(asRecord(value)?.name);
-const currencies = ['YER', 'YER_ADEN', 'YER_SANAA', 'SAR', 'USD'] as const;
+export const currencies = ['YER', 'YER_ADEN', 'YER_SANAA', 'SAR', 'USD'] as const;
 export type Currency = typeof currencies[number];
 const currency = (value: unknown) => currencies.find((item) => item === value) ?? null;
 function list<T>(value: unknown, decode: (item: unknown) => T, maximum: number) {

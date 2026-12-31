@@ -85,8 +85,8 @@ export function SearchScreen() {
         .map((value) => <AppButton key={value} label={value} tone="secondary" icon="search-outline"
           disabled={invalidRange} onPress={() => { setQuery(value.slice(0, 50)); submit(value); }} />)}
       <View style={layout.row}>
-        <View style={layout.action}><AppButton label="عرض النتائج" icon="search-outline"
-          onPress={() => submit()} disabled={invalidRange} /></View>
+        {params.edit !== '1' && <View style={layout.action}><AppButton label="عرض النتائج" icon="search-outline"
+          onPress={() => submit()} disabled={invalidRange} /></View>}
         {params.edit !== '1' && <View style={layout.action}><AppButton
           label={showFilters ? 'إخفاء الفلاتر' : activeCount ? `الفلاتر (${activeCount})` : 'الفلاتر'}
           tone="secondary" icon="options-outline" onPress={() => setAdvanced((value) => !value)} /></View>}

@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Share, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, Share, StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
-import { isPublicSlug, type DirectoryType } from '../../api/marketplace';
+import { currencies, isPublicSlug, type DirectoryType } from '../../api/marketplace';
 import type { decodeOwnerProducts, OwnerQuickEdit } from '../../api/store-owner';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
@@ -12,6 +12,8 @@ import { AppInput } from '../../components/AppInput';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppNavRow } from '../../components/AppNavRow';
+import { AppSwitch } from '../../components/AppSwitch';
 import { AppSegmented } from '../../components/AppSegmented';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -20,6 +22,7 @@ import { useAppTheme } from '../../design/theme';
 import { space } from '../../design/tokens';
 import { useScreenFocused } from '../../navigation/focus';
 import { marketMoney } from './presentation';
+import { MarketImage } from './Cards';
 
 const statuses: Record<string, string> = {
   active: 'نشط', inactive: 'غير نشط', pending: 'قيد المراجعة', rejected: 'مرفوض', suspended: 'موقوف',
@@ -43,13 +46,11 @@ export function StoreOwnerScreen() {
 
 function OwnerChooser({ userId, initial, canArchive }: { userId: string; initial: DirectoryType; canArchive: boolean }) {
   const [type, setType] = useState(initial);
-  return <AppScreen>
-    <AppCard>
+  return <AppScreen compact>
     <AppText variant="title" accessibilityRole="header">إدارة النشاط</AppText>
     <AppSegmented label="إدارة النشاط" value={type} onChange={setType} options={[
       { value: 'store', label: 'متجري' }, { value: 'family-production', label: 'مشروع الأسرة' },
     ]} />
-    </AppCard>
     <OwnerDashboard key={type} userId={userId} type={type} canArchive={canArchive} />
   </AppScreen>;
 }
@@ -117,35 +118,28 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
       {store.status === 'rejected' && <AppButton label="إعادة تقديم التسجيل" onPress={() => router.push({ pathname: '/market/register-store', params: { type } })} />}
       {store.renewalPending && <AppText color={colors.warning}>طلب تجديد الاشتراك قيد المراجعة.</AppText>}
     </AppCard>
-    <AppCard>
-    <AppText variant="subtitle" accessibilityRole="header">إجراءات {storeText}</AppText>
     {store.active && isPublicSlug(store.slug) && <View style={styles.actions}>
-      <AppButton label={'عرض ' + storeText} icon="storefront-outline" tone="secondary"
+      <AppButton layout="compact" label={'عرض ' + storeText} icon="storefront-outline" tone="secondary"
         onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: store.slug } })} />
-      <AppButton label="مشاركة" icon="share-social-outline" tone="secondary"
+      <AppButton layout="icon" label="مشاركة" icon="share-social-outline" tone="secondary"
         onPress={() => void Share.share({ message: store.name + '\nhttps://souqak-yem.com/store/' + encodeURIComponent(store.slug) })
           .catch(() => Alert.alert('تعذّرت المشاركة'))} />
     </View>}
-    {store.active && <AppButton label="إضافة منتج" icon="add-outline"
-      onPress={() => router.push({ pathname: '/market/store-product', params: { type } })} />}
-    {store.orders && <AppButton label="الطلبات" icon="receipt-outline" tone="secondary"
-      onPress={() => router.push({ pathname: '/market/store-orders', params: { type } })} />}
-    <AppButton label="الاشتراك" tone="secondary" onPress={() => router.push({ pathname: '/market/store-subscription', params: { type } })} />
-    {store.capabilities.customization && <AppButton label="إعدادات النشاط" tone="secondary"
-      onPress={() => router.push({ pathname: '/market/store-settings', params: { type } })} />}
-    {store.studio && store.id && <AppButton label="استوديو المتجر" tone="secondary"
-      onPress={() => router.push({ pathname: '/market/store-studio', params: { id: store.id!, slug: store.slug, type } })} />}
-    </AppCard>
-    <View style={styles.actions}>
-      <AppButton label="ملخص النشاط" tone={showProducts ? 'secondary' : 'primary'} onPress={() => setShowProducts(false)} />
-      <AppButton label="المنتجات" tone={showProducts ? 'primary' : 'secondary'} onPress={() => openProducts()} />
-    </View>
+    <AppSegmented label="مساحة العمل" value={showProducts ? 'products' : 'overview'}
+      options={[{ value: 'overview', label: 'ملخص النشاط' }, { value: 'products', label: 'المنتجات' }]}
+      onChange={(value) => { if (value === 'products') openProducts(); else setShowProducts(false); }} />
     {showProducts ? <>
-      <AppInput label="بحث بالاسم أو القسم" value={draft} onChangeText={setDraft} maxLength={100} editable={!archiving}
-        onSubmitEditing={() => { setSearch(draft.trim()); setPage(1); }} />
-      <AppButton label="بحث" tone="secondary" disabled={archiving} onPress={() => { setSearch(draft.trim()); setPage(1); setSelected([]); }} />
-      <AppOptionPicker label="كل الحالات" options={statusOptions} value={status}
+      <View style={styles.actions}>
+        <AppInput hideLabel label="بحث بالاسم أو القسم" placeholder="ابحث بالاسم أو القسم" icon="search-outline"
+          fieldStyle={styles.grow} value={draft} onChangeText={setDraft} maxLength={100} editable={!archiving}
+          returnKeyType="search" onSubmitEditing={() => { setSearch(draft.trim()); setPage(1); setSelected([]); }} />
+        <AppButton layout="icon" label="بحث" icon="search-outline" tone="secondary" disabled={archiving}
+          onPress={() => { setSearch(draft.trim()); setPage(1); setSelected([]); }} />
+      </View>
+      <AppOptionPicker inline label="كل الحالات" options={statusOptions} value={status}
         disabled={archiving} change={(id) => { setStatus(id); setPage(1); setSelected([]); }} />
+      {store.active && <AppButton layout="compact" label="إضافة منتج" icon="add-outline"
+        onPress={() => router.push({ pathname: '/market/store-product', params: { type } })} />}
       {!!feedback && <AppText accessibilityRole="alert">{feedback}</AppText>}
       {store.active && canArchive && marked.length > 0 && <AppButton label={`أرشفة المحدد · ${marked.length}`}
         tone="secondary" loading={archiving} onPress={() => Alert.alert('أرشفة المنتجات المحددة', 'هل تريد أرشفة هذه المنتجات؟', [
@@ -159,22 +153,29 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
               : item.status !== 'approved' ? item.status
               : item.expiresAt !== null && item.expiresAt > Date.now() ?
                 (!item.visible || item.available === false || item.stock === 0 ? 'unavailable' : 'available') : 'expired';
-            return <AppCard key={item.id}>
+            return <View key={item.id} style={[styles.product, { borderColor: colors.border }]}>
+              <View style={styles.actions}>
+              <View style={styles.thumbnail}><MarketImage image={item.images[0]} /></View>
+              <View style={styles.grow}>
               <AppText variant="label">{item.title}</AppText>
-              <AppText color={colors.muted}>{statuses[state] ?? 'حالة المنتج غير متاحة'}</AppText>
-              {!!item.category && <AppText>{item.category}</AppText>}
-              <AppText>{item.onContact ? 'السعر عند التواصل' : marketMoney(item.price, item.currency)}</AppText>
-              {store.inventory && item.stock !== null && <AppText>المخزون · {item.stock}</AppText>}
-              {store.active && canArchive && !item.archived && <AppButton
+              <AppText variant="caption" color={state === 'available' ? colors.success : colors.muted}>{statuses[state] ?? 'حالة المنتج غير متاحة'}{item.category ? ' · ' + item.category : ''}</AppText>
+              <AppText variant="label">{item.onContact ? 'السعر عند التواصل' : marketMoney(item.price, item.currency)}</AppText>
+              {store.inventory && item.stock !== null && <AppText variant="caption">المخزون · {item.stock.toLocaleString('ar')}</AppText>}
+              </View>
+              </View>
+              <View style={styles.actions}>
+              {store.active && canArchive && !item.archived && <AppButton layout="icon"
+                icon={selected.includes(item.id) ? 'checkbox-outline' : 'square-outline'}
                 label={selected.includes(item.id) ? 'إلغاء التحديد' : 'تحديد للأرشفة'} tone="secondary" disabled={archiving}
                 onPress={() => setSelected((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])} />}
               {store.active && !item.archived && !!item.updatedAt &&
-                <AppButton label="تعديل سريع" tone="secondary" disabled={archiving} onPress={() => setEditing(item)} />}
-              {store.active && !item.archived && !item.sold && <AppButton label="تحرير المنتج" tone="secondary" disabled={archiving}
+                <AppButton layout="compact" label="تعديل سريع" icon="options-outline" tone="secondary" disabled={archiving} onPress={() => setEditing(item)} />}
+              {store.active && !item.archived && !item.sold && <AppButton layout="icon" icon="create-outline" label="تحرير المنتج" tone="secondary" disabled={archiving}
                 onPress={() => router.push({ pathname: '/market/store-product', params: { type, id: item.id } })} />}
-              {state === 'available' && store.active && <AppButton label="عرض المنتج" tone="secondary"
+              {state === 'available' && store.active && <AppButton layout="icon" icon="eye-outline" label="عرض المنتج" tone="secondary"
                 onPress={() => router.push({ pathname: '/market/ad/[id]', params: { id: item.id } })} />}
-            </AppCard>;
+              </View>
+            </View>;
           })}
           {products.data && products.data.pages > 1 && <View style={styles.actions}>
             <AppButton label="السابق" tone="secondary" disabled={page <= 1 || archiving}
@@ -184,21 +185,37 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
               onPress={() => { setPage(page + 1); setSelected([]); }} />
           </View>}
         </>}
-    </> : summary.isError ? <ErrorState title="تعذّر تحميل الملخص" description="أعد المحاولة."
+    </> : <>
+      {summary.isError ? <ErrorState title="تعذّر تحميل الملخص" description="أعد المحاولة."
       onRetry={() => void summary.refetch()} /> : summary.isPending ? <LoadingState /> : summary.data && <>
-        <AppButton label={`المنتجات المتاحة · ${summary.data.available} من ${summary.data.products}`}
-          tone="secondary" onPress={() => openProducts()} />
-        {summary.data.lowStock !== null && summary.data.lowStock > 0 && <AppButton
-          label={`مخزون منخفض · ${summary.data.lowStock}`} tone="secondary" onPress={() => openProducts('low')} />}
-        {summary.data.needsAction !== null && store.orders && <AppButton label={`طلبات تحتاج إجراءً · ${summary.data.needsAction}`}
-          tone="secondary" onPress={() => router.push({ pathname: '/market/store-orders', params: { type, status: 'new' } })} />}
+        <View style={styles.actions}>
+        <BusinessMetric label="المنتجات المتاحة" value={`${summary.data.available.toLocaleString('ar')} / ${summary.data.products.toLocaleString('ar')}`}
+          onPress={() => openProducts()} />
+        {summary.data.lowStock !== null && summary.data.lowStock > 0 && <BusinessMetric label="مخزون منخفض"
+          value={summary.data.lowStock.toLocaleString('ar')} onPress={() => openProducts('low')} />}
+        {summary.data.needsAction !== null && store.orders && <BusinessMetric label="طلبات تحتاج إجراءً"
+          value={summary.data.needsAction.toLocaleString('ar')}
+          onPress={() => router.push({ pathname: '/market/store-orders', params: { type, status: 'new' } })} />}
+        </View>
         {summary.data.sales && <AppCard>
           <AppText variant="label">المبيعات المكتملة خلال ٣٠ يومًا</AppText>
           {summary.data.sales.length ? summary.data.sales.map((row) => <AppText key={row.currency}>
-            {row.total.toLocaleString('ar')} {row.currency}
+            {marketMoney(row.total, currencies.find((currency) => currency === row.currency) ?? null)
+              || `${row.total.toLocaleString('ar')} ${row.currency}`}
           </AppText>) : <AppText>لا توجد مبيعات مكتملة في هذه الفترة.</AppText>}
         </AppCard>}
       </>}
+      <View>
+        <AppText variant="subtitle" accessibilityRole="header">إدارة {storeText}</AppText>
+        {store.orders && <AppNavRow label="الطلبات" icon="receipt-outline"
+          onPress={() => router.push({ pathname: '/market/store-orders', params: { type } })} />}
+        <AppNavRow label="الاشتراك" icon="card-outline" onPress={() => router.push({ pathname: '/market/store-subscription', params: { type } })} />
+        {store.capabilities.customization && <AppNavRow label="إعدادات النشاط" icon="settings-outline"
+          onPress={() => router.push({ pathname: '/market/store-settings', params: { type } })} />}
+        {store.studio && store.id && <AppNavRow label="استوديو المتجر" icon="color-palette-outline"
+          onPress={() => router.push({ pathname: '/market/store-studio', params: { id: store.id!, slug: store.slug, type } })} />}
+      </View>
+    </>}
     {editing && <ProductQuickEdit key={editing.id} item={editing} type={type} inventory={store.inventory} discounts={store.discounts}
       close={() => setEditing(null)} saved={() => { setEditing(null); void client.invalidateQueries({ queryKey: root }); }} />}
   </>;
@@ -256,15 +273,14 @@ function ProductQuickEdit({ item, type, inventory, discounts, close, saved }: {
       setWorking(false);
     }
   }
-  return <AppModal open title="تعديل سريع" onClose={() => { if (!inFlight.current) close(); }}>
+  return <AppModal open sheet title="تعديل سريع" onClose={() => { if (!inFlight.current) close(); }}
+    footer={<AppButton label="حفظ" loading={working} disabled={online === false} onPress={() => void save()} />}>
     <AppText variant="label">{item.title}</AppText>
     {!item.onContact && <AppInput label="السعر" value={price} onChangeText={setPrice} editable={!working} keyboardType="decimal-pad" />}
-    <AppButton label={available ? 'متاح للبيع' : 'غير متاح للبيع'} tone={available ? 'primary' : 'secondary'}
-      disabled={working} onPress={() => setAvailable(!available)} />
+    <AppSwitch label="متاح للبيع" value={available} disabled={working} onChange={setAvailable} />
     {canStock && <AppInput label="الكمية في المخزون" value={stock} onChangeText={setStock} editable={!working} keyboardType="number-pad" />}
     {canDiscount && <>
-      <AppButton label={discount ? 'خصم مفعّل' : 'خصم متوقف'} tone={discount ? 'primary' : 'secondary'}
-        disabled={working} onPress={() => setDiscount(!discount)} />
+      <AppSwitch label="تفعيل الخصم" value={discount} disabled={working} onChange={setDiscount} />
       {discount && <>
         <AppOptionPicker label="نوع الخصم" value={discountType} allowEmpty={false} disabled={working}
           options={[{ id: 'percentage', name: 'نسبة' }, { id: 'fixed', name: 'مبلغ' }]}
@@ -273,8 +289,19 @@ function ProductQuickEdit({ item, type, inventory, discounts, close, saved }: {
       </>}
     </>}
     {!!error && <AppText accessibilityRole="alert">{error}</AppText>}
-    <AppButton label="حفظ" loading={working} disabled={online === false} onPress={() => void save()} />
   </AppModal>;
 }
 
-const styles = StyleSheet.create({ actions: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm } });
+function BusinessMetric({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label + ' · ' + value} onPress={onPress} style={styles.metric}>
+    <AppCard><AppText variant="subtitle">{value}</AppText><AppText variant="caption">{label}</AppText></AppCard>
+  </Pressable>;
+}
+
+const styles = StyleSheet.create({
+  actions: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  grow: { flex: 1, minWidth: 0 },
+  metric: { flexGrow: 1, minWidth: 105 },
+  product: { gap: space.sm, paddingBottom: space.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  thumbnail: { width: 68, height: 68, borderRadius: 9, overflow: 'hidden' },
+});

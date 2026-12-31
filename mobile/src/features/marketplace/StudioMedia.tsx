@@ -60,7 +60,7 @@ function StudioAsset({ id, asset, select, disabled }: {
   </>;
 }
 
-export function StudioPreview({ id, slug, design, close }: { id: string; slug: string; design: StudioDraft; close: () => void }) {
+export function StudioPreview({ id, slug, design, close }: { id: string; slug: string; design: StudioDraft; close?: () => void }) {
   const { state, session } = useAuth();
   const user = state.kind === 'authenticated' ? state.user.id : null;
   const query = useQuery({ queryKey: ['private', 'native', user, 'studio-preview', id, design], enabled: !!user,
@@ -72,11 +72,10 @@ export function StudioPreview({ id, slug, design, close }: { id: string; slug: s
       if (store.store.id !== id) throw new Error('Store mismatch');
       return { ...store, design: preview.view, designProducts: preview.products, designCollections: preview.collections };
     } });
-  return <AppModal open title="معاينة التصميم" onClose={close}>
-    {query.isPending ? <LoadingState /> : query.isError ? <ErrorState title="تعذّرت المعاينة"
+  const content = query.isPending ? <LoadingState /> : query.isError ? <ErrorState title="تعذّرت المعاينة"
       description="تحقق من الاتصال ومحتوى المسودة." onRetry={() => void query.refetch()} /> :
-      <StudioPreviewContent root={query.data} />}
-  </AppModal>;
+      <StudioPreviewContent root={query.data} />;
+  return close ? <AppModal open title="معاينة التصميم" onClose={close}>{content}</AppModal> : content;
 }
 
 function StudioPreviewContent({ root }: { root: Awaited<ReturnType<typeof api.store>> }) {
