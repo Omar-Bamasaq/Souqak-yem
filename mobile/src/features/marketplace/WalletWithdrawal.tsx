@@ -1,3 +1,4 @@
+import { currencyName } from '../../design/display-format';
 import { useQuery } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import * as SecureStore from 'expo-secure-store';
@@ -40,7 +41,7 @@ export function WalletWithdrawal({ userId, balances, completed }: {
     queryFn: ({ signal }) => api.cities(fields.governorateId, signal) });
   const balance = balances.find((row) => row.currency === fields.currency)?.availableBalance;
   const chosen = accounts.data?.find((row) => row._id === accountId);
-  const currencies = balances.map((row) => ({ id: label(row.currency), name: label(row.currency) })).filter((row) => !!row.id);
+  const currencies = balances.map((row) => ({ id: label(row.currency), name: currencyName(label(row.currency)) })).filter((row) => !!row.id);
   const configuredBanks = [...new Set((names.data ?? []).map((row) => label(row.bankName)).filter(Boolean))].map((name) => ({ id: name, name }));
   const input = (key: keyof typeof fields, title: string) => <AppInput label={title} value={fields[key]} editable={!working} onChangeText={(value) => setFields((prev) => ({ ...prev, [key]: value }))} />;
 

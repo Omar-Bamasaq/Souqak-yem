@@ -1,3 +1,4 @@
+import { displayMoney, displayNumber } from '../../design/display-format';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -237,6 +238,11 @@ function ProductQuickEdit({ item, type, inventory, discounts, close, saved }: {
   const inFlight = useRef(false);
   const canStock = inventory && item.stock !== null;
   const canDiscount = discounts && !item.onContact;
+  const basePrice = Number(price);
+  const reduction = Number(discountValue);
+  const validDiscount = Number.isFinite(basePrice) && basePrice > 0 && Number.isFinite(reduction) && reduction > 0 &&
+    (discountType === 'fixed' ? reduction <= basePrice : Number.isInteger(reduction) && reduction <= 99);
+  const finalPrice = discountType === 'fixed' ? basePrice - reduction : Math.round(basePrice * (100 - reduction) / 100);
   async function save() {
     if (inFlight.current || online === false) return;
     const changes: OwnerQuickEdit = { ownerStoreType: type, expectedProductUpdate: item.updatedAt };
@@ -254,7 +260,7 @@ function ProductQuickEdit({ item, type, inventory, discounts, close, saved }: {
         (discount && (discountType !== item.discountType || Number(discountValue) !== item.discountValue)))) {
       changes.discountEnabled = discount;
       if (discount) {
-        if (!(Number(discountValue) > 0)) { setError('أدخل قيمة خصم صحيحة.'); return; }
+        if (!validDiscount) { setError('أدخل قيمة خصم صحيحة.'); return; }
         changes.discountType = discountType;
         changes.discountValue = Number(discountValue);
       }
@@ -285,7 +291,11 @@ function ProductQuickEdit({ item, type, inventory, discounts, close, saved }: {
         <AppOptionPicker label="نوع الخصم" value={discountType} allowEmpty={false} disabled={working}
           options={[{ id: 'percentage', name: 'نسبة' }, { id: 'fixed', name: 'مبلغ' }]}
           change={(value) => setDiscountType(value === 'fixed' ? 'fixed' : 'percentage')} />
-        <AppInput label="قيمة الخصم" value={discountValue} onChangeText={setDiscountValue} editable={!working} keyboardType="decimal-pad" />
+        <AppInput label={discountType === 'fixed' ? 'مبلغ الخصم' : 'نسبة الخصم (%)'} value={discountValue} onChangeText={setDiscountValue} editable={!working} keyboardType="decimal-pad" />
+        {validDiscount && <AppCard>
+          <AppText variant="caption">السعر بعد الخصم</AppText>
+          <AppText variant="subtitle">{displayMoney(finalPrice, item.currency ?? '')}</AppText>
+        </AppCard>}
       </>}
     </>}
     {!!error && <AppText accessibilityRole="alert">{error}</AppText>}

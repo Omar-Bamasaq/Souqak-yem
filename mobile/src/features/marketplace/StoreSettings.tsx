@@ -11,6 +11,10 @@ import { label, records } from '../../api/commerce';
 import { designColor } from '../../api/store-design';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
+import { AppModal } from '../../components/AppModal';
+import { AppNavRow } from '../../components/AppNavRow';
+import { AppSwitch } from '../../components/AppSwitch';
+import { currencyName } from '../../design/display-format';
 import { AppInput } from '../../components/AppInput';
 import { LocationMap } from '../../components/LocationMap';
 import { AppCard } from '../../components/AppCard';
@@ -26,6 +30,14 @@ const fields = [
   ['description', 'الوصف', 2000], ['location', 'وصف الموقع', 200],
   ['email', 'البريد العام', 254], ['notificationEmail', 'بريد الإشعارات', 254],
 ] as const;
+
+const sections = {
+  profile: { title: 'هوية النشاط', icon: 'image-outline' },
+  location: { title: 'الموقع والتوصيل', icon: 'location-outline' },
+  contact: { title: 'التواصل والإشعارات', icon: 'call-outline' },
+  categories: { title: 'فئات النشاط', icon: 'grid-outline' },
+  bank: { title: 'الحسابات البنكية', icon: 'card-outline' },
+} as const;
 
 export function StoreSettingsScreen() {
   const { type } = useLocalSearchParams<{ type: string }>();
@@ -64,6 +76,7 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
   const { session } = useAuth();
   const { online } = useDataState();
   const client = useQueryClient();
+  const [section, setSection] = useState<keyof typeof sections | null>(null);
   const [base, setBase] = useState(initial);
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -122,7 +135,12 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
     finally { active.current = false; setBusy(false); }
   }
   return <>
-    <AppCard>
+    {(Object.keys(sections) as (keyof typeof sections)[]).map((id) => <AppNavRow key={id}
+      label={sections[id].title} icon={sections[id].icon} disabled={busy} onPress={() => setSection(id)} />)}
+    {!!feedback && <AppText accessibilityRole="alert">{feedback}</AppText>}
+    <AppButton label="حفظ الإعدادات" loading={busy} disabled={!Object.keys(changes).length || online === false} onPress={() => void save()} />
+    {section && <AppModal open title={sections[section].title} onClose={() => setSection(null)}>
+    {section === 'profile' && <AppCard>
       <AppText variant="subtitle">صور النشاط</AppText>
       {(['logo', 'cover'] as const).map((key) => <AppCard key={key}>
         <AppText>{key === 'logo' ? 'الشعار' : 'الغلاف'}</AppText>
@@ -132,10 +150,10 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
           { text: 'رجوع', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => void media(key, true) },
         ])} /> : null}
       </AppCard>)}
-    </AppCard>
-    {fields.map(([key, label, limit]) => <AppInput key={key} label={label} value={form[key]} maxLength={limit}
+    </AppCard>}
+    {fields.filter(([key]) => section === (key === 'description' ? 'profile' : key === 'location' ? 'location' : 'contact')).map(([key, label, limit]) => <AppInput key={key} label={label} value={form[key]} maxLength={limit}
       multiline={key === 'description'} editable={!busy} onChangeText={(value) => setForm((current) => ({ ...current, [key]: value }))} />)}
-    <AppCard>
+    {section === 'location' && <AppCard>
       <AppText variant="subtitle">موقع النشاط</AppText>
       <AppOptionPicker label="المحافظة" value={form.governorateId} options={areas.data ?? []} disabled={busy}
         change={(governorateId) => setForm({ ...form, governorateId, cityId: '' })} />
@@ -149,8 +167,8 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
       {areas.isError || cities.isError ? <AppButton label="إعادة تحميل بيانات الموقع" tone="secondary" onPress={() => {
         void areas.refetch(); if (form.governorateId) void cities.refetch();
       }} /> : null}
-    </AppCard>
-    {(['phones', 'whatsapp'] as const).map((key) => <AppCard key={key}>
+    </AppCard>}
+    {section === 'contact' && (['phones', 'whatsapp'] as const).map((key) => <AppCard key={key}>
       <AppText variant="subtitle">{key === 'phones' ? 'أرقام الاتصال' : 'أرقام واتساب'}</AppText>
       {form[key].map((contact, index) => <AppCard key={index}>
         {key === 'phones' ? <AppOptionPicker label="نوع الرقم" allowEmpty={false} disabled={busy} value={contact.type}
@@ -163,13 +181,13 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
       <AppButton label="إضافة رقم" tone="secondary" disabled={busy || form[key].length >= (multiple ? 5 : 1)}
         onPress={() => contactChange(key, [...form[key], { type: key === 'phones' ? 'mobile' : 'whatsapp', value: '' }])} />
     </AppCard>)}
-    <AppCard>
+    {section === 'contact' && <AppCard>
       <AppText variant="subtitle">روابط التواصل الاجتماعي</AppText>
       {(Object.keys(storeSocialNames) as (keyof typeof storeSocialNames)[]).map((key) => <AppInput key={key} label={storeSocialNames[key]}
         value={form.social[key]} keyboardType="url" autoCapitalize="none" maxLength={300} editable={!busy}
         onChangeText={(value) => setForm({ ...form, social: { ...form.social, [key]: value } })} />)}
-    </AppCard>
-    <AppCard>
+    </AppCard>}
+    {section === 'categories' && <AppCard>
       <AppText variant="subtitle">الفئات واللون</AppText>
       <AppInput label="اللون الأساسي للنشاط" value={form.primaryColor} maxLength={7} editable={!busy}
         onChangeText={(primaryColor) => setForm({ ...form, primaryColor })} />
@@ -178,22 +196,22 @@ function SettingsEditor({ type, userId, initial, delivery, multiple }: {
         change={(id) => setForm({ ...form, selectedCategories: [...form.selectedCategories, id] })} />
       {form.selectedCategories.map((id) => <AppButton key={id} label={`إزالة ${label(categories.find((item) => item._id === id)?.name) || 'الفئة'}`}
         tone="secondary" disabled={busy} onPress={() => setForm({ ...form, selectedCategories: form.selectedCategories.filter((value) => value !== id) })} />)}
-    </AppCard>
-    <AppCard>
+    </AppCard>}
+    {section === 'bank' && <AppCard>
       <AppText variant="subtitle">الحسابات البنكية للنشاط</AppText>
       {form.bankAccounts.map((bank, index) => <AppCard key={bank._id ?? `new-${index}`}>
         {([['bankName', 'البنك'], ['accountHolderName', 'صاحب الحساب'], ['accountNumber', 'رقم الحساب']] as const).map(([key, title]) =>
           <AppInput key={key} label={title} value={bank[key]} editable={!busy} maxLength={100} onChangeText={(value) => changeBank(index, { [key]: value })} />)}
         <AppOptionPicker label="العملة" value={bank.currency} allowEmpty={false} disabled={busy}
-          options={['YER', 'SAR', 'USD'].map((id) => ({ id, name: id }))} change={(currency) => changeBank(index, { currency: currency as StoreBank['currency'] })} />
+          options={['YER', 'SAR', 'USD'].map((id) => ({ id, name: currencyName(id) }))} change={(currency) => changeBank(index, { currency: currency as StoreBank['currency'] })} />
         <AppButton label="حذف الحساب من الإعدادات" tone="secondary" disabled={busy} onPress={() => setForm({ ...form, bankAccounts: form.bankAccounts.filter((_, at) => at !== index) })} />
       </AppCard>)}
       <AppButton label="إضافة حساب بنكي" tone="secondary" disabled={busy || form.bankAccounts.length >= 20} onPress={() => setForm({ ...form,
         bankAccounts: [...form.bankAccounts, { bankName: '', accountHolderName: '', accountNumber: '', currency: 'YER' }] })} />
-    </AppCard>
-    {(delivery || form.deliveryAvailable) && <AppButton label={form.deliveryAvailable ? 'التوصيل مفعّل' : 'التوصيل متوقف'}
-      tone="secondary" disabled={busy} onPress={() => setForm({ ...form, deliveryAvailable: !form.deliveryAvailable })} />}
+    </AppCard>}
+    {section === 'location' && (delivery || form.deliveryAvailable) && <AppSwitch label="التوصيل"
+      value={form.deliveryAvailable} disabled={busy} onChange={(deliveryAvailable) => setForm({ ...form, deliveryAvailable })} />}
     {!!feedback && <AppText accessibilityRole="alert">{feedback}</AppText>}
-    <AppButton label="حفظ الإعدادات" loading={busy} disabled={!Object.keys(changes).length || online === false} onPress={() => void save()} />
+    </AppModal>}
   </>;
 }

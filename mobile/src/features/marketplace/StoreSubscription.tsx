@@ -1,3 +1,6 @@
+import { View } from 'react-native';
+import { displayMoney, displayNumber } from '../../design/display-format';
+import { space } from '../../design/tokens';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams } from 'expo-router';
@@ -117,7 +120,7 @@ function Subscription({ type, userId }: { type: DirectoryType; userId: string })
           onRetry={() => void plans.refetch()} /> : selected ? <>
           <AppOptionPicker label="باقة التجديد" allowEmpty={false} value={selected.id} disabled={saving || picking}
             options={(plans.data ?? []).map((plan) => ({ id: plan.id,
-              name: `${plan.name} · ${plan.price.toLocaleString('ar')} ${plan.currency}${plan.duration ? ` · ${plan.duration} يومًا` : ''}` }))}
+              name: `${plan.name} · ${displayMoney(plan.price, plan.currency)}${plan.duration ? ` · ${displayNumber(plan.duration)} يومًا` : ''}` }))}
             change={(id) => { setPlanId(id); setDocument(null); setMessage(''); }} />
           <AppButton label={document ? 'استبدال سند الدفع' : 'اختيار سند الدفع'} tone="secondary" loading={picking}
             disabled={saving} onPress={() => void choose()} />
@@ -132,7 +135,11 @@ function Subscription({ type, userId }: { type: DirectoryType; userId: string })
     <AppCard>
       <AppText variant="subtitle">مزايا الباقة</AppText>
       {Object.entries(features).map(([key, label]) =>
-        <AppText key={key}>{label} · {store.capabilities[key] ? 'متاحة' : 'غير متاحة'}</AppText>)}
+        <View key={key} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm }}>
+          <AppText style={{ flex: 1 }}>{label}</AppText>
+          <Badge label={store.capabilities[key] ? 'متاحة' : 'غير متاحة'}
+            tone={store.capabilities[key] ? 'success' : 'info'} />
+        </View>)}
     </AppCard>
   </>;
 }

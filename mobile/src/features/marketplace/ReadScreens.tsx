@@ -136,27 +136,18 @@ export function ResultsScreen({ tab = false }: { tab?: boolean }) {
       <AppInput hideLabel label="عبارة البحث" placeholder="ابحث عن إعلان" icon="search-outline"
         value={term} maxLength={50} onChangeText={setTerm} returnKeyType="search"
         onSubmitEditing={() => router.setParams({ search: term.trim(), mode: term.trim() ? 'search' : 'browse' })} />
-      <View style={styles.layoutPicker} accessibilityLabel="طريقة عرض النتائج">
-        {(['gallery', 'list'] as const).map((option) => {
-          const selected = layout === option;
-          const name = option === 'gallery' ? 'شبكة' : 'قائمة';
-          return <Pressable key={option} testID={`market-layout-${option}`}
-            accessibilityRole="button" accessibilityState={{ selected, disabled: layoutBusy }}
-            disabled={layoutBusy} style={[styles.layoutOption, { backgroundColor: selected ? colors.tint : colors.surface,
-              borderColor: selected ? colors.selected : colors.border }]}
-            onPress={async () => {
-              if (selected) return;
-              setLayout(option);
-              setLayoutBusy(true);
-              try { await SecureStore.setItemAsync(resultsLayoutKey, option); }
-              catch { Alert.alert('تعذّر حفظ العرض', 'يسري الاختيار على هذه الشاشة حاليًا.'); }
-              finally { setLayoutBusy(false); }
-            }}>
-            <AppIcon name={option === 'gallery' ? 'grid-outline' : 'list-outline'} size={18}
-              color={selected ? colors.selected : colors.muted} />
-            <AppText variant="caption" color={selected ? colors.selected : colors.muted}>{name}</AppText>
-          </Pressable>;
-        })}
+      <View style={styles.layoutPicker}>
+        <AppButton layout="compact" tone="secondary" disabled={layoutBusy}
+          label={layout === 'gallery' ? 'عرض قائمة' : 'عرض شبكة'}
+          icon={layout === 'gallery' ? 'list-outline' : 'grid-outline'}
+          onPress={async () => {
+            const next = layout === 'gallery' ? 'list' : 'gallery';
+            setLayout(next);
+            setLayoutBusy(true);
+            try { await SecureStore.setItemAsync(resultsLayoutKey, next); }
+            catch { Alert.alert('تعذّر حفظ العرض', 'يسري الاختيار على هذه الشاشة حاليًا.'); }
+            finally { setLayoutBusy(false); }
+          }} />
       </View>
       {showControls && <>
         <View style={styles.searchControls}>
@@ -443,8 +434,6 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
 
 const styles = StyleSheet.create({
   layoutPicker: { flexDirection: 'row', gap: space.xs },
-  layoutOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: size.touch,
-    paddingHorizontal: space.md, gap: space.xs, borderWidth: 1, borderRadius: radius.card },
   searchControls: { direction: 'rtl', flexDirection: 'row', alignItems: 'stretch', gap: space.sm },
   categoryHeading: { gap: space.md },
   categoryGrid: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

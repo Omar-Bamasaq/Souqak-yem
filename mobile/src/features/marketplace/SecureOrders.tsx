@@ -1,3 +1,4 @@
+import { currencyName } from '../../design/display-format';
 import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
@@ -26,7 +27,7 @@ import { SecurePdfPreview } from './SecurePdfPreview';
 type Row = Record<string, unknown>;
 type Action = Parameters<typeof api.actOnSecureOrder>[1];
 type Receipt = { file: DocumentPicker.DocumentPickerAsset; reference: string };
-const currencies = ['YER', 'YER_ADEN', 'YER_SANAA', 'SAR', 'USD'].map((id) => ({ id, name: id }));
+const currencies = ['YER', 'YER_ADEN', 'YER_SANAA', 'SAR', 'USD'].map((id) => ({ id, name: currencyName(id) }));
 const statusNames: Record<string, string> = { PENDING_SELLER_APPROVAL: 'بانتظار موافقة البائع', AWAITING_PAYMENT: 'بانتظار الدفع',
   AWAITING_PAYMENT_CONFIRMATION: 'الدفع قيد المراجعة', PAID_CONFIRMED: 'تم تأكيد الدفع', SHIPPED: 'تم الشحن', DELIVERED: 'تم الاستلام',
   COMPLETED: 'مكتمل', DISPUTED: 'نزاع مفتوح', CANCELLED: 'ملغى' };
@@ -228,7 +229,7 @@ function SecureOrderActions({ row, user, changed }: { row: Row; user: string; ch
     {dispute ? <>{input('reason', 'سبب النزاع')}{input('details', 'التفاصيل')}<AppButton label="فتح نزاع" tone="secondary" disabled={busy || !form.reason.trim()} onPress={() => execute('dispute', 'فتح نزاع', { reason: form.reason, details: form.details })} /></> : null}
     {reviewable ? <>
       {([['reliability', 'الموثوقية'], ['communication', 'التواصل'], ['deliverySpeed', 'سرعة التسليم']] as const).map(([key, title]) => <AppOptionPicker key={key} label={title}
-        value={review[key]} allowEmpty={false} options={['1', '2', '3', '4', '5'].map((id) => ({ id, name: id }))} change={(value) => setReview({ ...review, [key]: value })} />)}
+        value={review[key]} allowEmpty={false} options={['1', '2', '3', '4', '5'].map((id) => ({ id, name: currencyName(id) }))} change={(value) => setReview({ ...review, [key]: value })} />)}
       <AppInput label="تعليق التقييم" value={review.comment} maxLength={1000} onChangeText={(comment) => setReview({ ...review, comment })} />
       <AppButton label={`اختيار صور التقييم (${reviewImages.length}/3)`} tone="secondary" disabled={busy} onPress={() => void run(async () => {
         const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 3 });

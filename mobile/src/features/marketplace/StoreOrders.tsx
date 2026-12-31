@@ -16,6 +16,8 @@ import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
+import { displayDate as date, displayMoney as money, displayNumber } from '../../design/display-format';
+import { AppNavRow } from '../../components/AppNavRow';
 import { space } from '../../design/tokens';
 
 const labels: Record<string, string> = { new: 'جديد', processing: 'قيد التجهيز', completed: 'مكتمل', cancelled: 'ملغي' };
@@ -24,9 +26,6 @@ const transitions: Record<string, OrderTransition[]> = { new: ['processing', 'ca
 const options = Object.entries(labels).map(([id, name]) => ({ id, name }));
 const key = (userId: string, type: DirectoryType) => ['private', 'native', userId, 'store-owner', type] as const;
 const ref = (id: string) => '#' + id.slice(-8).toUpperCase();
-const date = (value: string) => Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('ar') : '';
-const money = (value: number | null, currency: string) => value === null ? '' : value.toLocaleString('ar') + ' ' + currency;
-
 export function StoreOrdersScreen() {
   const { type, id, status } = useLocalSearchParams<{ type?: string; id?: string; status?: string }>();
   const { state } = useAuth();
@@ -61,24 +60,34 @@ function OrderList({ userId, type, initialStatus }: { userId: string; type: Dire
       .then(() => client.invalidateQueries({ queryKey: ['private', 'native', userId, 'notifications'] }))
       .catch(() => { notificationsRead.current = false; });
   }, [client, online, result.data, session, type, userId]);
+  function search() {
+    setTerm(draft.trim());
+    setPage(1);
+  }
   return <>
-    <AppInput label="ابحث باسم العميل أو رقم الطلب" value={draft} onChangeText={setDraft} maxLength={100}
-      onSubmitEditing={() => { setTerm(draft.trim()); setPage(1); }} />
-    <AppButton label="بحث" onPress={() => { setTerm(draft.trim()); setPage(1); }} tone="secondary" />
-    <AppOptionPicker label="حالة الطلب" options={options} value={status} change={(value) => { setStatus(value); setPage(1); }} />
-    {!!(draft || term || status) && <AppButton label="مسح البحث والفلاتر" tone="secondary"
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <View style={{ flex: 1 }}><AppInput label="ابحث باسم العميل أو رقم الطلب" value={draft}
+        onChangeText={setDraft} maxLength={100} onSubmitEditing={search} /></View>
+      <AppButton layout="icon" tone="secondary" label="بحث" icon="search-outline" onPress={search} />
+    </View>
+    <AppOptionPicker label="حالة الطلب" options={options} value={status}
+      change={(value) => { setStatus(value); setPage(1); }} />
+    {!!(draft || term || status) && <AppNavRow action label="مسح البحث والفلاتر" icon="close-outline"
       onPress={() => { setDraft(''); setTerm(''); setStatus(''); setPage(1); }} />}
     {result.isError || online === false ? <ErrorState title="تعذّر تحميل الطلبات"
       description={result.error instanceof Error ? result.error.message : 'تحقق من الاتصال.'}
       onRetry={online !== false ? () => void result.refetch() : undefined} />
       : result.isPending ? <LoadingState /> : <>
-        <AppText>{result.data.total.toLocaleString('ar')} نتيجة</AppText>
+        <AppText>{displayNumber(result.data.total)} نتيجة</AppText>
         {!result.data.items.length && <AppText>لا توجد طلبات مطابقة.</AppText>}
         {result.data.items.map((order) => <AppCard key={order.id}>
-          <AppText variant="label">{order.buyer || 'عميل'} · {labels[order.status] ?? order.status}</AppText>
-          <AppText>{ref(order.id)} · {date(order.createdAt)}</AppText>
-          <AppText>{money(order.total, order.currency)}</AppText>
-          <AppButton label="تفاصيل الطلب" tone="secondary"
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
+            <AppText variant="label">{order.buyer || 'عميل'}</AppText>
+            <AppText variant="caption">{labels[order.status] ?? 'حالة غير معروفة'}</AppText>
+          </View>
+          <AppText variant="subtitle">{money(order.total, order.currency)}</AppText>
+          <AppText variant="caption">{date(order.createdAt)}</AppText>
+          <AppNavRow label="تفاصيل الطلب" icon="receipt-outline"
             onPress={() => router.push({ pathname: '/market/store-orders', params: { type, id: order.id } })} />
         </AppCard>)}
         {result.data.pages > 1 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
