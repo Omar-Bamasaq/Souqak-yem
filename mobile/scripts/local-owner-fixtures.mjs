@@ -41,7 +41,13 @@ try {
     await db.collection('plans').updateOne({ _id: plan._id }, { $set: { 'features.cart': true, 'features.orders': true, 'features.advancedCustomization': true } });
     const store = await insert('storeprofiles', { slug: `owner-qa-${storeType}` }, {
       userId: user._id, storeName: `نشاط تأهيل ${storeType}`, storeType, status: 'active', businessActivity: 'تجريبي', logo: example.images[0],
+      selectedCategories: [example.categoryId],
     });
+    // Repair older isolated fixtures without replacing the owner's configured categories.
+    await db.collection('storeprofiles').updateOne({
+      _id: store._id, userId: user._id,
+      $or: [{ selectedCategories: { $exists: false } }, { selectedCategories: { $size: 0 } }],
+    }, { $set: { selectedCategories: [example.categoryId] } });
     const subscription = await insert('storesubscriptions', { storeId: store._id, userId: user._id, planId: plan._id },
       { userId: user._id, planId: plan._id, status: 'active', endDate: deadline });
     await db.collection('storesubscriptions').updateOne(
