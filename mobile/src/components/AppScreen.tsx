@@ -17,8 +17,8 @@ const serviceDetailRoute = /^\/market\/(?:auction|store)\/[^/]+$/;
 const tabEdges: Edge[] = ['top', 'left', 'right'];
 const allEdges: Edge[] = [...tabEdges, 'bottom'];
 
-export function AppScreen({ children, standalone = false, scrollSection, header }: PropsWithChildren<{
-  standalone?: boolean; scrollSection?: string | number; header?: ReactNode;
+export function AppScreen({ children, standalone = false, scrollSection, header, footer, compact }: PropsWithChildren<{
+  standalone?: boolean; scrollSection?: string | number; header?: ReactNode; footer?: ReactNode; compact?: boolean;
 }>) {
   const { colors } = useAppTheme();
   const pathname = usePathname();
@@ -29,7 +29,7 @@ export function AppScreen({ children, standalone = false, scrollSection, header 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={standalone ? allEdges : tabEdges}>
       <ScrollView ref={scroll} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
-        <View style={styles.content}>
+        <View style={[styles.content, compact && styles.compact]}>
           {header ?? <AppHeader />}
           <AdministrativePlacement key={`notice:${pathname}`} placement="global.notice" />
           {(serviceRoutes.has(pathname) || serviceDetailRoute.test(pathname)) &&
@@ -37,6 +37,7 @@ export function AppScreen({ children, standalone = false, scrollSection, header 
           {children}
         </View>
       </ScrollView>
+      {footer && <View style={[styles.footer, { backgroundColor: colors.surface, borderColor: colors.border }]}>{footer}</View>}
     </SafeAreaView>
   );
 }
@@ -45,4 +46,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { flexGrow: 1, alignItems: 'center' },
   content: { width: '100%', maxWidth: size.page, padding: space.lg, gap: space.xl },
+  compact: { gap: space.md },
+  footer: { alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.xs, borderTopWidth: StyleSheet.hairlineWidth },
 });

@@ -7,7 +7,7 @@ import { api } from '../src/api/api';
 import { useAuth } from '../src/auth/AuthProvider';
 import { AppButton } from '../src/components/AppButton';
 import { AppCard } from '../src/components/AppCard';
-import { AppInput } from '../src/components/AppInput';
+import { MessageComposer } from '../src/components/MessageComposer';
 import { AppModal } from '../src/components/AppModal';
 import { AppScreen } from '../src/components/AppScreen';
 import { AppText } from '../src/components/AppText';
@@ -80,13 +80,12 @@ function SupportConversation({ userId }: { userId: string }) {
       {preview !== '' && <AppCard><Image source={{ uri: preview }} resizeMode="contain" style={{ width: '100%', height: 240 }} /><AppButton label="إغلاق الصورة" onPress={() => setPreview('')} /></AppCard>}
       {error !== '' && <AppText accessibilityRole="alert">{error}</AppText>}
       {active ? <>
-        <AppInput label="رسالتك" value={text} onChangeText={setText} multiline maxLength={2000} editable={!busy} />
-        <AppButton label={`اختيار الصور (${images.length}/5)`} tone="secondary" disabled={busy} onPress={() => void run(async () => {
+        <MessageComposer text={text} onChange={setText} maxLength={2000} sending={busy}
+          attachmentLabel={`اختيار الصور (${images.length}/5)`}
+          sendDisabled={!text.trim() && !images.length} attach={() => void run(async () => {
           const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5 });
           if (!result.canceled) setImages(result.assets.slice(0, 5));
-        })} />
-        {images.length > 0 && <AppButton label="إزالة الصور المختارة" tone="secondary" disabled={busy} onPress={() => setImages([])} />}
-        <AppButton label="إرسال" disabled={busy || (!text.trim() && !images.length)} onPress={() => void run(async () => {
+        })} send={() => void run(async () => {
           const form = new FormData();
           form.append('text', text.trim());
           await appendImages(form, images);
@@ -94,6 +93,7 @@ function SupportConversation({ userId }: { userId: string }) {
           setText(''); setImages([]);
           await cache.invalidateQueries({ queryKey: key, exact: true });
         })} />
+        {images.length > 0 && <AppButton layout="compact" label="إزالة الصور المختارة" tone="secondary" disabled={busy} onPress={() => setImages([])} />}
         <AppButton label="حذف المحادثة" tone="secondary" disabled={busy || !messages.data} onPress={() => Alert.alert('حذف المحادثة', 'هل تريد حذف المحادثة من واجهتك؟', [
           { text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => void run(async () => {
             await cache.cancelQueries({ queryKey: key, exact: true });

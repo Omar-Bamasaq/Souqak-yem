@@ -30,6 +30,7 @@ export function decodeConversation(item: unknown) {
       unread: typeof data.unreadCount === 'number' && Number.isSafeInteger(data.unreadCount) && data.unreadCount >= 0
         ? data.unreadCount : 0,
       preview: typeof data.lastMessage === 'string' ? data.lastMessage : '',
+      updatedAt: typeof data.updatedAt === 'string' && Number.isFinite(Date.parse(data.updatedAt)) ? Date.parse(data.updatedAt) : null,
       pinned: data.isPinned === true,
       muted: data.muted === true,
       canCloseSale: data.canCloseSale === true,

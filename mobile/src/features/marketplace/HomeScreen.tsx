@@ -252,11 +252,28 @@ function DiscoveryUnavailable({ message, online, refreshing, retry }: {
 
 const homeShelves = ['auctions', 'stores', 'services', 'carousel', 'trust'] as const;
 const discoveryRows = homeShelves.map((shelf) => ({ key: 'home:' + shelf, shelf }));
+const latestPreviewCount = 6;
 type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition }
   | { key: string; promo: 'referral' | 'secure' } | { key: string; searchGuide: true }
+  | { key: string; feedHeading: 'featured' | 'continued' }
   | (typeof discoveryRows)[number];
 type FeedRow = Row | { key: string; pair: Ad[] };
 const rowKey = (item: FeedRow) => item.key;
+
+function FeaturedHomeListings() {
+  const router = useRouter();
+  const feed = useAdsFeed({ featured: true });
+  const now = Date.now();
+  const deadline = feed.items.reduce<number | undefined>((next, ad) => ad.expiresAt && ad.expiresAt > now &&
+    (next === undefined || ad.expiresAt < next) ? ad.expiresAt : next, undefined);
+  useDeadline(deadline);
+  const visible = feed.items.filter((ad) => !ad.expiresAt || ad.expiresAt > now).slice(0, 3);
+  if (!visible.length) return null;
+  return <View style={styles.header}>
+    <SectionHeading title="الإعلانات المميزة" action="عرض الكل" onPress={() => router.push('/market/results?featured=1')} />
+    {visible.map((ad) => <AdCard key={ad.id} ad={ad} horizontal fresh={feed.confirmedAt + freshness > now} />)}
+  </View>;
+}
 
 export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading, onCorrection, searchGuide, gallery = false }: {
   home?: boolean; category?: string; search?: string; featured?: boolean; heading?: ReactNode;
@@ -309,9 +326,11 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   const rows = useMemo(() => {
     const result: Row[] = [];
     const visible = feed.items.filter((item) => !item.expiresAt || item.expiresAt > expiration);
-    const discoveryIndex = Math.min(2, visible.length);
+    const discoveryIndex = Math.min(latestPreviewCount, visible.length);
     visible.forEach((ad, index) => {
-      if (home && index === discoveryIndex) result.push(...discoveryRows);
+      if (home && index === discoveryIndex) result.push(
+        { key: 'home:featured', feedHeading: 'featured' }, ...discoveryRows,
+        { key: 'home:continued', feedHeading: 'continued' });
       if (index === 4 && (home || category)) result.push({ key: 'sponsored:first', position: home ? 'home' : 'category' });
       if (index === 8 && !home && searchGuide) result.push({ key: 'search:guide', searchGuide: true });
       if (index === 10 && (firstCampaign || home && localPerformance)) result.push({ key: 'promo:referral', promo: 'referral' });
@@ -319,7 +338,9 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
       if (index === 20 && (secondCampaign || home && localPerformance)) result.push({ key: 'promo:secure', promo: 'secure' });
       result.push({ key: ad.id, ad });
     });
-    if (home && visible.length === discoveryIndex && (!feed.isPending || feed.online === false)) result.push(...discoveryRows);
+    if (home && visible.length === discoveryIndex && (!feed.isPending || feed.online === false)) {
+      result.push({ key: 'home:featured', feedHeading: 'featured' }, ...discoveryRows);
+    }
     return result;
   }, [category, expiration, feed.items, feed.isPending, feed.online, home, firstCampaign, secondCampaign, searchGuide]);
   const displayRows = useMemo(() => gallery
@@ -342,6 +363,8 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
           <DiscoveryShelf section={item.shelf} visible={visible} />}
       </View>;
     }
+    if ('feedHeading' in item) return item.feedHeading === 'featured' ? <FeaturedHomeListings />
+      : <SectionHeading title="المزيد من أحدث الإعلانات" />;
     return <View style={styles.cell}>
       {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
         sponsored={item.ad.sponsoredUntil !== null && item.ad.sponsoredUntil > endedSponsorshipThrough} /> :

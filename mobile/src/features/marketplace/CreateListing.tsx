@@ -16,6 +16,7 @@ import { LocationMap } from '../../components/LocationMap';
 import { CurrencyCalculator } from './CurrencyCalculator';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { AppSwitch } from '../../components/AppSwitch';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
@@ -98,7 +99,7 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [step, setStep] = useState(0);
-  const staged = !existing && !store;
+  const staged = !store;
   const [phoneRequired, setPhoneRequired] = useState(false);
   const editing = useRef(false);
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -256,10 +257,20 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
     <AppInput label={label} value={form[name] ?? ''} onChangeText={(value) => set(name, value)}
       maxLength={maxLength} keyboardType={keyboardType} editable={!busy} multiline={name === 'description'} />;
   const optionsError = [categories, children, attributes, governorates, cities].some((query) => query.isError);
-  return <AppScreen standalone={!!existing || !!store} scrollSection={staged ? step : undefined}>
-    {(existing || store) && <AppButton label="رجوع" tone="secondary" onPress={() => router.back()} disabled={busy} />}
-    <AppText variant="title" accessibilityRole="header">{store ? (existing ? 'تعديل المنتج' : 'إضافة منتج')
-      : existing ? 'تعديل الإعلان' : form.adType ? (sell ? 'بيع غرض' : 'طلب غرض') : 'نوع الإعلان'}</AppText>
+  const title = store ? (existing ? 'تعديل المنتج' : 'إضافة منتج') : existing ? 'تعديل الإعلان' : 'إضافة إعلان';
+  const footer = form.adType ? <View style={styles.footer}>
+    {staged && step > 0 && <AppButton layout="compact" label="السابق" tone="secondary" disabled={busy} onPress={() => {
+      setMessage(''); setStep(step - 1);
+    }} />}
+    <View style={styles.primary}>
+      {staged && step < 2 ? <AppButton label="متابعة" disabled={busy} onPress={() => {
+        setMessage(''); setStep(step + 1);
+      }} /> : <AppButton label={existing ? 'حفظ التعديلات' : 'إرسال الإعلان للمراجعة'}
+        disabled={online === false} loading={busy} onPress={() => void publish()} />}
+    </View>
+  </View> : null;
+  return <AppScreen compact standalone={!!existing || !!store} scrollSection={staged ? step : undefined}
+    header={<AppSubpageHeading title={title} fallback="/account" />} footer={footer}>
     {message && <AppText accessibilityRole="alert" color={colors.selected}>{message}</AppText>}
     {phoneRequired && <AppButton label="توثيق الهاتف من الحساب" onPress={() => router.push('/account')} />}
     {!form.adType ? <>
@@ -271,13 +282,28 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
         setImages(draft.data.images);
       }} />}
     </> : <>
-      {!existing && !store && <AppButton label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => Alert.alert('تغيير نوع الإعلان؟', 'سيُعاد فتح اختيار النوع وتُمسح المدخلات الحالية.', [
+      {!existing && !store && <View style={styles.actions}>
+        <AppButton layout="compact" label="حفظ المسودة" tone="secondary" disabled={busy} onPress={() => {
+          if (editing.current) return;
+          editing.current = true;
+          setBusy(true);
+          void saveListingDraft(userId, form, images).then((saved) => {
+            client.setQueryData(['private', 'native', userId, 'listing-draft'], saved);
+            setImages(saved.images);
+            setMessage('حُفظت المسودة وصورها على الجهاز.');
+          }).catch(() => setMessage('تعذّر حفظ المسودة.')).finally(() => { editing.current = false; setBusy(false); });
+        }} />
+        <AppButton layout="compact" label="تغيير نوع الإعلان" tone="secondary" disabled={busy} onPress={() => Alert.alert('تغيير نوع الإعلان؟', 'سيُعاد فتح اختيار النوع وتُمسح المدخلات الحالية.', [
           { text: 'متابعة التحرير', style: 'cancel' },
           { text: 'تغيير النوع', onPress: () => { setForm(blank()); setImages([]); setStep(0); } },
-        ])} />}
-      {staged && <AppText variant="label" accessibilityLiveRegion="polite" color={colors.selected}>
-        {['١ من ٣ · المعلومات والمواصفات', '٢ من ٣ · السعر والصور', '٣ من ٣ · مراجعة الإعلان'][step]}
-      </AppText>}
+        ])} />
+      </View>}
+      {staged && <View style={styles.actions} accessibilityLiveRegion="polite">
+        {['المعلومات', 'السعر والصور', 'المراجعة'].map((label, index) =>
+          <View key={label} style={[styles.step, { borderColor: step === index ? colors.primary : colors.border }]}>
+            <AppText variant="caption" color={step === index ? colors.selected : colors.muted}>{label}</AppText>
+          </View>)}
+      </View>}
       {(!staged || step === 0) && <>
       <AppCard>
         <AppText variant="subtitle" accessibilityRole="header">معلومات الإعلان والموقع</AppText>
@@ -368,10 +394,12 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
           <AppButton label="إزالة الصورة" tone="secondary" disabled={busy}
             onPress={() => setImages((current) => current.filter((_, position) => position !== index))} />
         </View>)}
-        <AppButton label="اختيار صور" icon="images-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
+        <View style={styles.actions}>
+        <AppButton layout="compact" label="اختيار صور" icon="images-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
           onPress={() => void chooseImages(false)} />
-        <AppButton label="التقاط صورة" icon="camera-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
+        <AppButton layout="compact" label="التقاط صورة" icon="camera-outline" tone="secondary" disabled={busy || images.length >= imageLimit}
           onPress={() => void chooseImages(true)} />
+        </View>
       </AppCard>
       </>}
       {staged && step === 2 && <AppCard>
@@ -382,28 +410,15 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
         <AppText color={colors.muted}>{form.onContact ? 'السعر عند التواصل'
           : form.price ? `${form.price} ${currencies.find(({ id }) => id === form.currency)?.name ?? ''}` : 'لم يُحدد سعر'}</AppText>
       </AppCard>}
-      {!existing && !store && <AppButton label="حفظ المسودة" tone="secondary" disabled={busy} onPress={() => {
-        if (editing.current) return;
-        editing.current = true;
-        setBusy(true);
-        void saveListingDraft(userId, form, images).then((saved) => {
-          client.setQueryData(['private', 'native', userId, 'listing-draft'], saved);
-          setImages(saved.images);
-          setMessage('حُفظت المسودة وصورها على الجهاز.');
-        }).catch(() => setMessage('تعذّر حفظ المسودة.')).finally(() => { editing.current = false; setBusy(false); });
-      }} />}
-      {staged && step > 0 && <AppButton label="السابق" tone="secondary" disabled={busy} onPress={() => {
-        setMessage(''); setStep(step - 1);
-      }} />}
-      {staged && step < 2 ? <AppButton label="متابعة" disabled={busy} onPress={() => {
-        setMessage(''); setStep(step + 1);
-      }} /> : <AppButton label={existing ? 'حفظ التعديلات' : 'إرسال الإعلان للمراجعة'}
-        disabled={online === false} loading={busy} onPress={() => void publish()} />}
     </>}
   </AppScreen>;
 }
 
 const styles = StyleSheet.create({
+  actions: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  step: { flex: 1, alignItems: 'center', paddingBottom: space.sm, borderBottomWidth: 2 },
+  footer: { direction: 'rtl', flexDirection: 'row', gap: space.sm, width: '100%', maxWidth: 560 },
+  primary: { flex: 1 },
   photoRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
   photo: { width: 80, height: 64, borderRadius: radius.control },
 });

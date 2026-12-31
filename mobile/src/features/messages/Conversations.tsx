@@ -10,6 +10,7 @@ import { isPublicId } from '../../api/marketplace';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
+import { MessageComposer } from '../../components/MessageComposer';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
@@ -63,12 +64,14 @@ function ConversationList({ userId }: { userId: string }) {
       refreshing={query.isRefetching} onRefresh={() => { if (online !== false) void query.refetch(); }}
       ListHeaderComponent={<View style={{ gap: space.sm }}>
         <AppText variant="title" accessibilityRole="header">المحادثات</AppText>
-        <AppInput label="البحث في المحادثات" placeholder="اسم الطرف أو الإعلان" value={search}
+        <AppInput hideLabel label="البحث في المحادثات" placeholder="اسم الطرف أو الإعلان" value={search}
           onChangeText={setSearch} icon="search-outline" maxLength={100} />
-        <AppButton label={unreadOnly ? 'عرض جميع المحادثات' : 'عرض غير المقروءة'} icon="mail-unread-outline"
+        <View style={styles.filters}>
+        <AppButton layout="compact" label={unreadOnly ? 'الكل' : 'غير المقروءة'} icon="mail-unread-outline"
           tone={unreadOnly ? 'primary' : 'secondary'} onPress={() => setUnreadOnly((current) => !current)} />
-        <AppButton label="رسائل الإدارة" tone="secondary" onPress={() => router.push('/market/admin-inbox')} />
-        <AppButton label="الدعم الفني" tone="secondary" onPress={() => router.push('/support')} />
+        <AppButton layout="compact" label="رسائل الإدارة" tone="secondary" onPress={() => router.push('/market/admin-inbox')} />
+        <AppButton layout="compact" label="الدعم الفني" tone="secondary" onPress={() => router.push('/support')} />
+        </View>
       </View>}
       ListEmptyComponent={online === false || query.isError
         ? <ErrorState title="تعذّر تحميل المحادثات" description="تحقق من الاتصال ثم أعد المحاولة."
@@ -78,14 +81,27 @@ function ConversationList({ userId }: { userId: string }) {
           <AppButton label="مسح البحث والفلاتر" tone="secondary" onPress={() => { setSearch(''); setUnreadOnly(false); }} />
         </View> : <AppText>لا توجد محادثات.</AppText>}
       renderItem={({ item }) => <Pressable accessibilityRole="link"
-        style={[styles.bubble, { backgroundColor: colors.surface }]}
+        style={[styles.inboxRow, { borderColor: colors.border }]}
         onPress={() => router.push({ pathname: '/market/conversation/[id]', params: { id: item.id, title: item.title } })}>
-        <AppText variant="label">{item.title || item.listing || 'محادثة'}</AppText>
-        {item.listing && <AppText variant="caption">{item.listing}</AppText>}
-        {item.preview && <AppText color={colors.muted} numberOfLines={2}>{item.preview}</AppText>}
-        {item.unread > 0 && <AppText variant="caption" color={colors.selected}>غير مقروءة · {item.unread}</AppText>}
-        {item.pinned && <AppText variant="caption">مثبتة</AppText>}
-        {item.muted && <AppText variant="caption">مكتومة</AppText>}
+        <View style={[styles.avatar, { backgroundColor: colors.tint }]}>
+          <AppText variant="label" color={colors.selected}>{(item.title || item.listing || 'م').trim().slice(0, 1)}</AppText>
+        </View>
+        <View style={styles.threadTitle}>
+          <AppText variant="label" numberOfLines={1}>{item.title || item.listing || 'محادثة'}</AppText>
+          {item.listing && <AppText variant="caption" color={colors.muted} numberOfLines={1}>{item.listing}</AppText>}
+          {item.preview && <AppText variant="caption" color={colors.muted} numberOfLines={1}>{item.preview}</AppText>}
+        </View>
+        <View style={styles.inboxMeta}>
+          {item.updatedAt != null && <AppText variant="caption" color={colors.muted}>
+            {new Date(item.updatedAt).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' })}
+          </AppText>}
+          <View style={styles.inboxFlags}>
+            {item.pinned && <View accessible accessibilityLabel="مثبتة"><AppIcon name="pin-outline" size={14} color={colors.muted} /></View>}
+            {item.muted && <View accessible accessibilityLabel="مكتومة"><AppIcon name="notifications-off-outline" size={14} color={colors.muted} /></View>}
+            {item.unread > 0 && <AppText variant="caption" color={colors.selected}
+              accessibilityLabel={`غير مقروءة · ${item.unread}`}>{item.unread}</AppText>}
+          </View>
+        </View>
       </Pressable>} />
   </SafeAreaView>;
 }
@@ -330,12 +346,10 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
           <AppText variant="caption">إزالة</AppText>
         </Pressable>)}
       </View>
-      <AppInput label="الرسالة" value={draft} onChangeText={setDraft} multiline maxLength={1600} editable={!waiting} />
-      <AppButton label="إرفاق صور" icon="attach-outline" tone="secondary" loading={picking}
-        disabled={waiting || attachments.length >= 5} onPress={() => void pickAttachments()} />
-      <AppButton label="إرسال" icon="send-outline" loading={waiting}
-        disabled={online === false || picking || (!draft.trim() && !attachments.length) || query.isError}
-        onPress={() => void send()} />
+      <MessageComposer text={draft} onChange={setDraft} maxLength={1600} sending={waiting} picking={picking}
+        attachmentsDisabled={attachments.length >= 5} attach={() => void pickAttachments()}
+        sendDisabled={online === false || (!draft.trim() && !attachments.length) || query.isError}
+        send={() => void send()} />
       </>}
     </View>
     {sale && <AppModal open title="إتمام البيع" onClose={() => { if (!working) { setSale(null); setFailure(''); } }}>
@@ -398,6 +412,11 @@ function AttachmentPreview({ conversationId, filename, userId, close }: {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { gap: space.sm, padding: space.lg },
+  filters: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  inboxRow: { direction: 'rtl', flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, minHeight: 64, borderBottomWidth: StyleSheet.hairlineWidth },
+  avatar: { width: 40, height: 40, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center' },
+  inboxMeta: { alignItems: 'flex-end', gap: space.xs },
+  inboxFlags: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   threadHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   threadTitle: { flex: 1 },
   threadIcon: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
