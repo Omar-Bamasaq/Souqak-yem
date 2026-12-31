@@ -164,7 +164,7 @@ export function ResultsScreen({ tab = false }: { tab?: boolean }) {
             onPress={openFilters} /></View>
           {tab && <AppButton layout="icon" label="الأقسام" tone="secondary" icon="grid-outline"
             onPress={() => router.push('/market/categories')} />}
-          <View style={styles.flex}><AppOptionPicker label="الترتيب" options={searchSorts} value={filters.sort}
+          <View style={styles.flex}><AppOptionPicker inline label="الترتيب" options={searchSorts} value={filters.sort}
             change={(value) => select('sort', value)} /></View>
         </View>
         <View style={styles.searchControls}>

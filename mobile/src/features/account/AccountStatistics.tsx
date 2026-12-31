@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { api } from '../../api/api';
@@ -19,8 +20,7 @@ export function AccountStatistics() {
     queryFn: ({ signal }) => session.read((token) => api.accountStatistics(token, signal)) });
   const { ads, orders, wallet, followers, currencyTotals } = query.data ?? {};
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">الإحصائيات</AppText>
+    <AppSubpageHeading fallback="/account" title="الإحصائيات" />
     {!id ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض إحصائيات الحساب.</AppText> :
       query.isPending ? <LoadingState /> : query.isError ? <ErrorState title="تعذّر تحميل إحصائيات الحساب" description="تحقق من الاتصال وحاول مرة أخرى." onRetry={() => void query.refetch()} /> : <>
         <AppCard>

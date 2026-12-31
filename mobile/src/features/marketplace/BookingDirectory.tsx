@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -67,8 +68,7 @@ export function BookingDirectory() {
   }
   const service = listings.data?.find((item) => item.id === selected?.id) ?? selected;
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-    <AppText variant="title" accessibilityRole="header">دليل الخدمات والحجوزات</AppText>
+    <AppSubpageHeading fallback="/" title="دليل الخدمات والحجوزات" />
     <AppButton label="أضف خدمتك" onPress={() => userId ? setOpen(true) : router.push('/account')} />
     {userId && <AppSegmented label="عرض الخدمات والحجوزات" value={view} onChange={setView} options={[
       { value: 'directory', label: 'دليل الخدمات' }, { value: 'requests', label: 'طلباتي' },

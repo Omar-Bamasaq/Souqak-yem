@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -86,8 +87,7 @@ export function RegisterStore() {
   }
   const ready = !!plan && !!selected.length && !!(rejected?.name || form.storeName.trim()) && !!(rejected?.slug || form.slug.trim()) && !!(rejected?.activityKey || form.activityKey) && !!form.notificationEmail.trim() && (!!form.cityId || !!form.customCityName.trim()) && (Number(plan.price) <= 0 || !!receipt);
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">{type === 'store' ? 'تسجيل متجر' : 'تسجيل أسرة منتجة'}</AppText>
+    <AppSubpageHeading fallback="/account" title={type === 'store' ? 'تسجيل متجر' : 'تسجيل أسرة منتجة'} />
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : !enabled ? <AppText>يلزم الاتصال لتسجيل النشاط.</AppText> :
       owner.isPending || options.isPending ? <LoadingState /> : owner.isError || options.isError ? <ErrorState title="تعذر تحميل بيانات التسجيل" description="حاول مرة أخرى." onRetry={() => void Promise.all([owner.refetch(), options.refetch()])} /> :
         owner.data && !rejected ? <AppButton label="متابعة النشاط الحالي" onPress={() => router.replace({ pathname: '/market/my-store', params: { type } })} /> : <>

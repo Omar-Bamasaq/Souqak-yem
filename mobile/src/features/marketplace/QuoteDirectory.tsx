@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -94,8 +95,7 @@ export function QuoteDirectory() {
     finally { pending.current = false; setWorking(false); }
   }
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-    <AppText variant="title">تسعيرة</AppText>
+    <AppSubpageHeading fallback="/" title="تسعيرة" />
     <AppSegmented label="عرض الطلبات" value={scope} options={[
       { value: 'public', label: 'الطلبات العامة' }, { value: 'own', label: 'طلباتي' }, { value: 'offers', label: 'عروضي' },
     ]} onChange={(value) => {

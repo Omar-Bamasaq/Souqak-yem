@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -31,8 +32,7 @@ export function StoreSettingsScreen() {
   const { state } = useAuth();
   const router = useRouter();
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/my-store')} />
-    <AppText variant="title">إعدادات النشاط</AppText>
+    <AppSubpageHeading fallback="/market/my-store" title="إعدادات النشاط" />
     {state.kind === 'checking' ? <LoadingState /> : state.kind === 'authenticated' && (type === 'store' || type === 'family-production')
       ? <SettingsLoader key={state.user.id + type} userId={state.user.id} type={type} />
       : <AppText>يلزم تسجيل الدخول بحساب صاحب النشاط.</AppText>}

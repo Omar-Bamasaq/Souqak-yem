@@ -8,6 +8,7 @@ import type { DirectoryType, DirectoryView } from '../../api/marketplace';
 import { AppCard } from '../../components/AppCard';
 import { Badge } from '../../components/Badge';
 import { AppButton } from '../../components/AppButton';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { AppSegmented } from '../../components/AppSegmented';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppText } from '../../components/AppText';
@@ -59,14 +60,9 @@ export function StoreDirectoryScreen() {
           {!!item.item.description && <AppText numberOfLines={2}>{item.item.description}</AppText>}
         </AppCard>}
       ListHeaderComponent={<View style={styles.group}>
-        <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/stores')} />
-        <AppCard style={{ backgroundColor: colors.tint, borderColor: colors.tint }}>
-          <Badge label={type === 'store' ? 'المتاجر' : 'الأسر المنتجة'} />
-          <AppText variant="title" accessibilityRole="header">{type === 'store' ? 'متاجر سوقك' : 'الأسر المنتجة'}</AppText>
-          <AppText color={colors.muted}>{type === 'store' ? 'تصفّح المتاجر ومنتجاتها وعروضها.' : 'اكتشف منتجات الأسر وتصفّح مشاريعها.'}</AppText>
-          <AppButton label={type === 'store' ? 'تسجيل متجر' : 'تسجيل أسرة منتجة'} icon="add-outline"
-            onPress={() => router.push({ pathname: '/market/register-store', params: { type } })} />
-        </AppCard>
+        <AppSubpageHeading fallback="/market/stores" title={type === 'store' ? 'متاجر سوقك' : 'الأسر المنتجة'} />
+        <AppButton layout="compact" label={type === 'store' ? 'تسجيل متجر' : 'تسجيل أسرة منتجة'} icon="add-outline"
+          onPress={() => router.push({ pathname: '/market/register-store', params: { type } })} />
         <AppSegmented label="نوع النشاط" value={type} onChange={chooseType} options={[
           { value: 'store', label: 'المتاجر' }, { value: 'family-production', label: 'الأسر المنتجة' },
         ]} />

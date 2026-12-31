@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -21,8 +22,7 @@ export function StoreCartScreen() {
   const { state } = useAuth();
   const router = useRouter();
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title" accessibilityRole="header">سلة المتجر</AppText>
+    <AppSubpageHeading fallback="/account" title="سلة المتجر" />
     {state.kind === 'checking' ? <LoadingState /> : state.kind === 'authenticated'
       ? <Cart key={state.user.id} userId={state.user.id} />
       : <AppButton label="سجّل الدخول لعرض السلة" onPress={() => router.push('/account')} />}

@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -33,8 +34,7 @@ export function StoreStudioScreen() {
   const router = useRouter();
   const { state } = useAuth();
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/my-store')} />
-    <AppText variant="title" accessibilityRole="header">استوديو المتجر</AppText>
+    <AppSubpageHeading fallback="/market/my-store" title="استوديو المتجر" />
     {state.kind === 'checking' ? <LoadingState /> : state.kind === 'authenticated' && isPublicId(id)
       ? <DraftLoader key={state.user.id + ':' + id} userId={state.user.id} id={id} slug={isPublicSlug(slug) ? slug : ''} type={type === 'family-production' ? type : 'store'} />
       : <AppText>سجّل الدخول بحساب صاحب النشاط.</AppText>}

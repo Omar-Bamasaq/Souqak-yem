@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -39,8 +40,7 @@ export function PlatformReviews() {
     finally { active.current = false; setBusy(false); }
   }
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">تقييمات سوقك</AppText>
+    <AppSubpageHeading fallback="/account" title="تقييمات سوقك" />
     {!enabled ? <AppText>يلزم الاتصال لعرض التقييمات وإرسالها.</AppText> : <>
       {stats.data ? <AppText>{amount(stats.data.average)} / 5 · {amount(stats.data.count)} تقييم</AppText> : null}
       {state.kind === 'authenticated' ? <AppCard>

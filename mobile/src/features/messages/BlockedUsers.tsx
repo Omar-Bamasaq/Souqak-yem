@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -15,8 +16,7 @@ export function BlockedUsersScreen() {
   const { state } = useAuth();
   const router = useRouter();
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title" accessibilityRole="header">المستخدمون المحظورون</AppText>
+    <AppSubpageHeading fallback="/account" title="المستخدمون المحظورون" />
     {state.kind === 'checking' ? <LoadingState /> : state.kind === 'authenticated'
       ? <BlockedUsers key={state.user.id} userId={state.user.id} /> : <AppText>سجّل الدخول لعرض المحظورين.</AppText>}
   </AppScreen>;

@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -99,8 +100,7 @@ export function SecureOrders() {
   const detail = useQuery({ queryKey: [...base, 'detail', selected], enabled: enabled && !!selected,
     queryFn: ({ signal }) => session.read((token) => api.secureOrder(selected, token, signal)) });
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">طلبات الشراء الآمن</AppText>
+    <AppSubpageHeading fallback="/account" title="طلبات الشراء الآمن" />
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لعرض الطلبات.</AppText> : <>
       <AppSegmented label="نوع الطلبات" value={side} onChange={setSide} options={[
         { value: 'buyer', label: 'مشترياتي' }, { value: 'seller', label: 'مبيعاتي' },

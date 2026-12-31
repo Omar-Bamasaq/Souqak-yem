@@ -8,6 +8,7 @@ import { isPublicSlug, type Ad, type decodeStoreDetail } from '../../api/marketp
 import { AppCard } from '../../components/AppCard';
 import { Badge } from '../../components/Badge';
 import { AppButton } from '../../components/AppButton';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { AppInput } from '../../components/AppInput';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
@@ -28,7 +29,6 @@ const key = ['public', api.origin, 'storefront'] as const;
 
 export function StorefrontScreen() {
   const { slug } = useLocalSearchParams<{ slug?: string }>();
-  const router = useRouter();
   const focused = useScreenFocused();
   const valid = isPublicSlug(slug);
   const { online } = useDataState();
@@ -37,7 +37,7 @@ export function StorefrontScreen() {
   if (store.data) return <Catalog key={store.data.store.id} root={store.data}
     updatedAt={store.dataUpdatedAt} refreshStore={() => { void store.refetch(); }} storeFailed={store.isError} />;
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/stores')} />
+    <AppSubpageHeading title="واجهة النشاط" fallback="/market/stores" />
     {!valid || store.isError || online === false
       ? <ErrorState title="المتجر غير متاح" description="تحقق من الاتصال أو حاول فتح المتجر مرة أخرى."
         onRetry={valid && online !== false ? () => void store.refetch() : undefined} />
@@ -107,7 +107,7 @@ function Catalog({ root, updatedAt, refreshStore, storeFailed }: {
       onRefresh={() => { if (online !== false) { refreshStore(); void catalog.refetch(); } }}
       onEndReached={() => { if (catalog.hasNextPage && !catalog.isFetching && !storeFailed && online !== false) void catalog.fetchNextPage(); }}
       ListHeaderComponent={<View style={styles.header}>
-        <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/stores')} />
+        <AppSubpageHeading title={store.name} fallback="/market/stores" />
         <View style={[styles.cover, template === 'editorial' && styles.editorialCover, template === 'hearth' && styles.hearthCover]}>
           <MarketImage image={root.cover || store.image} full />
         </View>

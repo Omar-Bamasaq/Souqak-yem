@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -41,8 +42,7 @@ export function AuctionEditor() {
   const existing = useQuery({ queryKey: ['private', 'native', user, 'auction-editor', id], enabled: !!id && !!user && online !== false,
     queryFn: ({ signal }) => session.read((token) => api.ownAuction(id!, token, signal)) });
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/my-auctions')} />
-    <AppText variant="title">{id ? 'تعديل المزاد' : 'إنشاء مزاد'}</AppText>
+    <AppSubpageHeading fallback="/market/my-auctions" title={id ? 'تعديل المزاد' : 'إنشاء مزاد'} />
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : online === false ? <AppText>يلزم الاتصال لحفظ المزاد.</AppText> :
       id && existing.isPending ? <LoadingState /> : existing.isError ? <ErrorState title="تعذر فتح المزاد" description="حاول مرة أخرى." onRetry={() => void existing.refetch()} /> :
         <AuctionForm key={id ?? 'new'} initial={existing.data} user={user} />}

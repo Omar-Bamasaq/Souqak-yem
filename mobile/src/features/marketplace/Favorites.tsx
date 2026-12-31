@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef } from 'react';
@@ -66,8 +67,7 @@ export function FavoritesScreen() {
     <FlatList data={query.data ?? []} keyExtractor={(ad) => ad.id} contentContainerStyle={styles.content}
       onRefresh={() => { if (online !== false) void query.refetch(); }} refreshing={query.isRefetching}
       ListHeaderComponent={<>
-        <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-        <AppText accessibilityRole="header" variant="title">المفضلة</AppText>
+        <AppSubpageHeading fallback="/account" title="المفضلة" />
       </>}
       renderItem={({ item }) => <AdCard ad={item} fresh={online !== false && !query.isError && now - query.dataUpdatedAt <= freshness} />}
       ListEmptyComponent={online === false || query.isError

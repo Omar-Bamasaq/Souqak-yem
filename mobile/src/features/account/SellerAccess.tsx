@@ -71,8 +71,7 @@ export function SellerVerification() {
   }
   const ready = ['fullName', 'idNumber', 'dateOfBirth', 'country', 'phone'].every((key) => form[key]?.trim()) && !!files.idFrontImage;
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title">توثيق البائع</AppText>
+    <AppSubpageHeading fallback="/account" title="توثيق البائع" />
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : !available ? <AppText>يلزم الاتصال لإرسال طلب التوثيق.</AppText> : <>
       {history.isPending ? <LoadingState /> : history.isError ? <ErrorState title="تعذر تحميل الطلبات" description="حاول مرة أخرى." onRetry={() => void history.refetch()} /> : null}
       {history.data?.map((row) => <AppCard key={label(row._id)}><AppText>{statusLabel(row.status)} · {label(row.createdAt).slice(0, 10)}</AppText><AppText>{label(row.rejectionReason)}</AppText></AppCard>)}

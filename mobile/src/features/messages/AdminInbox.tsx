@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -16,8 +17,7 @@ export function AdminInboxScreen() {
   const { state } = useAuth();
   const router = useRouter();
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/messages')} />
-    <AppText variant="title" accessibilityRole="header">رسائل الإدارة</AppText>
+    <AppSubpageHeading fallback="/messages" title="رسائل الإدارة" />
     {state.kind === 'checking' ? <LoadingState /> : state.kind === 'authenticated'
       ? <Inbox key={state.user.id} userId={state.user.id} /> : <AppText>سجّل الدخول لعرض الرسائل.</AppText>}
   </AppScreen>;

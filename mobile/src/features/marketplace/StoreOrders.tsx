@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -32,8 +33,7 @@ export function StoreOrdersScreen() {
   const router = useRouter();
   const activity = type === 'store' || type === 'family-production' ? type : null;
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/market/my-store')} />
-    <AppText variant="title" accessibilityRole="header">{id ? 'تفاصيل الطلب' : 'الطلبات'}</AppText>
+    <AppSubpageHeading fallback="/market/my-store" title={id ? 'تفاصيل الطلب' : 'الطلبات'} />
     {state.kind === 'checking' ? <LoadingState /> : state.kind === 'authenticated' && activity
       ? isPublicId(id) ? <OrderDetail key={state.user.id + id} userId={state.user.id} type={activity} id={id} />
         : !id ? <OrderList key={state.user.id + activity} userId={state.user.id} type={activity}

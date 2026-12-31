@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { FlatList, StyleSheet, View } from 'react-native';
@@ -38,8 +39,7 @@ export function TagScreen() {
     <FlatList data={items} keyExtractor={(ad) => ad.id} contentContainerStyle={styles.content}
       renderItem={({ item }) => <AdCard ad={item} horizontal fresh={fresh} />}
       ListHeaderComponent={<View style={styles.content}>
-        <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-        <AppText variant="title" accessibilityRole="header">{tag.data ? '#' + tag.data.name : 'الوسم'}</AppText>
+        <AppSubpageHeading fallback="/" title={tag.data ? '#' + tag.data.name : 'الوسم'} />
         {!!tag.data?.description && <AppText>{tag.data.description}</AppText>}
       </View>}
       ListEmptyComponent={!valid || online === false || tag.isError || ads.isError

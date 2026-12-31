@@ -1,3 +1,4 @@
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -47,8 +48,7 @@ export function MyAuctions() {
     Alert.alert(title, 'هل تريد المتابعة؟', [{ text: 'رجوع', style: 'cancel' }, { text: 'تأكيد', onPress: () => void mutate(id, action) }]);
   }
   return <AppScreen standalone>
-    <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-    <AppText variant="title" accessibilityRole="header">مزاداتي</AppText>
+    <AppSubpageHeading fallback="/account" title="مزاداتي" />
     {!user ? <AppButton label="تسجيل الدخول" onPress={() => router.push('/account')} /> : !enabled ? <AppText>يلزم الاتصال ببيانات المزادات.</AppText> : <>
       {message ? <AppText accessibilityRole="alert">{message}</AppText> : null}
       <AppButton label="إنشاء مزاد" onPress={() => router.push('/market/auction-editor')} />

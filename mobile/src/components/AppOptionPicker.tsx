@@ -8,15 +8,15 @@ import { AppText } from './AppText';
 
 export type Option = { id: string; name: string };
 
-export function AppOptionPicker({ label, options, value, change, disabled, allowEmpty = true }: {
-  label: string; options: readonly Option[]; value?: string; change: (value: string) => void; disabled?: boolean;
+export function AppOptionPicker({ label, options, value, change, disabled, allowEmpty = true, inline = false }: {
+  label: string; options: readonly Option[]; value?: string; change: (value: string) => void; disabled?: boolean; inline?: boolean;
   allowEmpty?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { colors } = useAppTheme();
   const selectedName = options.find(({ id }) => id === value)?.name;
   return <View style={styles.field}>
-    <AppText variant="label" accessible={false}>{label}</AppText>
+    {!inline && <AppText variant="label" accessible={false}>{label}</AppText>}
     <Pressable accessibilityRole="button" accessibilityLabel={label}
       accessibilityValue={selectedName ? { text: selectedName } : undefined}
       accessibilityState={{ disabled: !!disabled, expanded: open }} disabled={disabled}
@@ -24,7 +24,7 @@ export function AppOptionPicker({ label, options, value, change, disabled, allow
         backgroundColor: pressed ? colors.pressed : colors.surface, borderColor: colors.inputBorder,
         opacity: disabled ? 0.6 : 1,
       }]} onPress={() => setOpen(true)}>
-      <AppText color={selectedName ? colors.text : colors.muted} style={styles.text}>{selectedName ?? 'اختر'}</AppText>
+      <AppText color={selectedName ? colors.text : colors.muted} style={styles.text}>{selectedName ?? (inline ? label : 'اختر')}</AppText>
       <AppIcon name="chevron-down" size={18} color={colors.muted} />
     </Pressable>
     {open && <AppModal open sheet title={label} onClose={() => setOpen(false)}>
