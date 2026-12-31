@@ -63,7 +63,7 @@ export function AdReportForm({ id, seller, closeConversationReport }: {
   };
 
   return <>
-    {!closeConversationReport && <AppButton label={title} icon="flag-outline" tone="secondary" onPress={() => {
+    {!closeConversationReport && <AppButton layout="compact" label={title} icon="flag-outline" tone="secondary" onPress={() => {
       if (state.kind !== 'authenticated') { router.push('/account'); return; }
       setOpen(true);
     }} />}

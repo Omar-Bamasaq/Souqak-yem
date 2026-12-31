@@ -36,7 +36,7 @@ export function FavoriteButton({ adId }: { adId: string }) {
   });
   if (status.isError && userId) return <AppButton label="إعادة تحميل حالة المفضلة" tone="secondary"
     disabled={online === false} onPress={() => void status.refetch()} />;
-  return <AppButton label={status.data ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
+  return <AppButton layout="compact" label={status.data ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
     icon={status.data ? 'heart' : 'heart-outline'} tone="secondary"
     disabled={online === false || (!!userId && status.data === undefined)} loading={toggle.isPending}
     onPress={() => {

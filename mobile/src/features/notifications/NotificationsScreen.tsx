@@ -8,6 +8,7 @@ import type { decodeNotification } from '../../api/notifications';
 import { useAuth } from '../../auth/AuthProvider';
 import { Badge } from '../../components/Badge';
 import { AppButton } from '../../components/AppButton';
+import { AppNavRow } from '../../components/AppNavRow';
 import { AppIcon } from '../../components/AppIcon';
 import { AppModal } from '../../components/AppModal';
 import { AppScreen } from '../../components/AppScreen';
@@ -23,7 +24,7 @@ type Item = ReturnType<typeof decodeNotification>;
 type Operation = Parameters<typeof api.notificationAction>[0];
 const key = (userId: string | null) => ['private', 'native', userId, 'notifications'] as const;
 
-export function NotificationEntry() {
+export function NotificationEntry({ row = false }: { row?: boolean }) {
   const router = useRouter();
   const { state, session } = useAuth();
   const { online } = useDataState();
@@ -33,8 +34,10 @@ export function NotificationEntry() {
     queryKey: [...key(userId), 'unread'], enabled: !!userId && focused && online !== false,
     queryFn: ({ signal }) => session.read((token) => api.notificationUnreadCount(token, signal)),
   });
-  return <AppButton label={unread.data ? 'الإشعارات · ' + unread.data : 'الإشعارات'} icon="notifications-outline"
-    tone="secondary" onPress={() => router.push('/market/notifications')} />;
+  const label = unread.data ? 'الإشعارات · ' + unread.data : 'الإشعارات';
+  const onPress = () => router.push('/market/notifications');
+  return row ? <AppNavRow label={label} icon="notifications-outline" onPress={onPress} />
+    : <AppButton label={label} icon="notifications-outline" tone="secondary" onPress={onPress} />;
 }
 
 export function NotificationsScreen() {

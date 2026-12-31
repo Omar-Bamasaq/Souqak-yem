@@ -144,7 +144,7 @@ export function OpenListingConversation({ adId, sellerId, sellerName }: {
   }
 
   return <>
-    <AppButton label="مراسلة البائع" icon="chatbubble-outline" tone="secondary"
+    <AppButton layout="compact" label="مراسلة البائع" icon="chatbubble-outline" tone="secondary"
       disabled={online === false} loading={waiting} onPress={() => void open()} />
     {failure && <AppText accessibilityRole="alert">{failure}</AppText>}
   </>;
@@ -311,15 +311,23 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
       </View>
       {details.isError && !details.data && <ErrorState title="تعذّر تحميل خيارات المحادثة"
         description="أعد المحاولة للوصول إلى إجراءات المحادثة." onRetry={online === false ? undefined : () => void details.refetch()} />}
-      {details.data?.canCloseSale && <AppButton label="إتمام البيع" icon="checkmark-circle-outline"
+      {details.data?.adId && <View style={[styles.listingContext, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <AppText variant="label" style={styles.threadTitle} numberOfLines={2}>{details.data.listing || 'الإعلان المرتبط'}</AppText>
+        <AppButton layout="compact" label="عرض الإعلان" tone="secondary" onPress={() => {
+          const adId = details.data?.adId;
+          if (adId) router.push({ pathname: '/market/ad/[id]', params: { id: adId } });
+        }} />
+      </View>}
+      {details.data?.canCloseSale && <AppButton layout="compact" label="إتمام البيع" icon="checkmark-circle-outline"
         disabled={online === false || waiting} onPress={openSale} />}
     </View>
     <FlatList inverted data={query.data?.slice().reverse() ?? []} keyExtractor={(item) => item.id}
-      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      contentContainerStyle={[styles.content, !query.data?.length && styles.emptyThread]}
       ListEmptyComponent={online === false || query.isError
         ? <ErrorState title="تعذّر تحميل الرسائل" description="تحقق من الاتصال ثم أعد المحاولة."
           onRetry={online === false ? undefined : () => void query.refetch()} />
-        : query.isPending ? <LoadingState /> : <AppText>لا توجد رسائل في هذه المحادثة.</AppText>}
+        : query.isPending ? <LoadingState /> : <AppText color={colors.muted} style={styles.emptyCopy}>لا توجد رسائل في هذه المحادثة.</AppText>}
       renderItem={({ item }) => {
         const own = item.sender === userId;
         return <View style={[styles.bubble, { alignSelf: own ? 'flex-start' : 'flex-end',
@@ -331,7 +339,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
             {new Date(item.at).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' })}
             {own && item.read ? ' · مقروءة' : ''}
           </AppText>
-          <AppButton label="إخفاء الرسالة" tone="secondary" disabled={online === false || waiting}
+          <AppButton layout="compact" label="إخفاء الرسالة" tone="secondary" disabled={online === false || waiting}
             onPress={() => setHiddenMessage(item.id)} />
         </View>;
       }} />
@@ -376,12 +384,10 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
         }} />}
       {counterpart && <AppButton label="الإبلاغ عن المستخدم" tone="secondary" disabled={working}
         onPress={() => { setOptions(false); setReport({ id: counterpart, seller: true }); }} />}
-      {details.data.adId && <>
-        <AppButton label="عرض الإعلان" tone="secondary" disabled={working}
-          onPress={() => { const adId = details.data?.adId; if (adId) { setOptions(false); router.push('/market/ad/' + adId); } }} />
+      {details.data.adId &&
         <AppButton label="الإبلاغ عن الإعلان" tone="secondary" disabled={working}
           onPress={() => { const adId = details.data?.adId; if (adId) { setOptions(false); setReport({ id: adId, seller: false }); } }} />
-      </>}
+      }
       <AppButton label="إخفاء المحادثة من قائمتي" tone="secondary" disabled={working} onPress={() => void act('hide')} />
     </AppModal>}
     {report && <AdReportForm id={report.id} seller={report.seller} closeConversationReport={() => setReport(null)} />}
@@ -417,7 +423,11 @@ const styles = StyleSheet.create({
   avatar: { width: 40, height: 40, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center' },
   inboxMeta: { alignItems: 'flex-end', gap: space.xs },
   inboxFlags: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  threadHeader: { direction: 'rtl', flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  listingContext: { direction: 'rtl', flexDirection: 'row', alignItems: 'center', gap: space.sm,
+    paddingHorizontal: space.sm, borderWidth: 1, borderRadius: radius.control },
+  emptyThread: { flexGrow: 1, justifyContent: 'center' },
+  emptyCopy: { textAlign: 'center' },
   threadTitle: { flex: 1 },
   threadIcon: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   bubble: { gap: space.xs, padding: space.md, borderRadius: radius.card },

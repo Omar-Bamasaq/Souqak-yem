@@ -10,6 +10,7 @@ import { AppCard } from '../src/components/AppCard';
 import { MessageComposer } from '../src/components/MessageComposer';
 import { AppModal } from '../src/components/AppModal';
 import { AppScreen } from '../src/components/AppScreen';
+import { AppSubpageHeading } from '../src/components/AppSubpageHeading';
 import { AppText } from '../src/components/AppText';
 import { LoadingState } from '../src/components/ScreenStates';
 import { useAppTheme } from '../src/design/theme';
@@ -52,9 +53,8 @@ function SupportConversation({ userId }: { userId: string }) {
   }
 
   return (
-    <AppScreen>
-      <AppText variant="title" accessibilityRole="header">الدعم الفني</AppText>
-      <AppButton label="الأسئلة الشائعة" icon="help-circle-outline" tone="secondary" onPress={() => setShowFaqs(true)} />
+    <AppScreen compact header={<AppSubpageHeading title="الدعم الفني" fallback="/messages" />}>
+      <AppButton layout="compact" label="الأسئلة الشائعة" icon="help-circle-outline" tone="secondary" onPress={() => setShowFaqs(true)} />
       {showFaqs && <AppModal open title="الأسئلة الشائعة" onClose={() => setShowFaqs(false)}>
         {faqs.isPending && <LoadingState />}
         {faqs.isSuccess && !faqs.data.length && <AppText>لا توجد أسئلة شائعة حاليًا.</AppText>}

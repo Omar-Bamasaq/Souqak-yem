@@ -167,12 +167,12 @@ export function ResultsScreen() {
           </View>)}
         </View>
         {(activeFilters.length > 0 || category || featured) && <View style={styles.catalog}>
-          {category && <AppButton label="إزالة القسم" tone="secondary" icon="close-outline" onPress={() => remove('category')} />}
-          {featured && <AppButton label="إزالة المميزة فقط" tone="secondary" icon="close-outline" onPress={() => remove('featured')} />}
+          {category && <AppButton layout="compact" label="إزالة القسم" tone="secondary" icon="close-outline" onPress={() => remove('category')} />}
+          {featured && <AppButton layout="compact" label="إزالة المميزة فقط" tone="secondary" icon="close-outline" onPress={() => remove('featured')} />}
           {activeFilters.map(([name, value]) =>
             <AppButton key={name} label={`إزالة ${clearLabels[name] ?? 'خاصية الفئة'}${name === 'minPrice' || name === 'maxPrice' || name.startsWith('attr_') ? ' · ' + value : ''}`}
-              tone="secondary" icon="close-outline" onPress={() => remove(name)} />)}
-          <AppButton label="مسح الفلاتر" tone="secondary"
+              layout="compact" tone="secondary" icon="close-outline" onPress={() => remove(name)} />)}
+          <AppButton layout="compact" label="مسح الفلاتر" tone="secondary"
             onPress={() => update({}, { clearCategory: true, clearFeatured: true })} />
         </View>}
       </>}
@@ -349,17 +349,19 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
             </AppText>}
           </View>
         </View> : null}
-        {result.data.sellerStoreSlug && <AppButton label="زيارة المتجر" tone="secondary" icon="storefront-outline"
+        <View style={styles.detailBadges}>
+        {result.data.sellerStoreSlug && <AppButton layout="compact" label="زيارة المتجر" tone="secondary" icon="storefront-outline"
           onPress={() => router.push({ pathname: '/market/store/[slug]', params: { slug: result.data.sellerStoreSlug! } })} />}
-        {!result.data.sellerStoreSlug && result.data.sellerId && <AppButton label="ملف البائع" tone="secondary" icon="person-outline"
+        {!result.data.sellerStoreSlug && result.data.sellerId && <AppButton layout="compact" label="ملف البائع" tone="secondary" icon="person-outline"
           onPress={() => router.push({ pathname: '/market/seller/[id]', params: { id: result.data.sellerId! } })} />}
         {fresh && !result.data.sold && result.data.status === 'approved' && result.data.adType === 'sell' && <OpenListingConversation key={value + '-conversation'}
           adId={value} sellerId={result.data.sellerId} sellerName={result.data.sellerName} />}
+        </View>
           {fresh && <ListingContacts ad={result.data} />}
         </AppCard>
         {fresh && <AppCard style={styles.detailCard}>
           <View style={styles.detailBadges}>
-        {ownAd && !result.data.sold && <AppButton label={result.data.detailStoreType ? 'تعديل المنتج' : 'تعديل الإعلان'}
+        {ownAd && !result.data.sold && <AppButton layout="compact" label={result.data.detailStoreType ? 'تعديل المنتج' : 'تعديل الإعلان'}
           tone="secondary" icon="create-outline" onPress={() => {
             const type = result.data.detailStoreType;
             if (type) router.push({ pathname: '/market/store-product', params: { id: value, type } });
@@ -367,7 +369,7 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
           }} />}
         {fresh && <FavoriteButton key={value} adId={value} />}
         {fresh && result.data.status === 'approved' && <AdReport key={value + '-report'} id={value} />}
-        {fresh && <AppButton label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
+        {fresh && <AppButton layout="compact" label="مشاركة الإعلان" tone="secondary" icon="share-social-outline" onPress={() => {
           const message = data.title + '\nhttps://souqak-yem.com/ad/' + encodeURIComponent(value);
           void Share.share({ title: data.title, message }).catch(() => Alert.alert('تعذرت مشاركة الإعلان'));
         }} />}
@@ -379,13 +381,15 @@ export function DetailScreen({ kind }: { kind: 'ad' | 'auction' }) {
         </AppCard> : null}
         <AppCard>
           <AppText variant="subtitle" accessibilityRole="header">القسم ومعلومات الإعلان</AppText>
-        {result.data.categories.map((category, index, trail) => <AppButton key={category.id} label={category.name}
+        <View style={styles.detailBadges}>
+        {result.data.categories.map((category, index, trail) => <AppButton layout="compact" key={category.id} label={category.name}
           tone="secondary" onPress={() => router.push({
             pathname: '/market/results',
             params: { category: trail[0].id, title: category.name, subCategoryId: index > 0 ? category.id : undefined },
           })} />)}
-        {result.data.tags.map((tag) => <AppButton key={tag} label={'#' + tag} tone="secondary"
+        {result.data.tags.map((tag) => <AppButton layout="compact" key={tag} label={'#' + tag} tone="secondary"
           onPress={() => router.push({ pathname: '/market/tag/[key]', params: { key: tag } })} />)}
+        </View>
         {result.data.publishedAt !== null && <AppText color={colors.muted}>
           نُشر في {new Date(result.data.publishedAt).toLocaleDateString('ar')}
         </AppText>}
