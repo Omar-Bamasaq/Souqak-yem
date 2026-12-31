@@ -8,8 +8,11 @@ export function decodeNotification(value: unknown) {
       typeof record.body !== 'string' || typeof record.isRead !== 'boolean') throw new Error('Invalid notification');
   return {
     id: record._id, title: record.title, body: record.body, read: record.isRead,
+    type: typeof record.type === 'string' ? record.type : null,
     conversationId: isPublicId(data?.conversationId) ? data.conversationId : null,
     adId: isPublicId(data?.adId) ? data.adId : null,
+    orderId: isPublicId(data?.orderId) ? data.orderId : null,
+    storeType: data?.storeType === 'family-production' ? 'family-production' : 'store',
     created: typeof record.createdAt === 'string' && Number.isFinite(Date.parse(record.createdAt))
       ? record.createdAt : null,
   };

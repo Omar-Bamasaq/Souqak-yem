@@ -103,6 +103,16 @@ function NotificationList({ userId }: { userId: string }) {
     if (!item.read && online !== false) void act('read', item.id);
     if (item.conversationId) {
       router.push({ pathname: '/market/conversation/[id]', params: { id: item.conversationId } });
+    } else if (item.type === 'admin_message') {
+      router.push('/messages');
+    } else if (item.type === 'order' && item.orderId) {
+      router.push({ pathname: '/market/secure-orders', params: { order: item.orderId } });
+    } else if (item.type === 'store_order') {
+      router.push({ pathname: '/market/store-orders', params: { type: item.storeType } });
+    } else if (item.type === 'wallet') {
+      router.push('/market/wallet');
+    } else if (item.type === 'wallet_service') {
+      router.push('/market/digital-services');
     } else if (item.adId) {
       router.push({ pathname: '/market/ad/[id]', params: { id: item.adId } });
     }
