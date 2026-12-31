@@ -1,3 +1,4 @@
+import { currencyName } from '../../design/display-format';
 import { useQuery } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import * as SecureStore from 'expo-secure-store';
@@ -123,7 +124,7 @@ export function DigitalOrderForm({ service: initialService, userId, completed }:
       })}
     </>}
     {input('whatsappNumber', 'رقم واتساب')}{input('customerNotes', 'ملاحظات')}
-    {subtotal !== undefined && typeof fee === 'number' ? <AppText>السعر التقديري {amount(subtotal)} · الرسوم {amount(fee)} · الإجمالي {amount(subtotal + fee)} {currency}</AppText> : null}
+    {subtotal !== undefined && typeof fee === 'number' ? <AppText>السعر التقديري {amount(subtotal)} · الرسوم {amount(fee)} · الإجمالي {amount(subtotal + fee)} {currencyName(currency)}</AppText> : null}
     {error ? <AppText accessibilityRole="alert">{error}</AppText> : null}
     {service ? <AppButton label="حفظ المسودة" tone="secondary" disabled={working} onPress={() => void submit('save')} /> : null}
     <AppButton label="إرسال الطلب" disabled={!/^\d{9}$/.test(form.whatsappNumber) || (!service && !form.serviceName.trim())} loading={working} onPress={() => void submit('submit')} />

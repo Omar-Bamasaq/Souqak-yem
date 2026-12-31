@@ -1,6 +1,7 @@
 import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { displayNumber } from '../../design/display-format';
 import { useRef } from 'react';
 import { Alert, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +10,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
-import { ErrorState, LoadingState } from '../../components/ScreenStates';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { useAppTheme } from '../../design/theme';
 import { space } from '../../design/tokens';
@@ -58,6 +59,7 @@ export function FavoritesScreen() {
   const userId = state.kind === 'authenticated' ? state.user.id : null;
   const query = useQuery({ queryKey: favoritesKey(userId), enabled: !!userId && online !== false,
     queryFn: ({ signal }) => session.read((token) => api.favorites(token, signal)) });
+  if (state.kind === 'checking') return <AppScreen standalone><LoadingState /></AppScreen>;
   if (!userId) return <AppScreen standalone>
     <AppText>سجّل الدخول لعرض الإعلانات المفضلة.</AppText>
     <AppButton label="الحساب" onPress={() => router.replace('/account')} />
@@ -68,12 +70,16 @@ export function FavoritesScreen() {
       onRefresh={() => { if (online !== false) void query.refetch(); }} refreshing={query.isRefetching}
       ListHeaderComponent={<>
         <AppSubpageHeading fallback="/account" title="المفضلة" />
+        {!!query.data?.length && <AppText variant="caption" color={colors.muted}>{displayNumber(query.data.length)} إعلان محفوظ</AppText>}
       </>}
       renderItem={({ item }) => <AdCard ad={item} fresh={online !== false && !query.isError && now - query.dataUpdatedAt <= freshness} />}
       ListEmptyComponent={online === false || query.isError
         ? <ErrorState title="المفضلة غير متاحة" description="تحقق من الاتصال ثم أعد المحاولة."
           onRetry={online === false ? undefined : () => void query.refetch()} />
-        : query.isPending ? <LoadingState /> : <AppText>لا توجد إعلانات مفضلة.</AppText>} />
+        : query.isPending ? <LoadingState /> : <>
+          <EmptyState title="لا توجد إعلانات مفضلة" description="احفظ الإعلانات التي تهمك لتعود إليها هنا." icon="heart-outline" />
+          <AppButton layout="compact" label="تصفّح الإعلانات" icon="search-outline" onPress={() => router.push('/search')} />
+        </>} />
   </SafeAreaView>;
 }
 

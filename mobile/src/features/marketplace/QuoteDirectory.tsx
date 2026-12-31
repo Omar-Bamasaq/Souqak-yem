@@ -1,3 +1,4 @@
+import { currencyName } from '../../design/display-format';
 import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -155,7 +156,7 @@ export function QuoteDirectory() {
           <AppButton label="إلغاء الطلب" disabled={working} tone="secondary" onPress={() => change({ status: 'cancelled' }, 'إلغاء الطلب')} />
         </> : null}
         {offers.map((row) => <AppCard key={label(row._id)}>
-          <AppText>{name(row.userId)} · {amount(row.price)} {label(row.currency)}</AppText>
+          <AppText>{name(row.userId)} · {amount(row.price)} {currencyName(label(row.currency))}</AppText>
           <AppText>الكمية {amount(row.availableQuantity)} · التوصيل {amount(row.deliveryCost)}</AppText>
           <AppText>{label(row.notes)}</AppText>
           {row.validUntil ? <AppText>صالح حتى {label(row.validUntil).slice(0, 10)}</AppText> : null}
@@ -169,7 +170,7 @@ export function QuoteDirectory() {
         {item.status === 'open' && !item.isOwner ? userId ? sent || mine ? <AppText accessibilityRole="alert">تم إرسال عرضك.</AppText>
           : personalOffers.isError ? <ErrorState title="تعذر التحقق من عروضك" description="أعد تحميل عروضك قبل إرسال عرض جديد." onRetry={() => void personalOffers.refetch()} />
           : personalOffers.data === undefined ? <LoadingState /> : <>
-          <AppOptionPicker label="العملة" value={offer.currency} options={['YER_ADEN', 'YER_SANAA', 'SAR', 'USD'].map((id) => ({ id, name: id }))} change={(currency) => setOffer((current) => ({ ...current, currency }))} />
+          <AppOptionPicker label="العملة" value={offer.currency} options={['YER_ADEN', 'YER_SANAA', 'SAR', 'USD'].map((id) => ({ id, name: currencyName(id) }))} change={(currency) => setOffer((current) => ({ ...current, currency }))} />
           {([['price', 'السعر'], ['availableQuantity', 'الكمية المتاحة'], ['deliveryCost', 'تكلفة التوصيل'], ['validUntil', 'صالح حتى (YYYY-MM-DD)'], ['notes', 'ملاحظات']] as const).map(([key, title]) =>
             <AppInput key={key} label={title} value={offer[key]}
               keyboardType={key === 'price' || key === 'deliveryCost' ? 'decimal-pad' : key === 'availableQuantity' ? 'number-pad' : 'default'}

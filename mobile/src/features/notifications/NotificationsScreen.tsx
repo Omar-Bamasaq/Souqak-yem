@@ -1,4 +1,4 @@
-import { displayDate } from '../../design/display-format';
+import { displayDate, displayNumber } from '../../design/display-format';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -14,7 +14,7 @@ import { AppIcon } from '../../components/AppIcon';
 import { AppModal } from '../../components/AppModal';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
-import { ErrorState, LoadingState } from '../../components/ScreenStates';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
 import { useAppTheme } from '../../design/theme';
 import { radius, size, space } from '../../design/tokens';
@@ -35,7 +35,7 @@ export function NotificationEntry({ row = false }: { row?: boolean }) {
     queryKey: [...key(userId), 'unread'], enabled: !!userId && focused && online !== false,
     queryFn: ({ signal }) => session.read((token) => api.notificationUnreadCount(token, signal)),
   });
-  const label = unread.data ? 'الإشعارات · ' + unread.data : 'الإشعارات';
+  const label = unread.data ? 'الإشعارات · ' + displayNumber(unread.data) : 'الإشعارات';
   const onPress = () => router.push('/market/notifications');
   return row ? <AppNavRow label={label} icon="notifications-outline" onPress={onPress} />
     : <AppButton label={label} icon="notifications-outline" tone="secondary" onPress={onPress} />;
@@ -100,7 +100,7 @@ function NotificationList({ userId }: { userId: string }) {
   }
 
   async function open(item: Item) {
-    if (!item.read && online !== false && !await act('read', item.id)) return;
+    if (!item.read && online !== false) void act('read', item.id);
     if (item.conversationId) {
       router.push({ pathname: '/market/conversation/[id]', params: { id: item.conversationId } });
     } else if (item.adId) {
@@ -135,7 +135,7 @@ function NotificationList({ userId }: { userId: string }) {
       ListEmptyComponent={online === false || query.isError
         ? <ErrorState title="الإشعارات غير متاحة" description="تحقق من الاتصال ثم أعد المحاولة."
           onRetry={online === false ? undefined : () => void query.refetch()} />
-        : query.isPending ? <LoadingState /> : <AppText>لا توجد إشعارات.</AppText>}
+        : query.isPending ? <LoadingState /> : <EmptyState title="لا توجد إشعارات" description="ستظهر هنا تحديثات الرسائل والإعلانات والطلبات." icon="notifications-outline" />}
       renderItem={({ item }) => <View style={[styles.row, { backgroundColor: item.read ? colors.surface : colors.tint }]}>
         <Pressable accessibilityRole="button" onPress={() => void open(item)} style={styles.copy}>
           {!item.read && <Badge label="غير مقروء" />}
@@ -152,13 +152,13 @@ function NotificationList({ userId }: { userId: string }) {
       onClose={() => setMenu(null)}>
       {online === false && <AppText>أعد الاتصال لتحديث الإشعارات.</AppText>}
       {menu === 'all' ? <>
-        <AppButton label="تحديد الكل كمقروء" tone="secondary" disabled={actionsDisabled}
+        <AppNavRow action label="تحديد الكل كمقروء" icon="checkmark-done-outline" disabled={actionsDisabled}
           onPress={() => { setMenu(null); void act('read-all'); }} />
-        <AppButton label="حذف كل الإشعارات" tone="secondary" disabled={actionsDisabled} onPress={() => remove()} />
+        <AppNavRow action danger label="حذف كل الإشعارات" icon="trash-outline" disabled={actionsDisabled} onPress={() => remove()} />
       </> : selected && <>
-        {!selected.read && <AppButton label="تحديد كمقروء" tone="secondary" disabled={actionsDisabled}
+        {!selected.read && <AppNavRow action label="تحديد كمقروء" icon="checkmark-outline" disabled={actionsDisabled}
           onPress={() => { setMenu(null); void act('read', selected.id); }} />}
-        <AppButton label="حذف الإشعار" tone="secondary" disabled={actionsDisabled} onPress={() => remove(selected)} />
+        <AppNavRow action danger label="حذف الإشعار" icon="trash-outline" disabled={actionsDisabled} onPress={() => remove(selected)} />
       </>}
     </AppModal>}
   </SafeAreaView>;

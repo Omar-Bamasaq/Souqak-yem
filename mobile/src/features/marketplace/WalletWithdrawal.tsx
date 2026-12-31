@@ -102,7 +102,7 @@ export function WalletWithdrawal({ userId, balances, completed }: {
   return <>
     <AppOptionPicker label="طريقة الاستلام" value={fields.receiptType} options={methods} allowEmpty={false} disabled={working} change={(receiptType) => setFields({ ...fields, receiptType })} />
     <AppOptionPicker label="عملة السحب" value={fields.currency} options={currencies} disabled={working} change={(currency) => setFields({ ...fields, currency })} />
-    {fields.currency ? <AppText>المتاح {amount(balance)} {fields.currency}</AppText> : null}
+    {fields.currency ? <AppText>المتاح {amount(balance)} {currencyName(fields.currency)}</AppText> : null}
     {input('amount', 'المبلغ')}
     {bank ? <>
       {accounts.isError ? <AppButton label="إعادة تحميل الحسابات" tone="secondary" onPress={() => void accounts.refetch()} /> : null}
@@ -123,7 +123,7 @@ export function WalletWithdrawal({ userId, balances, completed }: {
     <AppButton label={document?.name ?? 'إرفاق الهوية عند الحاجة'} tone="secondary" disabled={working} onPress={() => void pick()} />
     {document ? <AppButton label="إزالة المرفق" tone="secondary" disabled={working} onPress={() => setDocument(undefined)} /> : null}
     {message ? <AppText accessibilityRole="alert">{message}</AppText> : null}
-    <AppButton label="إرسال طلب السحب" loading={working} disabled={!enabled || !valid} onPress={() => Alert.alert('تأكيد السحب', `${fields.amount} ${fields.currency}`, [
+    <AppButton label="إرسال طلب السحب" loading={working} disabled={!enabled || !valid} onPress={() => Alert.alert('تأكيد السحب', `${fields.amount} ${currencyName(fields.currency)}`, [
       { text: 'رجوع', style: 'cancel' }, { text: 'تأكيد', onPress: () => void perform('submit') },
     ])} />
     <AppButton label="استرجاع نتيجة آخر محاولة" tone="secondary" disabled={!enabled || working} onPress={() => void perform('recover')} />

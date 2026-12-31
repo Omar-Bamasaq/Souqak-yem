@@ -1,3 +1,4 @@
+import { currencyName } from '../../design/display-format';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -70,7 +71,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
         <AppText>الإحالات {amount(summary.data.totalReferredUsers)}</AppText>
         <AppText>نسبة العمولة {amount(summary.data.ambassadorCommissionRate)}٪</AppText>
         {Object.entries(asRecord(summary.data.totalsByCurrency) ?? {}).map(([currency, totals]) => <AppText key={currency}>
-          {currency} · {Object.entries(asRecord(totals) ?? {}).map(([key, value]) => `${status[key] ?? key} ${amount(value)}`).join(' · ')}
+          {currencyName(currency)} · {Object.entries(asRecord(totals) ?? {}).map(([key, value]) => `${status[key] ?? key} ${amount(value)}`).join(' · ')}
         </AppText>)}
         {shareable ? <AppButton label="مشاركة رابط الإحالة" onPress={() => { setShareError(false); void Share.share({ message: url }).catch(() => setShareError(true)); }} /> : null}
         {shareError ? <AppText accessibilityRole="alert">تعذرت المشاركة.</AppText> : null}
@@ -84,7 +85,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
       </> : null}
       {!referrals && <AppText variant="subtitle" accessibilityRole="header">الأرصدة حسب العملة</AppText>}
       {wallet.data?.map((balance) => <AppCard key={label(balance.currency)} style={{ backgroundColor: colors.tint }}>
-        <AppText variant="label" color={colors.selected}>{label(balance.currency)}</AppText>
+        <AppText variant="label" color={colors.selected}>{currencyName(label(balance.currency))}</AppText>
         <View style={styles.balances}>
           <View style={styles.metric}>
             <AppText variant="caption" color={colors.muted}>المتاح</AppText>
@@ -108,7 +109,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
             onRetry={() => void withdrawals.refetch()} />}
           {withdrawals.isSuccess && !withdrawals.data.length && <AppText>لا توجد طلبات سحب.</AppText>}
           {withdrawals.data?.map((row) => <AppCard key={label(row._id)}>
-            <AppText variant="subtitle">{amount(row.amount)} {label(row.currency)}</AppText>
+            <AppText variant="subtitle">{amount(row.amount)} {currencyName(label(row.currency))}</AppText>
             <AppText variant="label" color={colors.selected}>{status[label(row.status)] ?? label(row.status)}</AppText>
             <AppText>{label(row.createdAt).slice(0, 10)} {label(row.adminNotes)}</AppText>
           </AppCard>)}
@@ -124,7 +125,7 @@ export function CommerceAccount({ referrals = false }: { referrals?: boolean }) 
       <AppText variant="subtitle" accessibilityRole="header">{referrals ? 'سجل العمولات' : 'سجل العمليات'}</AppText>
       {history.isPending ? <LoadingState /> : history.isError ? <ErrorState title="تعذر تحميل السجل" description="حاول مرة أخرى." onRetry={() => void history.refetch()} /> : history.data?.length === 0 ? <AppText>لا توجد عمليات في هذه الصفحة.</AppText> : null}
       {history.data?.map((row) => <AppCard key={label(row._id)}>
-        <AppText variant="subtitle">{amount(referrals ? row.commissionAmount : row.amount)} {label(row.currency)}</AppText>
+        <AppText variant="subtitle">{amount(referrals ? row.commissionAmount : row.amount)} {currencyName(label(row.currency))}</AppText>
         <AppText>{label(row.description) || label(row.platformRevenueType) || label(row.type)}</AppText>
         <AppText>{status[label(row.status)] ?? label(row.status)} · {label(row.createdAt).slice(0, 10)}</AppText>
       </AppCard>)}

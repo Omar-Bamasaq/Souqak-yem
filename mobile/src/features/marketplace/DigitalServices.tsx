@@ -1,3 +1,4 @@
+import { currencyName } from '../../design/display-format';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -66,7 +67,7 @@ export function DigitalServices() {
       <AppText variant="subtitle">{label(orders ? row.serviceName : row.name)}</AppText>
       {orders ? <>
         <Badge label={status(row.status) || 'حالة غير متاحة'} />
-        {typeof row.totalAmount === 'number' && <AppText variant="subtitle">{amount(row.totalAmount)} {label(row.currency)}</AppText>}
+        {typeof row.totalAmount === 'number' && <AppText variant="subtitle">{amount(row.totalAmount)} {currencyName(label(row.currency))}</AppText>}
         {!!label(row.createdAt) && <AppText variant="caption">{label(row.createdAt).slice(0, 10)}</AppText>}
       </> : label(row.description).trim() ? <AppText>{label(row.description)}</AppText> : null}
       <AppButton label="عرض التفاصيل" tone="secondary" onPress={() => setSelected(label(row._id))} />
@@ -76,7 +77,7 @@ export function DigitalServices() {
         <AppCard>
           <Badge label={status(item.status) || 'حالة غير متاحة'} />
           {!!label(item.createdAt) && <AppText variant="caption">{label(item.createdAt).slice(0, 10)}</AppText>}
-          {typeof item.totalAmount === 'number' ? <AppText variant="subtitle">الإجمالي {amount(item.totalAmount)} {label(item.currency)}</AppText> : null}
+          {typeof item.totalAmount === 'number' ? <AppText variant="subtitle">الإجمالي {amount(item.totalAmount)} {currencyName(label(item.currency))}</AppText> : null}
         </AppCard>
         {['quoteNote', 'paymentCorrectionReason', 'completionNote', 'rejectionReason'].map((key) => label(item[key]) ? <AppText key={key}>{label(item[key])}</AppText> : null)}
         <DigitalPaymentActions key={label(item._id)} item={item} completed={history.refetch} />
@@ -87,10 +88,10 @@ export function DigitalServices() {
       </> : item ? <>
         {label(item.image) ? <AdGallery images={[label(item.image)]} title={label(item.name)} /> : null}
         <AppText>{label(item.description)}</AppText>
-        {typeof item.unitPrice === 'number' ? <AppText>{amount(item.unitPrice)} {label(item.currency)} {item.pricingType === 'UNIT' ? `لكل ${label(item.unitLabel)}` : ''}</AppText> : null}
-        {rows(item.sections).map((row) => <AppText key={label(row._id)}>{label(row.name)} · {amount(row.unitPrice)} {label(item.currency)}</AppText>)}
+        {typeof item.unitPrice === 'number' ? <AppText>{amount(item.unitPrice)} {currencyName(label(item.currency))} {item.pricingType === 'UNIT' ? `لكل ${label(item.unitLabel)}` : ''}</AppText> : null}
+        {rows(item.sections).map((row) => <AppText key={label(row._id)}>{label(row.name)} · {amount(row.unitPrice)} {currencyName(label(item.currency))}</AppText>)}
         {rows(item.packages).filter((row) => row.isActive !== false).map((row) => <AppCard key={label(row.id)}>
-          <AppText>{label(row.name)} · {amount(row.price)} {label(row.currency)}</AppText>
+          <AppText>{label(row.name)} · {amount(row.price)} {currencyName(label(row.currency))}</AppText>
           <AppText>{label(row.description)}</AppText>
         </AppCard>)}
         {!orderForm ? <AppButton label="طلب الخدمة" onPress={() => { if (userId) setOrderForm(true); else { setSelected(''); router.push('/account'); } }} /> : null}

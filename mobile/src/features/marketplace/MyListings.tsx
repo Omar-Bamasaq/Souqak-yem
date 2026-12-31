@@ -1,4 +1,4 @@
-import { displayDate } from '../../design/display-format';
+import { displayDate, displayNumber } from '../../design/display-format';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import { api } from '../../api/api';
 import type { decodeOwnAd } from '../../api/marketplace';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppInput } from '../../components/AppInput';
+import { AppNavRow } from '../../components/AppNavRow';
 import { AppButton } from '../../components/AppButton';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
@@ -51,6 +52,7 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
   const [pending, setPending] = useState<string>();
   const submitting = useRef(false);
   const [error, setError] = useState('');
+  const [menuId, setMenuId] = useState<string | null>(null);
   const [sale, setSale] = useState<Listing | null>(null);
   const [buyerId, setBuyerId] = useState('');
   const queryKey = ['private', 'native', userId, 'own-listings'];
@@ -90,6 +92,12 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
 
   const searchTerm = titleSearch.trim().toLocaleLowerCase('ar');
   const listings = (query.data ?? []).filter((item) => !searchTerm || item.title.toLocaleLowerCase('ar').includes(searchTerm));
+  const selected = listings.find((item) => item.id === menuId);
+  const actionsDisabled = online === false || !!pending || query.isError;
+  function runAction(action: () => void) {
+    setMenuId(null);
+    action();
+  }
   return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
     <FlatList data={listings} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
       refreshing={query.isRefetching} onRefresh={() => { if (online !== false) void query.refetch(); }}
@@ -112,7 +120,6 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
           <AppButton label="مسح البحث" tone="secondary" onPress={() => setTitleSearch('')} />
         </View> : <EmptyState title="لا توجد إعلانات في هذه القائمة" description={status ? 'جرّب عرض جميع الحالات.' : 'تظهر إعلاناتك هنا بعد إضافتها.'} icon="pricetags-outline" />}
       renderItem={({ item }) => {
-        const disabled = online === false || !!pending || query.isError;
         return <View style={[styles.listing, { backgroundColor: colors.surface }]}>
           {item.status === 'approved' && !item.archived && !item.sold && (item.expiresAt === null || item.expiresAt > Date.now())
             ? <AdCard ad={item} fresh={online !== false && !query.isError} />
@@ -120,26 +127,32 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
           <AppText variant="label">{item.archived ? 'مؤرشف' : statusText(item.status)}</AppText>
           {item.publishedAt && <AppText variant="caption">النشر · {displayDate(item.publishedAt, false)}</AppText>}
           {item.expiresAt && <AppText variant="caption">الانتهاء · {displayDate(item.expiresAt, false)}</AppText>}
-          {item.views !== null && <AppText variant="caption">المشاهدات · {item.views}</AppText>}
-          <View style={styles.actions}>
-            {!item.sold && !item.archived && item.status === 'approved' && <AppButton label="ترويج الإعلان" tone="secondary" disabled={disabled}
-              onPress={() => router.push({ pathname: '/market/promotions', params: { ad: item.id } })} />}
-            {publication && item.adType === 'sell' && item.status === 'approved' && !item.archived && !item.sold &&
-              <AppButton label="تم البيع" tone="secondary" disabled={disabled} onPress={() => {
-                setError('');
-                setBuyerId('');
-                setSale(item);
-              }} />}
-            {!item.sold && !item.archived && <AppButton label="تعديل" tone="secondary" disabled={disabled}
-              onPress={() => router.push({ pathname: '/market/edit-listing/[id]', params: { id: item.id } })} />}
-            {publication && !item.archived && (item.status === 'approved' || item.sold) &&
-              <AppButton label={actions.archive} tone="secondary" disabled={disabled} onPress={() => confirm(item, 'archive')} />}
-            {publication && ['rejected', 'expired'].includes(item.status) &&
-              <AppButton label={actions.republish} tone="secondary" disabled={disabled} onPress={() => confirm(item, 'republish')} />}
-            <AppButton label={actions.delete} tone="secondary" disabled={disabled} onPress={() => confirm(item, 'delete')} />
-          </View>
+          {item.views !== null && <AppText variant="caption">المشاهدات · {displayNumber(item.views)}</AppText>}
+          <AppButton layout="compact" label="إدارة الإعلان" icon="ellipsis-horizontal" tone="secondary"
+            disabled={actionsDisabled} onPress={() => setMenuId(item.id)} />
         </View>;
       }} />
+    {selected && <AppModal open sheet title={selected.title} onClose={() => setMenuId(null)}>
+      {!selected.sold && !selected.archived && <AppNavRow action label="تعديل" icon="create-outline" disabled={actionsDisabled}
+        onPress={() => runAction(() => router.push({ pathname: '/market/edit-listing/[id]', params: { id: selected.id } }))} />}
+      {!selected.sold && !selected.archived && selected.status === 'approved' && <AppNavRow action label="ترويج الإعلان"
+        icon="megaphone-outline" disabled={actionsDisabled}
+        onPress={() => runAction(() => router.push({ pathname: '/market/promotions', params: { ad: selected.id } }))} />}
+      {publication && selected.adType === 'sell' && selected.status === 'approved' && !selected.archived && !selected.sold &&
+        <AppNavRow action label="تم البيع" icon="checkmark-circle-outline" disabled={actionsDisabled} onPress={() => runAction(() => {
+          setError('');
+          setBuyerId('');
+          setSale(selected);
+        })} />}
+      {publication && !selected.archived && (selected.status === 'approved' || selected.sold) &&
+        <AppNavRow action label={actions.archive} icon="archive-outline" disabled={actionsDisabled}
+          onPress={() => runAction(() => confirm(selected, 'archive'))} />}
+      {publication && ['rejected', 'expired'].includes(selected.status) &&
+        <AppNavRow action label={actions.republish} icon="refresh-outline" disabled={actionsDisabled}
+          onPress={() => runAction(() => confirm(selected, 'republish'))} />}
+      <AppNavRow action danger label={actions.delete} icon="trash-outline" disabled={actionsDisabled}
+        onPress={() => runAction(() => confirm(selected, 'delete'))} />
+    </AppModal>}
     {sale && <AppModal open title="تسجيل البيع" onClose={() => { if (!pending) { setSale(null); setError(''); } }}>
       <AppText variant="subtitle">{sale.title}</AppText>
       {online === false ? <AppText>اتصل بالإنترنت للتحقق من المشترين.</AppText>
