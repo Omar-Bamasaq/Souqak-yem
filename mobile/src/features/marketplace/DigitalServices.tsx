@@ -1,7 +1,8 @@
 import { currencyName } from '../../design/display-format';
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { isPublicId } from '../../api/marketplace';
 import { api } from '../../api/api';
 import { amount, label, records } from '../../api/commerce';
 import { useAuth } from '../../auth/AuthProvider';
@@ -28,14 +29,21 @@ const rows = (value: unknown) => Array.isArray(value) ? records(value) : [];
 
 export function DigitalServices() {
   const router = useRouter();
+  const { order, view } = useLocalSearchParams<{ order?: string; view?: string }>();
   const { state, session } = useAuth();
   const { online } = useDataState();
   const userId = state.kind === 'authenticated' ? state.user.id : null;
-  const [orders, setOrders] = useState(false);
+  const [orders, setOrders] = useState(view === 'orders');
   const [category, setCategory] = useState('');
   const [term, setTerm] = useState('');
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(isPublicId(order) ? order : '');
   const [orderForm, setOrderForm] = useState(false);
+  useEffect(() => {
+    if (view !== 'orders') return;
+    setOrders(true);
+    setOrderForm(false);
+    setSelected(isPublicId(order) ? order : '');
+  }, [order, view]);
   const enabled = online !== false;
   const key = ['public', api.origin, 'digital-services'];
   const catalog = useQuery({ queryKey: [...key, 'catalog'], enabled, queryFn: ({ signal }) => api.digitalCatalog(signal) });
@@ -61,6 +69,9 @@ export function DigitalServices() {
       query.isPending ? <LoadingState /> : query.isError ? <ErrorState title="تعذر التحميل" description="حاول مرة أخرى." onRetry={() => void query.refetch()} /> : visible.length === 0 ? <AppText>
         {orders ? 'لا توجد طلبات خدمات رقمية بعد.' : search || category ? 'لا توجد خدمات مطابقة للبحث والتصنيف.' : 'لا توجد خدمات متاحة حاليًا.'}
       </AppText> : null}
+    {orders && userId && history.isSuccess && selected && !item && <AppText accessibilityRole="alert">
+      الطلب المطلوب غير متاح في حسابك.
+    </AppText>}
     {!orders && (category || term) ? <AppButton label="مسح الفلاتر" tone="secondary"
       onPress={() => { setCategory(''); setTerm(''); }} /> : null}
     {visible.map((row) => <AppCard key={label(row._id)}>

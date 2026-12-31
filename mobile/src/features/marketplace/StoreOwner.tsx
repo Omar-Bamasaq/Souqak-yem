@@ -7,6 +7,7 @@ import { api } from '../../api/api';
 import { isPublicSlug, type DirectoryType } from '../../api/marketplace';
 import type { decodeOwnerProducts, OwnerQuickEdit } from '../../api/store-owner';
 import { useAuth } from '../../auth/AuthProvider';
+import { AppIcon, type IconName } from '../../components/AppIcon';
 import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
@@ -190,12 +191,12 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
       {summary.isError ? <ErrorState title="تعذّر تحميل الملخص" description="أعد المحاولة."
       onRetry={() => void summary.refetch()} /> : summary.isPending ? <LoadingState /> : summary.data && <>
         <View style={styles.actions}>
-        <BusinessMetric label="المنتجات المتاحة" value={`${displayNumber(summary.data.available)} من ${displayNumber(summary.data.products)}`}
+        <BusinessMetric label="المنتجات المتاحة" icon="cube-outline" value={`${displayNumber(summary.data.available)} من ${displayNumber(summary.data.products)}`}
           onPress={() => openProducts()} />
-        {summary.data.lowStock !== null && summary.data.lowStock > 0 && <BusinessMetric label="مخزون منخفض"
-          value={summary.data.lowStock.toLocaleString('ar')} onPress={() => openProducts('low')} />}
-        {summary.data.needsAction !== null && store.orders && <BusinessMetric label="طلبات تحتاج إجراءً"
-          value={summary.data.needsAction.toLocaleString('ar')}
+        {summary.data.lowStock !== null && summary.data.lowStock > 0 && <BusinessMetric label="مخزون منخفض" icon="alert-circle-outline"
+          value={displayNumber(summary.data.lowStock)} onPress={() => openProducts('low')} />}
+        {summary.data.needsAction !== null && store.orders && <BusinessMetric label="طلبات تحتاج إجراءً" icon="receipt-outline"
+          value={displayNumber(summary.data.needsAction)}
           onPress={() => router.push({ pathname: '/market/store-orders', params: { type, status: 'new' } })} />}
         </View>
         {summary.data.sales && <AppCard>
@@ -301,9 +302,13 @@ function ProductQuickEdit({ item, type, inventory, discounts, close, saved }: {
   </AppModal>;
 }
 
-function BusinessMetric({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+function BusinessMetric({ label, value, icon, onPress }: { label: string; value: string; icon: IconName; onPress: () => void }) {
+  const { colors } = useAppTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={label + ' · ' + value} onPress={onPress} style={styles.metric}>
-    <AppCard><AppText variant="subtitle">{value}</AppText><AppText variant="caption">{label}</AppText></AppCard>
+    <AppCard><AppIcon name={icon} size={18} color={colors.selected} />
+      <AppText variant="subtitle">{value}</AppText>
+      <AppText variant="caption" color={colors.muted}>{label}</AppText>
+    </AppCard>
   </Pressable>;
 }
 

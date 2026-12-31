@@ -215,11 +215,16 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
             edit({ ...design, templateId, theme: { ...design.theme, ...palette } });
           }}>
           <View style={[styles.templatePreview, { backgroundColor: palette.pageBackgroundColor }]}>
-            <View style={[styles.templateBar, { backgroundColor: palette.secondaryColor }]} />
-            <View style={[styles.templateHero, { backgroundColor: palette.primaryColor,
-              borderRadius: palette.cardStyle === 'square' ? 2 : palette.cardStyle === 'soft' ? 14 : 7 }]} />
-            <View style={styles.templateGrid}>
-              {[1, 2].map((item) => <View key={item} style={[styles.templateTile, { backgroundColor: palette.primaryColor }]} />)}
+            <View style={styles.templatePreview}>
+              <AppText variant="caption" numberOfLines={1} color={palette.secondaryColor}>واجهة المتجر</AppText>
+              <View style={[styles.templateHero, { backgroundColor: palette.primaryColor,
+                borderRadius: palette.cardStyle === 'square' ? 2 : palette.cardStyle === 'soft' ? 14 : 7 }]} />
+              <View style={styles.templateGrid}>
+                {['منتج', 'منتج'].map((sample, index) => <View key={index} style={[styles.templateTile,
+                  { backgroundColor: '#ffffff' }]}>
+                  <AppText variant="caption" numberOfLines={1} color={palette.secondaryColor}>{sample}</AppText>
+                </View>)}
+              </View>
             </View>
           </View>
           <AppText variant="label">{selected.name}</AppText>
@@ -262,7 +267,7 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
       return <View key={section.id}>
       <View style={styles.sectionRow}>
         <View style={styles.releaseAction}><AppNavRow action icon="layers-outline"
-          label={labels[section.type] + (section.enabled ? '' : ' · مخفي')} disabled={busy} onPress={() => setSectionEditor(section.id)} /></View>
+          label={labels[section.type] + (typeof section.props.title === 'string' && section.props.title.trim() ? ' · ' + section.props.title.trim() : '') + (section.enabled ? '' : ' · مخفي')} disabled={busy} onPress={() => setSectionEditor(section.id)} /></View>
         <AppButton layout="icon" icon="arrow-up-outline" label="تحريك لأعلى" tone="secondary" disabled={busy || index === 0} onPress={() => move(index, -1)} />
         <AppButton layout="icon" icon="arrow-down-outline" label="تحريك لأسفل" tone="secondary" disabled={busy || index === design.sections.length - 1} onPress={() => move(index, 1)} />
       </View>
@@ -390,9 +395,8 @@ const styles = StyleSheet.create({
   templateGrid: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   template: { flexBasis: '47%', flexGrow: 1, borderWidth: 1, borderRadius: 12, padding: space.sm, gap: space.xs },
   templatePreview: { gap: space.xs, padding: space.sm, borderRadius: 8 },
-  templateBar: { width: '60%', height: 7, borderRadius: 4 },
   templateHero: { height: 30 },
-  templateTile: { height: 13, flex: 1, opacity: 0.36, borderRadius: 3 },
+  templateTile: { minHeight: 24, flex: 1, borderRadius: 3, paddingHorizontal: space.xs },
   sectionRow: { direction: 'rtl', flexDirection: 'row', alignItems: 'center', gap: space.xs },
   releaseActions: { flexDirection: 'row', gap: space.sm },
   releaseAction: { flex: 1, minWidth: 0 },

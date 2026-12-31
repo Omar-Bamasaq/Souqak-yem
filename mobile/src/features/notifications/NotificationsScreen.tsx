@@ -112,7 +112,7 @@ function NotificationList({ userId }: { userId: string }) {
     } else if (item.type === 'wallet') {
       router.push('/market/wallet');
     } else if (item.type === 'wallet_service') {
-      router.push('/market/digital-services');
+      router.push({ pathname: '/market/digital-services', params: { view: 'orders', ...(item.digitalOrderId ? { order: item.digitalOrderId } : {}) } });
     } else if (item.adId) {
       router.push({ pathname: '/market/ad/[id]', params: { id: item.adId } });
     }
