@@ -306,14 +306,11 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
       </View>}
       {(!staged || step === 0) && <>
       <AppCard>
-        <AppText variant="subtitle" accessibilityRole="header">معلومات الإعلان والموقع</AppText>
+        <AppText variant="subtitle" accessibilityRole="header">معلومات الإعلان</AppText>
         {field('title', 'عنوان الإعلان', 120)}
         {field('description', 'الوصف', 2000)}
         {!store ? <>
           {field('tagNames', 'الوسوم مفصولة بفاصلة', 500)}
-          {field('lat', 'خط العرض', 24)}
-          {field('lng', 'خط الطول', 24)}
-          <LocationMap lat={form.lat} lng={form.lng} disabled={busy} onSelect={(lat, lng) => setForm((current) => ({ ...current, lat, lng }))} />
         </> : null}
       </AppCard>
       <AppCard>
@@ -344,6 +341,14 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
         <AppOptionPicker label="الحالة" options={conditions} value={form.condition}
           disabled={busy} change={(value) => set('condition', value)} /></>}
       </AppCard>
+      {!store && <AppCard>
+        <AppText variant="subtitle" accessibilityRole="header">تحديد موقع أدق</AppText>
+        <LocationMap lat={form.lat} lng={form.lng} disabled={busy} onSelect={(lat, lng) => setForm((current) => ({ ...current, lat, lng }))} />
+        <View style={styles.actions}>
+          <View style={styles.coordinate}>{field('lat', 'خط العرض', 24)}</View>
+          <View style={styles.coordinate}>{field('lng', 'خط الطول', 24)}</View>
+        </View>
+      </AppCard>}
       </>}
       {(!staged || step === 1) && <>
       <AppCard>
@@ -419,6 +424,7 @@ const styles = StyleSheet.create({
   step: { flex: 1, alignItems: 'center', paddingBottom: space.sm, borderBottomWidth: 2 },
   footer: { direction: 'rtl', flexDirection: 'row', gap: space.sm, width: '100%', maxWidth: 560 },
   primary: { flex: 1 },
+  coordinate: { flex: 1, minWidth: 100 },
   photoRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
   photo: { width: 80, height: 64, borderRadius: radius.control },
 });

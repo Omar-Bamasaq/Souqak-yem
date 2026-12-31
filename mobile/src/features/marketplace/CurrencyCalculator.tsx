@@ -19,7 +19,7 @@ export function CurrencyCalculator({ price, currency }: { price: number; currenc
   const rates = query.data?.rates;
   const output = rates ? convertListingAmount(amount, from, to, rates) : null;
   return <>
-    <AppButton label={open ? 'إخفاء حاسبة العملات' : 'تحويل العملة'} icon="swap-horizontal-outline"
+    <AppButton layout="compact" label={open ? 'إخفاء حاسبة العملات' : 'تحويل العملة'} icon="swap-horizontal-outline"
       tone="secondary" onPress={() => setOpen(!open)} />
     {open && <>
       <AppText variant="subtitle">حاسبة تحويل العملات</AppText>

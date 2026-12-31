@@ -14,7 +14,7 @@ import { AppSubpageHeading } from '../src/components/AppSubpageHeading';
 import { AppText } from '../src/components/AppText';
 import { LoadingState } from '../src/components/ScreenStates';
 import { useAppTheme } from '../src/design/theme';
-import { radius, space } from '../src/design/tokens';
+import { radius, size, space } from '../src/design/tokens';
 import { supportMessagesKey } from '../src/features/messages/realtime';
 import { appendImages, type SelectedImage } from '../src/storage/upload-images';
 
@@ -52,8 +52,26 @@ function SupportConversation({ userId }: { userId: string }) {
     finally { lock.current = false; setBusy(false); }
   }
 
+  const composer = active ? <View style={styles.composer}>
+    {error !== '' && <AppText accessibilityRole="alert">{error}</AppText>}
+    {images.length > 0 && <AppButton layout="compact" label="إزالة الصور المختارة" tone="secondary" disabled={busy} onPress={() => setImages([])} />}
+    <MessageComposer text={text} onChange={setText} maxLength={2000} sending={busy}
+      attachmentLabel={`اختيار الصور (${images.length}/5)`}
+      sendDisabled={!text.trim() && !images.length} attach={() => void run(async () => {
+        const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5 });
+        if (!result.canceled) setImages(result.assets.slice(0, 5));
+      })} send={() => void run(async () => {
+        const form = new FormData();
+        form.append('text', text.trim());
+        await appendImages(form, images);
+        await session.mutate((token, signal) => api.sendSupportMessage(form, token, signal));
+        setText(''); setImages([]);
+        await cache.invalidateQueries({ queryKey: key, exact: true });
+      })} />
+  </View> : null;
+
   return (
-    <AppScreen compact header={<AppSubpageHeading title="الدعم الفني" fallback="/messages" />}>
+    <AppScreen compact standalone footer={composer} header={<AppSubpageHeading title="الدعم الفني" fallback="/messages" />}>
       <AppButton layout="compact" label="الأسئلة الشائعة" icon="help-circle-outline" tone="secondary" onPress={() => setShowFaqs(true)} />
       {showFaqs && <AppModal open title="الأسئلة الشائعة" onClose={() => setShowFaqs(false)}>
         {faqs.isPending && <LoadingState />}
@@ -78,23 +96,9 @@ function SupportConversation({ userId }: { userId: string }) {
         ))}
       </View>)}
       {preview !== '' && <AppCard><Image source={{ uri: preview }} resizeMode="contain" style={{ width: '100%', height: 240 }} /><AppButton label="إغلاق الصورة" onPress={() => setPreview('')} /></AppCard>}
-      {error !== '' && <AppText accessibilityRole="alert">{error}</AppText>}
+      {!active && error !== '' && <AppText accessibilityRole="alert">{error}</AppText>}
       {active ? <>
-        <MessageComposer text={text} onChange={setText} maxLength={2000} sending={busy}
-          attachmentLabel={`اختيار الصور (${images.length}/5)`}
-          sendDisabled={!text.trim() && !images.length} attach={() => void run(async () => {
-          const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5 });
-          if (!result.canceled) setImages(result.assets.slice(0, 5));
-        })} send={() => void run(async () => {
-          const form = new FormData();
-          form.append('text', text.trim());
-          await appendImages(form, images);
-          await session.mutate((token, signal) => api.sendSupportMessage(form, token, signal));
-          setText(''); setImages([]);
-          await cache.invalidateQueries({ queryKey: key, exact: true });
-        })} />
-        {images.length > 0 && <AppButton layout="compact" label="إزالة الصور المختارة" tone="secondary" disabled={busy} onPress={() => setImages([])} />}
-        <AppButton label="حذف المحادثة" tone="secondary" disabled={busy || !messages.data} onPress={() => Alert.alert('حذف المحادثة', 'هل تريد حذف المحادثة من واجهتك؟', [
+        <AppButton layout="compact" label="حذف المحادثة" tone="secondary" disabled={busy || !messages.data} onPress={() => Alert.alert('حذف المحادثة', 'هل تريد حذف المحادثة من واجهتك؟', [
           { text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => void run(async () => {
             await cache.cancelQueries({ queryKey: key, exact: true });
             await session.mutate((token, signal) => api.deleteSupportConversation(token, signal));
@@ -107,5 +111,6 @@ function SupportConversation({ userId }: { userId: string }) {
 }
 
 const styles = StyleSheet.create({
+  composer: { width: '100%', maxWidth: size.page, gap: space.xs },
   bubble: { maxWidth: '88%', borderWidth: 1, borderRadius: radius.card, padding: space.md, gap: space.xs },
 });
