@@ -3,6 +3,7 @@ const names: Record<string, string> = {
   SAR: 'ريال سعودي', USD: 'دولار أمريكي',
 };
 const numbers = new Intl.NumberFormat('ar', { maximumFractionDigits: 3 });
+const dateOnly = new Intl.DateTimeFormat('ar', { dateStyle: 'medium', calendar: 'gregory' });
 const dates = new Intl.DateTimeFormat('ar', { dateStyle: 'medium', timeStyle: 'short', calendar: 'gregory' });
 
 export function currencyName(code: string) {
@@ -17,7 +18,7 @@ export function displayMoney(value: number | null, currency: string) {
   return value === null ? '—' : `⁦${displayNumber(value)}⁩ ${currencyName(currency)}`;
 }
 
-export function displayDate(value: string) {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? dates.format(timestamp) : '';
+export function displayDate(value: string | number, withTime = true) {
+  const timestamp = typeof value === 'number' ? value : Date.parse(value);
+  return Number.isFinite(timestamp) ? (withTime ? dates : dateOnly).format(timestamp) : '';
 }

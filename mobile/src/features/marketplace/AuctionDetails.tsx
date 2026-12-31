@@ -1,3 +1,4 @@
+import { displayDate } from '../../design/display-format';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
@@ -51,8 +52,8 @@ export function AuctionDetails({ auction, fresh, now, refresh }: {
     <AppCard>
       {[['السعر الابتدائي', marketMoney(auction.starting, auction.currency)],
         ['الحد الأدنى للزيادة', marketMoney(auction.increment, auction.currency)],
-        ['بداية المزاد', auction.startsAt === null ? '' : new Date(auction.startsAt).toLocaleString('ar')],
-        ['نهاية المزاد', new Date(auction.endAt).toLocaleString('ar')],
+        ['بداية المزاد', auction.startsAt === null ? '' : displayDate(auction.startsAt)],
+        ['نهاية المزاد', displayDate(auction.endAt)],
         ['الفئة', auction.category], ['البائع', auction.seller], ['حالة السلعة', auction.condition],
         ['العيوب والملاحظات', auction.defects], ['تفاصيل التسليم', auction.delivery]]
         .map(([label, value]) => value ? <AppText key={label}>{label} · {value}</AppText> : null)}
@@ -62,7 +63,7 @@ export function AuctionDetails({ auction, fresh, now, refresh }: {
       <AppText variant="subtitle">سجل العروض{auction.bidCount !== null ? ' · ' + auction.bidCount : ''}</AppText>
       {!auction.bids.length && <AppText>لا توجد عروض.</AppText>}
       {auction.bids.map((bid) => <AppText key={bid.sequence}>
-        {bid.label} · {marketMoney(bid.amount, auction.currency)}{bid.at !== null ? ' · ' + new Date(bid.at).toLocaleString('ar') : ''}
+        {bid.label} · {marketMoney(bid.amount, auction.currency)}{bid.at !== null ? ' · ' + displayDate(bid.at) : ''}
       </AppText>)}
     </AppCard>
     {open && <AppCard>

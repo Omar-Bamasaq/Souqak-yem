@@ -74,8 +74,8 @@ export function useAdsFeed(criteria: Criteria = {}, home = false, enabled = true
       ? { page: last.page + 1, revision: last.revision } : undefined,
   });
   const signature = JSON.stringify(key);
-  const state = useRef({ data: query.data, pending: query.isFetching, updatedAt: query.dataUpdatedAt, online, focused });
-  state.current = { data: query.data, pending: query.isFetching, updatedAt: query.dataUpdatedAt, online, focused };
+  const state = useRef({ data: query.data, pending: query.isFetching, updatedAt: query.dataUpdatedAt, online, focused, signature });
+  state.current = { data: query.data, pending: query.isFetching, updatedAt: query.dataUpdatedAt, online, focused, signature };
   const refresh = async () => {
     if (state.current.online === false || state.current.pending || !state.current.focused || headFlight.current) return;
     if (!state.current.data) {
@@ -89,7 +89,7 @@ export function useAdsFeed(criteria: Criteria = {}, home = false, enabled = true
         queryKey: headKey, gcTime: 0, retry: false,
         queryFn: ({ signal }) => api.ads(criteria, signal),
       });
-      if (!state.current.focused) return;
+      if (!state.current.focused || state.current.signature !== signature) return;
       client.setQueryData<InfiniteData<AdsPage, typeof first>>(key, (data) => {
         const previous = data?.pages[0];
         const sameSequence = previous?.revision === head.revision && previous.items.length === head.items.length &&
@@ -99,12 +99,13 @@ export function useAdsFeed(criteria: Criteria = {}, home = false, enabled = true
       });
       setRefreshFailed(false);
     } catch {
-      if (state.current.focused) setRefreshFailed(true);
+      if (state.current.focused && state.current.signature === signature) setRefreshFailed(true);
     } finally {
       headFlight.current = false;
       setRefreshing(false);
     }
   };
+  useEffect(() => setRefreshFailed(false), [signature]);
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   const last = query.data?.pages.at(-1);

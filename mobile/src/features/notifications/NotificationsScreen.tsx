@@ -1,3 +1,4 @@
+import { displayDate } from '../../design/display-format';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -140,7 +141,7 @@ function NotificationList({ userId }: { userId: string }) {
           {!item.read && <Badge label="غير مقروء" />}
           <AppText variant="label">{item.title}</AppText>
           <AppText>{item.body}</AppText>
-          {item.created && <AppText variant="caption" color={colors.muted}>{new Date(item.created).toLocaleString('ar')}</AppText>}
+          {item.created && <AppText variant="caption" color={colors.muted}>{displayDate(item.created)}</AppText>}
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`خيارات إشعار: ${item.title}`}
           style={styles.icon} onPress={() => setMenu({ id: item.id })}>

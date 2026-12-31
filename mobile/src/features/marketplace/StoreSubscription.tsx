@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { displayMoney, displayNumber } from '../../design/display-format';
+import { displayDate, displayMoney, displayNumber } from '../../design/display-format';
 import { space } from '../../design/tokens';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
@@ -22,7 +22,7 @@ const features = {
   orders: 'الطلبات', inventory: 'المخزون', discounts: 'الخصومات', analytics: 'الإحصائيات',
   pwa: 'تطبيق المتجر', customization: 'تعديل البيانات', delivery: 'التوصيل', notifications: 'الإشعارات',
 };
-const dateLabel = (value: string) => Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString('ar') : '—';
+const dateLabel = (value: string) => displayDate(value, false) || '—';
 const mimes: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg',
   png: 'image/png', webp: 'image/webp' };
 

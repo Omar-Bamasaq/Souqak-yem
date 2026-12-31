@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Pressable, Share, StyleSheet, View } from 'react-native';
 import { api } from '../../api/api';
-import { currencies, isPublicSlug, type DirectoryType } from '../../api/marketplace';
+import { isPublicSlug, type DirectoryType } from '../../api/marketplace';
 import type { decodeOwnerProducts, OwnerQuickEdit } from '../../api/store-owner';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppButton } from '../../components/AppButton';
@@ -190,7 +190,7 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
       {summary.isError ? <ErrorState title="تعذّر تحميل الملخص" description="أعد المحاولة."
       onRetry={() => void summary.refetch()} /> : summary.isPending ? <LoadingState /> : summary.data && <>
         <View style={styles.actions}>
-        <BusinessMetric label="المنتجات المتاحة" value={`${summary.data.available.toLocaleString('ar')} / ${summary.data.products.toLocaleString('ar')}`}
+        <BusinessMetric label="المنتجات المتاحة" value={`${displayNumber(summary.data.available)} من ${displayNumber(summary.data.products)}`}
           onPress={() => openProducts()} />
         {summary.data.lowStock !== null && summary.data.lowStock > 0 && <BusinessMetric label="مخزون منخفض"
           value={summary.data.lowStock.toLocaleString('ar')} onPress={() => openProducts('low')} />}
@@ -201,8 +201,7 @@ function OwnerDashboard({ userId, type, canArchive }: { userId: string; type: Di
         {summary.data.sales && <AppCard>
           <AppText variant="label">المبيعات المكتملة خلال ٣٠ يومًا</AppText>
           {summary.data.sales.length ? summary.data.sales.map((row) => <AppText key={row.currency}>
-            {marketMoney(row.total, currencies.find((currency) => currency === row.currency) ?? null)
-              || `${row.total.toLocaleString('ar')} ${row.currency}`}
+            {displayMoney(row.total, row.currency)}
           </AppText>) : <AppText>لا توجد مبيعات مكتملة في هذه الفترة.</AppText>}
         </AppCard>}
       </>}

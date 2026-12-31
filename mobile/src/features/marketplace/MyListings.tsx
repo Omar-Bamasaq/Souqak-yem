@@ -1,3 +1,4 @@
+import { displayDate } from '../../design/display-format';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -117,8 +118,8 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
             ? <AdCard ad={item} fresh={online !== false && !query.isError} />
             : <AppText variant="subtitle">{item.title}</AppText>}
           <AppText variant="label">{item.archived ? 'مؤرشف' : statusText(item.status)}</AppText>
-          {item.publishedAt && <AppText variant="caption">النشر · {new Date(item.publishedAt).toLocaleDateString('ar')}</AppText>}
-          {item.expiresAt && <AppText variant="caption">الانتهاء · {new Date(item.expiresAt).toLocaleDateString('ar')}</AppText>}
+          {item.publishedAt && <AppText variant="caption">النشر · {displayDate(item.publishedAt, false)}</AppText>}
+          {item.expiresAt && <AppText variant="caption">الانتهاء · {displayDate(item.expiresAt, false)}</AppText>}
           {item.views !== null && <AppText variant="caption">المشاهدات · {item.views}</AppText>}
           <View style={styles.actions}>
             {!item.sold && !item.archived && item.status === 'approved' && <AppButton label="ترويج الإعلان" tone="secondary" disabled={disabled}

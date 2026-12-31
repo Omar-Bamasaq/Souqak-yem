@@ -1,3 +1,4 @@
+import { displayMoney, displayNumber } from '../../design/display-format';
 import { AppSubpageHeading } from '../../components/AppSubpageHeading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -59,7 +60,7 @@ function Cart({ userId }: { userId: string }) {
     {order && <AppCard>
       <AppText variant="subtitle">تم إرسال الطلب</AppText>
       <AppText>رقم الطلب · {order.id}</AppText>
-      <AppText>الإجمالي · {order.total.toLocaleString('ar')} {order.currency}</AppText>
+      <AppText>الإجمالي · {displayMoney(order.total, order.currency)}</AppText>
     </AppCard>}
     {!!message && <AppText accessibilityRole="alert">{message}</AppText>}
     {!query.data.items.length && <AppText>السلة فارغة.</AppText>}
@@ -67,7 +68,7 @@ function Cart({ userId }: { userId: string }) {
     {query.data.items.map((item) => <AppCard key={item.id}>
       <AppText variant="label">{item.title || 'منتج يحتاج مراجعة'}</AppText>
       <AppText>الكمية · {item.quantity}</AppText>
-      {item.subtotal !== null && <AppText>{item.subtotal.toLocaleString('ar')} {query.data.currency}</AppText>}
+      {item.subtotal !== null && <AppText>{displayMoney(item.subtotal, query.data.currency)}</AppText>}
       {!item.unavailable && <>
         <AppButton label="زيادة الكمية" tone="secondary" disabled={busy || item.quantity >= Number.MAX_SAFE_INTEGER}
           onPress={() => void change(item.id, 'quantity', item.quantity + 1)} />
@@ -77,7 +78,7 @@ function Cart({ userId }: { userId: string }) {
       <AppButton label="إزالة من السلة" tone="secondary" disabled={busy} onPress={() => void change(item.id, 'remove', 0)} />
     </AppCard>)}
     {!blocked && query.data.items.length > 0 && <AppText variant="subtitle">
-      الإجمالي · {query.data.total.toLocaleString('ar')} {query.data.currency}
+      الإجمالي · {displayMoney(query.data.total, query.data.currency)}
     </AppText>}
     {!blocked && query.data.items.length > 0 && <Checkout cart={query.data} userId={userId} busy={busy}
       lock={setBusy} active={active} completed={setOrder} />}
@@ -139,8 +140,8 @@ function Checkout({ cart, userId, busy, lock, active, completed }: {
 
   const message = [
     'السلام عليكم، أريد طلب المنتجات التالية:', 'المتجر: ' + cart.storeName,
-    ...cart.items.map((item, index) => `${index + 1}. ${item.title} × ${item.quantity} — ${(item.subtotal ?? 0).toLocaleString('ar')} ${cart.currency}`),
-    'الإجمالي: ' + cart.total.toLocaleString('ar') + ' ' + cart.currency,
+    ...cart.items.map((item, index) => `${displayNumber(index + 1)}. ${item.title} × ${displayNumber(item.quantity)} — ${displayMoney(item.subtotal ?? 0, cart.currency)}`),
+    'الإجمالي: ' + displayMoney(cart.total, cart.currency),
     ...(cart.storeSlug ? ['رابط المتجر: https://souqak-yem.com/store/' + encodeURIComponent(cart.storeSlug)] : []),
   ].join('\n');
   return <AppCard>

@@ -62,11 +62,40 @@ function StudioColor({ name, value, disabled, change }: { name: string; value: s
             draft.toLowerCase() === color && { borderWidth: 4, borderColor: colors.selected }]}
           onPress={() => setDraft(color)} />)}
       </View>
+      <RgbControls value={draft} change={setDraft} />
       <AppButton layout="compact" tone="secondary" label="اللون الافتراضي" onPress={() => setDraft('')} />
       <AppInput label="لون مخصص (اختياري)" placeholder="#1A6B61" maxLength={7} value={draft}
         error={draft && !designColor(draft) ? 'أدخل لونًا بصيغة ‎#RGB أو ‎#RRGGBB.' : undefined}
         autoCapitalize="none" onChangeText={setDraft} />
     </AppModal>}
+  </>;
+}
+
+function RgbControls({ value, change }: { value: string; change: (color: string) => void }) {
+  const { colors } = useAppTheme();
+  const hex = (designColor(value) ?? '#000000').slice(1);
+  const expanded = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
+  const channels = [0, 2, 4].map((offset) => parseInt(expanded.slice(offset, offset + 2), 16));
+  const labels = ['الأحمر', 'الأخضر', 'الأزرق'];
+  const hues = ['#ed4545', '#229459', '#3278ed'];
+  function setChannel(index: number, requested: number) {
+    const next = Math.round(Math.min(255, Math.max(0, requested)));
+    change('#' + channels.map((channel, channelIndex) =>
+      (channelIndex === index ? next : channel).toString(16).padStart(2, '0')).join(''));
+  }
+  return <>
+    <View accessibilityLabel="معاينة اللون" style={{ height: 52, borderWidth: 1, borderColor: colors.border,
+      borderRadius: 12, backgroundColor: designColor(value) ?? colors.surface }} />
+    {channels.map((channel, index) => <View key={labels[index]} style={styles.colorRow}>
+      <AppText style={styles.grow}>{labels[index]}</AppText>
+      <AppButton layout="icon" tone="secondary" icon="remove-outline" label={`خفض ${labels[index]}`}
+        disabled={channel === 0} onPress={() => setChannel(index, channel - 1)} />
+      <AppText color={hues[index]}>{channel}</AppText>
+      <AppButton layout="icon" tone="secondary" icon="add-outline" label={`زيادة ${labels[index]}`}
+        disabled={channel === 255} onPress={() => setChannel(index, channel + 1)} />
+      <View style={{ width: 68 }}><AppInput hideLabel label={labels[index]} value={String(channel)} maxLength={3} keyboardType="number-pad"
+        onChangeText={(text) => { if (/^\d{0,3}$/.test(text)) setChannel(index, Number(text)); }} /></View>
+    </View>)}
   </>;
 }
 

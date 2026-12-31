@@ -1,4 +1,6 @@
 import { AppSubpageHeading } from '../../components/AppSubpageHeading';
+import { displayDate } from '../../design/display-format';
+import { Badge } from '../../components/Badge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -356,18 +358,18 @@ function DraftEditor({ id, slug, userId, type, initial, reload, saved }: { id: s
     </View>;
     })}
     </>}
-    {panel === 'history' && <AppCard>
+    {panel === 'history' && <View style={styles.workspace}>
       <AppText variant="subtitle">سجل الإصدارات</AppText>
       {!initial.releases?.length && <AppText>لا توجد إصدارات منشورة بعد.</AppText>}
       {initial.releases?.map((release, index) => <AppCard key={release.id}>
-        <AppText>{Number.isFinite(Date.parse(release.date)) ? new Date(release.date).toLocaleString('ar') : 'تاريخ النشر غير متاح'}</AppText>
-        {index === 0 ? <AppText>الإصدار المنشور</AppText> : <AppButton label="استعادة ونشر" tone="secondary"
+        <AppText variant="label">{displayDate(release.date) || 'تاريخ النشر غير متاح'}</AppText>
+        {index === 0 ? <Badge label="التصميم المعروض حاليًا" tone="success" /> : <AppButton label="استعادة ونشر" tone="secondary"
           disabled={busy || dirty || conflict || online === false} onPress={() => Alert.alert('استعادة الإصدار',
             'سيُنشر هذا الإصدار ويحل محل التصميم المنشور.', [
               { text: 'رجوع', style: 'cancel' }, { text: 'استعادة', onPress: () => void publish(release.id) },
             ])} />}
       </AppCard>)}
-    </AppCard>}
+    </View>}
     {mediaTarget && <StudioMedia id={id} close={() => setMediaTarget(null)} select={(image) => {
       const section = design.sections.find((item) => item.id === mediaTarget.section);
       if (section?.type === 'slideshow' && Array.isArray(section.props.slides)) {
