@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Image, StyleSheet, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { AppIcon } from '../../components/AppIcon';
 import { api } from '../../api/api';
 import { ApiError } from '../../api/errors';
 import { isPublicId, type decodeListingEditor, type DirectoryType } from '../../api/marketplace';
@@ -274,9 +275,19 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
     {message && <AppText accessibilityRole="alert" color={colors.selected}>{message}</AppText>}
     {phoneRequired && <AppButton label="توثيق الهاتف من الحساب" onPress={() => router.push('/account')} />}
     {!form.adType ? <>
-      <AppButton label="بيع غرض" onPress={() => setForm(blank('sell'))} />
-      <AppButton label="طلب غرض" onPress={() => setForm(blank('order'))} />
-      {draft.data && <AppButton label="استئناف مسودة الإعلان" tone="secondary" disabled={busy} onPress={() => {
+      {([
+        { type: 'sell', label: 'بيع غرض', description: 'اعرض سلعة للبيع وحدد سعرها وطريقة التواصل.', icon: 'pricetag-outline' },
+        { type: 'order', label: 'طلب غرض', description: 'صف ما تبحث عنه ليتمكن البائعون من التواصل معك.', icon: 'search-outline' },
+      ] as const).map(({ type, label, description, icon }) => <Pressable key={type} accessibilityRole="button" accessibilityLabel={label}
+        onPress={() => setForm(blank(type))} style={({ pressed }) => [styles.typeOption, {
+          backgroundColor: pressed ? colors.pressed : colors.surface, borderColor: colors.border,
+        }]}>
+        <AppIcon name={icon} color={colors.selected} />
+        <View style={styles.primary}><AppText variant="label">{label}</AppText>
+          <AppText variant="caption" color={colors.muted}>{description}</AppText></View>
+        <AppIcon name="chevron-back-outline" size={16} color={colors.muted} />
+      </Pressable>)}
+      {draft.data && <AppButton layout="compact" icon="document-text-outline" label="استئناف مسودة الإعلان" tone="secondary" disabled={busy} onPress={() => {
         if (!draft.data || editing.current) return;
         setForm(draft.data.form);
         setImages(draft.data.images);
@@ -420,6 +431,8 @@ function Composer({ userId, existing, store }: { userId: string; existing?: Exis
 }
 
 const styles = StyleSheet.create({
+  typeOption: { direction: 'rtl', flexDirection: 'row', alignItems: 'center', minHeight: 48,
+    padding: space.md, gap: space.sm, borderWidth: 1, borderRadius: radius.card },
   actions: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   step: { flex: 1, alignItems: 'center', paddingBottom: space.sm, borderBottomWidth: 2 },
   footer: { direction: 'rtl', flexDirection: 'row', gap: space.sm, width: '100%', maxWidth: 560 },

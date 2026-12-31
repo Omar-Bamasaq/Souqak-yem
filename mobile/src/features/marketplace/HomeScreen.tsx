@@ -252,7 +252,7 @@ function DiscoveryUnavailable({ message, online, refreshing, retry }: {
 
 const homeShelves = ['auctions', 'stores', 'services', 'carousel', 'trust'] as const;
 const discoveryRows = homeShelves.map((shelf) => ({ key: 'home:' + shelf, shelf }));
-const latestPreviewCount = 6;
+const firstPaidIndex = 4;
 type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition }
   | { key: string; promo: 'referral' | 'secure' } | { key: string; searchGuide: true }
   | { key: string; feedHeading: 'featured' | 'continued' }
@@ -260,25 +260,18 @@ type Row = { key: string; ad: Ad } | { key: string; position: CampaignPosition }
 type FeedRow = Row | { key: string; pair: Ad[] };
 const rowKey = (item: FeedRow) => item.key;
 
-function FeaturedHomeListings() {
+function FeaturedHomeListings({ items, fresh }: { items: Ad[]; fresh: boolean }) {
   const router = useRouter();
-  const feed = useAdsFeed({ featured: true });
-  const now = Date.now();
-  const deadline = feed.items.reduce<number | undefined>((next, ad) => ad.expiresAt && ad.expiresAt > now &&
-    (next === undefined || ad.expiresAt < next) ? ad.expiresAt : next, undefined);
-  useDeadline(deadline);
-  const visible = feed.items.filter((ad) => !ad.expiresAt || ad.expiresAt > now).slice(0, 3);
-  if (!visible.length) return null;
   return <View style={styles.header}>
     <SectionHeading title="الإعلانات المميزة" action="عرض الكل" onPress={() => router.push('/market/results?featured=1')} />
-    {visible.map((ad) => <AdCard key={ad.id} ad={ad} horizontal fresh={feed.confirmedAt + freshness > now} />)}
+    {items.map((ad) => <AdCard key={ad.id} ad={ad} horizontal fresh={fresh} />)}
   </View>;
 }
 
-export function MarketplaceFeed({ home = false, category, search, featured, filters, smart, heading, onCorrection, searchGuide, gallery = false }: {
+export function MarketplaceFeed({ home = false, tab = false, category, search, featured, filters, smart, heading, onCorrection, searchGuide, gallery = false }: {
   home?: boolean; category?: string; search?: string; featured?: boolean; heading?: ReactNode;
   searchGuide?: ReactNode; filters?: Record<string, string>; smart?: boolean; onCorrection?: (value: string) => void;
-  gallery?: boolean;
+  gallery?: boolean; tab?: boolean;
 }) {
   countRender('feed');
   const { colors, scheme } = useAppTheme();
@@ -291,6 +284,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
     setPromoVisibility(viewableItems.filter(({ item }) => 'promo' in item || 'shelf' in item).map(({ item }) => item.key).join(' '));
   });
   const feed = useAdsFeed({ category, search, featured, filters, smart }, home);
+  const homeFeatured = useAdsFeed({ featured: true }, false, home);
   const pages = feed.data?.pages;
   const correction = smart && pages?.[0]?.spellingSuggestion;
   const hasAds = Boolean(pages?.[0]?.items.length);
@@ -303,6 +297,14 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
     return () => cancelAnimationFrame(frame);
   }, [home, hasAds]);
   const now = Date.now();
+  const featuredFresh = homeFeatured.online !== false && homeFeatured.confirmedAt + freshness > now;
+  const featuredExpiredThrough = homeFeatured.items.reduce((latest, ad) => ad.expiresAt && ad.expiresAt <= now
+    ? Math.max(latest, ad.expiresAt) : latest, 0);
+  const featuredItems = useMemo(() => featuredFresh
+    ? homeFeatured.items.filter((ad) => !ad.expiresAt || ad.expiresAt > featuredExpiredThrough).slice(0, 3) : [],
+  [featuredFresh, homeFeatured.items, featuredExpiredThrough]);
+  useDeadline(featuredFresh ? featuredItems.reduce((end, ad) => Math.min(end, ad.expiresAt ?? Infinity),
+    homeFeatured.confirmedAt + freshness) : undefined);
   const deadlines = useMemo(() => [
     feed.confirmedAt + freshness,
     ...(pages?.map((page) => page.receivedAt + freshness) ?? []),
@@ -326,23 +328,31 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
   const rows = useMemo(() => {
     const result: Row[] = [];
     const visible = feed.items.filter((item) => !item.expiresAt || item.expiresAt > expiration);
-    const discoveryIndex = Math.min(latestPreviewCount, visible.length);
+    const previewIds = new Set(featuredItems.map(({ id }) => id));
+    const discoveryIndex = Math.min(firstPaidIndex + 1, visible.length);
+    const discovery: Row[] = [
+      ...(featuredItems.length ? [{ key: 'home:featured', feedHeading: 'featured' as const }] : []),
+      ...discoveryRows,
+    ];
     visible.forEach((ad, index) => {
-      if (home && index === discoveryIndex) result.push(
-        { key: 'home:featured', feedHeading: 'featured' }, ...discoveryRows,
-        { key: 'home:continued', feedHeading: 'continued' });
-      if (index === 4 && (home || category)) result.push({ key: 'sponsored:first', position: home ? 'home' : 'category' });
+      if (home && index === discoveryIndex) {
+        result.push(...discovery);
+        if (visible.slice(index).some((item) => !previewIds.has(item.id))) {
+          result.push({ key: 'home:continued', feedHeading: 'continued' });
+        }
+      }
+      if (index === firstPaidIndex && (home || category)) result.push({ key: 'sponsored:first', position: home ? 'home' : 'category' });
       if (index === 8 && !home && searchGuide) result.push({ key: 'search:guide', searchGuide: true });
       if (index === 10 && (firstCampaign || home && localPerformance)) result.push({ key: 'promo:referral', promo: 'referral' });
       if (index === 12 && home) result.push({ key: 'sponsored:between', position: 'between_ads' });
       if (index === 20 && (secondCampaign || home && localPerformance)) result.push({ key: 'promo:secure', promo: 'secure' });
-      result.push({ key: ad.id, ad });
+      if (!previewIds.has(ad.id) || (ad.sponsoredUntil !== null && ad.sponsoredUntil > endedSponsorshipThrough)) result.push({ key: ad.id, ad });
     });
     if (home && visible.length === discoveryIndex && (!feed.isPending || feed.online === false)) {
-      result.push({ key: 'home:featured', feedHeading: 'featured' }, ...discoveryRows);
+      result.push(...discovery);
     }
     return result;
-  }, [category, expiration, feed.items, feed.isPending, feed.online, home, firstCampaign, secondCampaign, searchGuide]);
+  }, [category, expiration, feed.items, feed.isPending, feed.online, home, firstCampaign, secondCampaign, searchGuide, featuredItems, endedSponsorshipThrough]);
   const displayRows = useMemo(() => gallery
     ? galleryRows<Ad, Exclude<Row, { ad: Ad }>>(rows) : rows, [gallery, rows]);
   const renderRow: ListRenderItem<FeedRow> = useCallback(({ item }) => {
@@ -363,7 +373,7 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
           <DiscoveryShelf section={item.shelf} visible={visible} />}
       </View>;
     }
-    if ('feedHeading' in item) return item.feedHeading === 'featured' ? <FeaturedHomeListings />
+    if ('feedHeading' in item) return item.feedHeading === 'featured' ? <FeaturedHomeListings items={featuredItems} fresh={featuredFresh} />
       : <SectionHeading title="المزيد من أحدث الإعلانات" />;
     return <View style={styles.cell}>
       {'ad' in item ? <AdCard ad={item.ad} horizontal fresh={freshIds.has(item.ad.id)}
@@ -372,14 +382,14 @@ export function MarketplaceFeed({ home = false, category, search, featured, filt
         'promo' in item ? <InFeedPromotion kind={item.promo} campaign={item.promo === 'referral' ? firstCampaign : secondCampaign}
           visible={promoVisibility.split(' ').includes(item.key)} event={campaigns.event} /> : <SponsoredSlot position={item.position} />}
     </View>;
-  }, [freshIds, endedSponsorshipThrough, firstCampaign, secondCampaign, promoVisibility, campaigns.event, searchGuide]);
+  }, [freshIds, endedSponsorshipThrough, firstCampaign, secondCampaign, promoVisibility, campaigns.event, searchGuide, featuredItems, featuredFresh]);
   const next = () => {
     if (feed.hasNextPage && !feed.isFetching && !feed.refreshing && !feed.isFetchNextPageError &&
         feed.online !== false) void feed.fetchNextPage();
   };
   return <SafeAreaView style={[styles.screen, { backgroundColor: home
     ? (scheme === 'light' ? '#f4f7fb' : '#0f172a') : colors.background }]}
-    edges={home ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+    edges={home || tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
     {home && <MarketNav />}
     <FlatList testID="market-feed" data={displayRows} keyExtractor={rowKey} renderItem={renderRow}
       style={styles.screen} contentContainerStyle={styles.content}

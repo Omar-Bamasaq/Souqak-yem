@@ -60,7 +60,7 @@ function Fail({ retry }: { retry: () => void }) {
   return <ErrorState title="المحتوى غير متاح" description="تحقق من الاتصال ثم أعد المحاولة." onRetry={retry} />;
 }
 
-export function ResultsScreen() {
+export function ResultsScreen({ tab = false }: { tab?: boolean }) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const [layout, setLayout] = useState<'gallery' | 'list'>('gallery');
@@ -77,9 +77,11 @@ export function ResultsScreen() {
   const params = useLocalSearchParams<Record<string, string | string[] | undefined>>();
   const category = isPublicId(params.category) ? params.category : undefined;
   const search = typeof params.search === 'string' ? params.search.trim().slice(0, 50) : undefined;
+  const [term, setTerm] = useState(search ?? '');
+  useEffect(() => setTerm(search ?? ''), [search]);
   const featured = params.featured === '1';
   const smart = params.mode === 'search';
-  const showControls = smart || Boolean(category) || params.mode === 'browse';
+  const showControls = tab || smart || Boolean(category) || params.mode === 'browse';
   const filters = searchFilters(params);
   const clearLabels: Record<string, string> = {
     minPrice: 'الحد الأدنى للسعر', maxPrice: 'الحد الأعلى للسعر', governorateId: 'المحافظة',
@@ -92,11 +94,11 @@ export function ResultsScreen() {
     : title && category ? title : 'إعلانات السوق';
   function openFilters() {
     router.push({ pathname: '/market/search-filters',
-      params: { edit: '1', mode: smart ? 'search' : 'browse', search, category, title, featured: featured ? '1' : '', ...filters } });
+      params: { edit: '1', fromTab: tab ? '1' : '', mode: smart ? 'search' : 'browse', search, category, title, featured: featured ? '1' : '', ...filters } });
   }
 
   function update(remaining: Record<string, string>, options: { clearCategory?: boolean; clearFeatured?: boolean } = {}) {
-    router.replace({ pathname: '/market/results', params: {
+    router.replace({ pathname: tab ? '/search' : '/market/results', params: {
       ...(search ? { search } : {}),
       ...(category && !options.clearCategory ? { category, title } : {}),
       ...(showControls ? { mode: smart ? 'search' : 'browse' } : {}),
@@ -121,7 +123,7 @@ export function ResultsScreen() {
     update(remaining, { clearCategory: name === 'category', clearFeatured: name === 'featured' });
   }
 
-  return <MarketplaceFeed category={category} search={search} featured={featured} filters={filters} smart={smart}
+  return <MarketplaceFeed tab={tab} category={category} search={search} featured={featured} filters={filters} smart={smart}
     gallery={layout === 'gallery'}
     searchGuide={smart ? <AppCard>
       <AppText variant="subtitle">حوّل منتجًا خارجيًا إلى صفقة آمنة</AppText>
@@ -130,7 +132,10 @@ export function ResultsScreen() {
     </AppCard> : undefined}
     onCorrection={(suggestion) => router.setParams({ search: suggestion })}
     heading={<>
-      <Title label={label} />
+      {!tab && <Title label={label} />}
+      <AppInput hideLabel label="عبارة البحث" placeholder="ابحث عن إعلان" icon="search-outline"
+        value={term} maxLength={50} onChangeText={setTerm} returnKeyType="search"
+        onSubmitEditing={() => router.setParams({ search: term.trim(), mode: term.trim() ? 'search' : 'browse' })} />
       <View style={styles.layoutPicker} accessibilityLabel="طريقة عرض النتائج">
         {(['gallery', 'list'] as const).map((option) => {
           const selected = layout === option;
@@ -155,8 +160,10 @@ export function ResultsScreen() {
       </View>
       {showControls && <>
         <View style={styles.searchControls}>
-          <View style={styles.flex}><AppButton label="البحث والفلاتر" tone="secondary" icon="options-outline"
+          <View style={styles.flex}><AppButton layout="compact" label="الفلاتر" tone="secondary" icon="options-outline"
             onPress={openFilters} /></View>
+          {tab && <AppButton layout="icon" label="الأقسام" tone="secondary" icon="grid-outline"
+            onPress={() => router.push('/market/categories')} />}
           <View style={styles.flex}><AppOptionPicker label="الترتيب" options={searchSorts} value={filters.sort}
             change={(value) => select('sort', value)} /></View>
         </View>

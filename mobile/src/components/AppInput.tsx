@@ -40,5 +40,5 @@ export function AppInput({ label, error, icon, hideLabel, fieldStyle, editable =
 const styles = StyleSheet.create({
   field: { gap: space.xs },
   control: { minHeight: size.touch, borderWidth: 1, borderRadius: radius.control, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  input: { flex: 1, fontSize: 16, minHeight: size.touch, paddingVertical: space.sm, textAlign: 'auto' },
+  input: { flex: 1, fontSize: 15, minHeight: size.touch, paddingVertical: space.xs, textAlign: 'auto' },
 });

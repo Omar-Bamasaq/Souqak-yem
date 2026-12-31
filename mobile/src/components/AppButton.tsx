@@ -42,7 +42,7 @@ export function AppButton({ label, onPress, icon, tone = 'primary', disabled, lo
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: size.touch, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.control, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  button: { minHeight: size.touch, minWidth: size.touch, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.control, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs },
   label: { textAlign: 'center', flexShrink: 1 },
   compact: { alignSelf: 'flex-start', paddingHorizontal: space.md, paddingVertical: space.xs },
   icon: { width: size.touch, paddingHorizontal: 0, borderRadius: radius.round },

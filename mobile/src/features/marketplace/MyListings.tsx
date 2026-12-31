@@ -11,6 +11,8 @@ import { AppButton } from '../../components/AppButton';
 import { AppModal } from '../../components/AppModal';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
+import { AppSubpageHeading } from '../../components/AppSubpageHeading';
+import { EmptyState } from '../../components/ScreenStates';
 import { AppText } from '../../components/AppText';
 import { ErrorState, LoadingState } from '../../components/ScreenStates';
 import { useDataState } from '../../data/DataProvider';
@@ -91,13 +93,12 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
     <FlatList data={listings} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" keyExtractor={(item) => item.id} contentContainerStyle={styles.content}
       refreshing={query.isRefetching} onRefresh={() => { if (online !== false) void query.refetch(); }}
       ListHeaderComponent={<>
-        <AppButton label="رجوع" tone="secondary" onPress={() => router.canGoBack() ? router.back() : router.replace('/account')} />
-        <AppText variant="title" accessibilityRole="header">إعلاناتي</AppText>
-        <AppButton label="إضافة إعلان" icon="add-outline" onPress={() => router.push('/add')} />
-        <AppInput label="ابحث في إعلاناتك" icon="search-outline" value={titleSearch}
+        <AppSubpageHeading title="إعلاناتي" fallback="/account" />
+        <AppButton layout="compact" label="إضافة إعلان" icon="add-outline" onPress={() => router.push('/add')} />
+        <AppInput hideLabel label="ابحث في إعلاناتك" placeholder="ابحث في إعلاناتك" icon="search-outline" value={titleSearch}
           onChangeText={setTitleSearch} maxLength={120} />
         <View style={styles.actions}>
-          {filters.map((filter) => <AppButton key={filter} label={filter ? statusText(filter) : 'الكل'}
+          {filters.map((filter) => <AppButton layout="compact" key={filter} label={filter ? statusText(filter) : 'الكل'}
             tone={status === filter ? 'primary' : 'secondary'} onPress={() => selectStatus(filter)} />)}
         </View>
         {error && <AppText accessibilityRole="alert" color={colors.danger}>{error}</AppText>}
@@ -108,7 +109,7 @@ function MyListings({ userId, publication }: { userId: string; publication: bool
         : query.isPending ? <LoadingState /> : searchTerm && query.data?.length ? <View style={styles.actions}>
           <AppText>لا توجد إعلانات بهذا العنوان.</AppText>
           <AppButton label="مسح البحث" tone="secondary" onPress={() => setTitleSearch('')} />
-        </View> : <AppText>لا توجد إعلانات في هذه القائمة.</AppText>}
+        </View> : <EmptyState title="لا توجد إعلانات في هذه القائمة" description={status ? 'جرّب عرض جميع الحالات.' : 'تظهر إعلاناتك هنا بعد إضافتها.'} icon="pricetags-outline" />}
       renderItem={({ item }) => {
         const disabled = online === false || !!pending || query.isError;
         return <View style={[styles.listing, { backgroundColor: colors.surface }]}>

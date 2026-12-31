@@ -7,6 +7,7 @@ import { ApiError } from '../../api/errors';
 import { useAuth } from '../../auth/AuthProvider';
 import type { Login } from '../../auth/session';
 import { AppButton } from '../../components/AppButton';
+import { AppNavRow } from '../../components/AppNavRow';
 import { AppCard } from '../../components/AppCard';
 import { AppInput } from '../../components/AppInput';
 import { AppScreen } from '../../components/AppScreen';
@@ -45,9 +46,9 @@ const statuses: Record<string, string> = {
 export function AccountPolicies() {
   const router = useRouter();
   return (
-    <View style={{ gap: space.sm }}>
-      <AppButton label="الشروط والأحكام" tone="secondary" onPress={() => router.push('/policy/terms')} />
-      <AppButton label="سياسة الخصوصية" tone="secondary" onPress={() => router.push('/policy/privacy')} />
+    <View>
+      <AppNavRow label="الشروط والأحكام" icon="document-text-outline" onPress={() => router.push('/policy/terms')} />
+      <AppNavRow label="سياسة الخصوصية" icon="shield-outline" onPress={() => router.push('/policy/privacy')} />
     </View>
   );
 }

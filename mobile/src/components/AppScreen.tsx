@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ComponentRef, type PropsWithChildren, type ReactNode } from 'react';
 import { usePathname } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { useAppTheme } from '../design/theme';
 import { size, space } from '../design/tokens';
@@ -28,6 +28,7 @@ export function AppScreen({ children, standalone = false, scrollSection, header,
   }, [scrollSection]);
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={standalone ? allEdges : tabEdges}>
+      <KeyboardAvoidingView style={styles.screen} enabled={Boolean(footer)} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView ref={scroll} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={[styles.content, compact && styles.compact]}>
           {header ?? <AppHeader />}
@@ -38,6 +39,7 @@ export function AppScreen({ children, standalone = false, scrollSection, header,
         </View>
       </ScrollView>
       {footer && <View style={[styles.footer, { backgroundColor: colors.surface, borderColor: colors.border }]}>{footer}</View>}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -45,7 +47,7 @@ export function AppScreen({ children, standalone = false, scrollSection, header,
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { flexGrow: 1, alignItems: 'center' },
-  content: { width: '100%', maxWidth: size.page, padding: space.lg, gap: space.xl },
+  content: { width: '100%', maxWidth: size.page, padding: space.lg, gap: space.lg },
   compact: { gap: space.md },
   footer: { alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.xs, borderTopWidth: StyleSheet.hairlineWidth },
 });

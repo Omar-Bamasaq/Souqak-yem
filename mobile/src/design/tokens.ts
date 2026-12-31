@@ -22,7 +22,7 @@ export const palettes = {
 };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
-export const radius = { control: 14, card: 18, hero: 26, round: 999 };
+export const radius = { control: 10, card: 14, hero: 22, round: 999 };
 export const size = { touch: 48, page: 560 };
 export const shadow = {
   floating: { elevation: 3, shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
@@ -30,9 +30,9 @@ export const shadow = {
 export const type = {
   label: { fontSize: 14, weight: 'semibold' },
   caption: { fontSize: 12, weight: 'regular' },
-  body: { fontSize: 16, weight: 'regular' },
-  subtitle: { fontSize: 19, weight: 'semibold' },
-  title: { fontSize: 26, weight: 'semibold' },
+  body: { fontSize: 15, weight: 'regular' },
+  subtitle: { fontSize: 17, weight: 'semibold' },
+  title: { fontSize: 22, weight: 'semibold' },
   hero: { fontSize: 34, weight: 'semibold' },
 } as const;
 

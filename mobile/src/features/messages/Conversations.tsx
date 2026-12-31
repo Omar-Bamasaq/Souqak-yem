@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from '../../components/AppIcon';
 import { api } from '../../api/api';
@@ -12,6 +12,7 @@ import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { MessageComposer } from '../../components/MessageComposer';
 import { AppModal } from '../../components/AppModal';
+import { AppNavRow } from '../../components/AppNavRow';
 import { AppOptionPicker } from '../../components/AppOptionPicker';
 import { AppScreen } from '../../components/AppScreen';
 import { AppText } from '../../components/AppText';
@@ -296,6 +297,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
   }
 
   return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <View style={styles.content}>
       <View style={styles.threadHeader}>
         <Pressable accessibilityRole="button" accessibilityLabel="رجوع" style={styles.threadIcon}
@@ -330,7 +332,11 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
         : query.isPending ? <LoadingState /> : <AppText color={colors.muted} style={styles.emptyCopy}>لا توجد رسائل في هذه المحادثة.</AppText>}
       renderItem={({ item }) => {
         const own = item.sender === userId;
-        return <View style={[styles.bubble, { alignSelf: own ? 'flex-start' : 'flex-end',
+        const canHide = online !== false && !waiting;
+        return <Pressable onLongPress={canHide ? () => setHiddenMessage(item.id) : undefined}
+          accessibilityActions={canHide ? [{ name: 'hide', label: 'إخفاء الرسالة' }] : undefined}
+          onAccessibilityAction={({ nativeEvent }) => { if (canHide && nativeEvent.actionName === 'hide') setHiddenMessage(item.id); }}
+          style={[styles.bubble, { alignSelf: own ? 'flex-start' : 'flex-end',
           backgroundColor: own ? colors.tint : colors.surface, maxWidth: '88%' }]}>
           {item.text ? <AppText>{item.text}</AppText> : null}
           {item.images.map((filename, index) => <AppButton key={filename + index} tone="secondary" icon="image-outline"
@@ -339,9 +345,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
             {new Date(item.at).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' })}
             {own && item.read ? ' · مقروءة' : ''}
           </AppText>
-          <AppButton layout="compact" label="إخفاء الرسالة" tone="secondary" disabled={online === false || waiting}
-            onPress={() => setHiddenMessage(item.id)} />
-        </View>;
+        </Pressable>;
       }} />
     <View style={styles.content}>
       {failure && <AppText accessibilityRole="alert" color={colors.danger}>{failure}</AppText>}
@@ -360,6 +364,7 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
         send={() => void send()} />
       </>}
     </View>
+    </KeyboardAvoidingView>
     {sale && <AppModal open title="إتمام البيع" onClose={() => { if (!working) { setSale(null); setFailure(''); } }}>
       <AppInput label="السعر النهائي المتفق عليه" value={sale.price} keyboardType="decimal-pad" editable={!working}
         onChangeText={(price) => setSale({ ...sale, price })} />
@@ -368,27 +373,27 @@ function Thread({ userId, id, title }: { userId: string; id: string; title?: str
       {!!failure && <AppText accessibilityRole="alert" color={colors.danger}>{failure}</AppText>}
       <AppButton label="تأكيد البيع والإغلاق" loading={working} disabled={online === false} onPress={() => void completeSale()} />
     </AppModal>}
-    {options && details.data && <AppModal open title="خيارات المحادثة" onClose={() => { if (!working) setOptions(false); }}>
-      <AppButton label={details.data.pinned ? 'إلغاء التثبيت' : 'تثبيت المحادثة'} disabled={working}
+    {options && details.data && <AppModal open sheet title="خيارات المحادثة" onClose={() => { if (!working) setOptions(false); }}>
+      <AppNavRow action icon="pin-outline" label={details.data.pinned ? 'إلغاء التثبيت' : 'تثبيت المحادثة'} disabled={working}
         onPress={() => void act(details.data?.pinned ? 'unpin' : 'pin')} />
-      <AppButton label={details.data.muted ? 'إلغاء الكتم' : 'كتم المحادثة'} disabled={working}
+      <AppNavRow action icon="notifications-off-outline" label={details.data.muted ? 'إلغاء الكتم' : 'كتم المحادثة'} disabled={working}
         onPress={() => void act(details.data?.muted ? 'unmute' : 'mute')} />
       {counterpart && blocks.isError && !blocks.data && <ErrorState title="تعذّر التحقق من الحظر"
         description="أعد تحميل حالة الحظر لإدارتها." onRetry={online === false ? undefined : () => void blocks.refetch()} />}
-      {counterpart && blocks.data && <AppButton label={blocked ? 'إلغاء الحظر' : 'حظر المستخدم'} disabled={working}
+      {counterpart && blocks.data && <AppNavRow action danger={!blocked} icon="ban-outline" label={blocked ? 'إلغاء الحظر' : 'حظر المستخدم'} disabled={working}
         onPress={() => {
           if (blocked) { void act('unblock'); return; }
           Alert.alert('حظر المستخدم', 'هل تريد حظر هذا المستخدم وإيقاف التواصل معه؟', [
             { text: 'إلغاء', style: 'cancel' }, { text: 'حظر', style: 'destructive', onPress: () => void act('block') },
           ]);
         }} />}
-      {counterpart && <AppButton label="الإبلاغ عن المستخدم" tone="secondary" disabled={working}
+      {counterpart && <AppNavRow action danger icon="flag-outline" label="الإبلاغ عن المستخدم" disabled={working}
         onPress={() => { setOptions(false); setReport({ id: counterpart, seller: true }); }} />}
       {details.data.adId &&
-        <AppButton label="الإبلاغ عن الإعلان" tone="secondary" disabled={working}
+        <AppNavRow action danger icon="flag-outline" label="الإبلاغ عن الإعلان" disabled={working}
           onPress={() => { const adId = details.data?.adId; if (adId) { setOptions(false); setReport({ id: adId, seller: false }); } }} />
       }
-      <AppButton label="إخفاء المحادثة من قائمتي" tone="secondary" disabled={working} onPress={() => void act('hide')} />
+      <AppNavRow action danger icon="eye-off-outline" label="إخفاء المحادثة من قائمتي" disabled={working} onPress={() => void act('hide')} />
     </AppModal>}
     {report && <AdReportForm id={report.id} seller={report.seller} closeConversationReport={() => setReport(null)} />}
     {hiddenMessage && <AppModal open title="إخفاء الرسالة من المحادثة لديك؟"

@@ -156,8 +156,8 @@ export function AccountScreen() {
         <AppNavRow label="توثيق رقم الهاتف" onPress={() => open('phone')} icon="call-outline" />
         <AppNavRow label="تغيير كلمة المرور" onPress={() => open('change-password')} icon="lock-closed-outline" />
         <AccountPolicies />
-        <AppButton label="تسجيل الخروج" onPress={signOut} tone="secondary" />
-        <AppButton label="طلب حذف الحساب" onPress={() => open('delete-account')} tone="secondary" />
+        <AppNavRow action icon="log-out-outline" label="تسجيل الخروج" onPress={signOut} />
+        <AppNavRow action danger icon="trash-outline" label="طلب حذف الحساب" onPress={() => open('delete-account')} />
       </View>
     </AppScreen>
   );

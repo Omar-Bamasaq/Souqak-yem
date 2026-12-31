@@ -33,9 +33,9 @@ export function AppModal({ open, title, onClose, sheet, footer, children }: Prop
 const styles = StyleSheet.create({
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
   sheetBackdrop: { paddingHorizontal: 0, justifyContent: 'flex-end' },
-  dialog: { width: '100%', maxWidth: 440, maxHeight: '88%', flexShrink: 1, borderRadius: radius.hero, padding: space.lg, gap: space.md },
+  dialog: { width: '100%', maxWidth: 440, maxHeight: '88%', flexShrink: 1, borderRadius: radius.hero, padding: space.md, gap: space.sm },
   sheet: { maxWidth: size.page, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  header: { direction: 'rtl', flexDirection: 'row', alignItems: 'center', gap: space.sm },
   title: { flex: 1 },
   close: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.round },
   content: { gap: space.sm },

@@ -54,9 +54,9 @@ export function useDeadline(deadline: number | undefined) {
   }, [deadline, focused]);
 }
 
-export function useAdsFeed(criteria: Criteria = {}, home = false) {
+export function useAdsFeed(criteria: Criteria = {}, home = false, enabled = true) {
   const client = useQueryClient();
-  const focused = useScreenFocused();
+  const focused = useScreenFocused() && enabled;
   const { online } = useDataState();
   const key = [...publicKey, 'ads', criteria.search ?? '', criteria.category ?? '', Boolean(criteria.featured),
     Boolean(criteria.smart), criteria.filters ?? {}] as const;
